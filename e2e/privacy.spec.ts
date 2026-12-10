@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { shotter, signIn } from "./helpers";
+import { shotter, signIn, signOut } from "./helpers";
 
 const shot = shotter("privacy");
 const ORGANISER = "+919876543210";
@@ -35,9 +35,10 @@ test("a tournament page does not show the organiser's mobile number in full", as
   // A different signed-in person sees a masked hint and never the digits.
   const other = await page.context().newPage();
   await other.goto(page.url());
-  await other.evaluate(() => localStorage.removeItem("rally.user"));
-  await other.reload();
-  await other.waitForTimeout(1500);
+  await signOut(other);
+  await other.waitForTimeout(1200);
+  // Prove the sign-out actually worked, or the assertions below pass for the wrong reason.
+  await expect(other.getByRole("button", { name: /^sign in$/i }).first()).toBeVisible();
   const seen = await other.textContent("body");
   expect(seen).not.toContain(ORGANISER);
   expect(seen).not.toMatch(/\+91\d{10}/);

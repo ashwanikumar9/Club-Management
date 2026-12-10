@@ -52,3 +52,20 @@ export async function startPlay(page: Page, winner = "Riya") {
   await page.getByRole("button", { name: /^start match$/i }).click();
   await page.waitForTimeout(500);
 }
+
+/**
+ * Signs out by clearing the stored identity.
+ *
+ * The key lives in both sessionStorage and localStorage (`store.ts` reads session first, then local),
+ * so clearing one leaves the person signed in. An earlier version of these tests cleared the wrong
+ * key entirely and passed without ever signing anyone out, which is the kind of test that is worse
+ * than none.
+ */
+export async function signOut(page: Page) {
+  await page.evaluate(() => {
+    sessionStorage.removeItem("cm.user.v1");
+    localStorage.removeItem("cm.user.v1");
+  });
+  await page.reload();
+  await page.waitForTimeout(300);
+}
