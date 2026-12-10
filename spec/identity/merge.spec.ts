@@ -98,8 +98,14 @@ describe("B5 — merging", () => {
 describe("B5 — history follows the merge, and is reversible", () => {
   it("remaps the duplicate's card id in projected rows so the career is complete", () => {
     const { record } = mergeCards(card("c1", "Riya Sharma"), card("c2", "Riya S"), ADMIN);
+    // Shaped exactly as projectMatch emits it: sides carry `cardIds`, not a single `cardId`.
     const rows = [
-      { match: { matchId: "m1" }, sides: [{ side: "A", cardId: "c2" }], points: [], players: [{ cardId: "c2" }] },
+      {
+        match: { matchId: "m1" },
+        sides: [{ side: "A", cardIds: ["c2"] }, { side: "B", cardIds: ["c9"] }],
+        points: [{ actorCardId: "c2" }],
+        players: [{ cardId: "c2" }],
+      },
     ] as never;
 
     const remapped = remapCardId(rows, record);

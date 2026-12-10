@@ -27,14 +27,24 @@ import { closedMatch, liveMatch, ORGANISER, score } from "../fixtures";
 const RIYA = "card-riya";
 const KARAN = "card-karan";
 
+let closedAtSeq = 0;
+
+/** Distinct, increasing close times so "most recent" is well defined rather than clock-dependent. */
+function nextClosedAt() {
+  closedAtSeq += 1;
+  return new Date(Date.UTC(2026, 0, closedAtSeq)).toISOString();
+}
+
 function playedMatch(winner: "A" | "B", tournamentId: string | null = null) {
   let match = liveMatch({ sideA: { name: "Riya", cardId: RIYA }, sideB: { name: "Karan", cardId: KARAN } });
   match = score(match, winner, 21);
   match = score(match, winner, 21);
   const closed = closeMatch(match, ORGANISER);
-  const withTournament = tournamentId
-    ? { ...closed, tournament: { id: tournamentId, fixtureId: "f1", label: "Group A" } }
-    : closed;
+  const withTournament = {
+    ...closed,
+    closedAt: nextClosedAt(),
+    ...(tournamentId ? { tournament: { id: tournamentId, fixtureId: "f1", label: "Group A" } } : {}),
+  };
   return projectMatch(withTournament);
 }
 
@@ -90,12 +100,10 @@ describe("B4 — accumulation across tournaments and organisers", () => {
 
   it("splits the record by sport", () => {
     const badminton = playedMatch("A");
-    const volley = projectMatch(
-      closeMatch(
-        score(score(liveMatch({ sport: "volleyball", format: "team", sideA: { name: "Riya", cardId: RIYA }, sideB: { name: "Karan", cardId: KARAN } }), "A", 25), "A", 25),
-        ORGANISER,
-      ),
-    );
+    // Volleyball is best of 5, so three sets of 25 are needed to finish it naturally.
+    let v = liveMatch({ sport: "volleyball", format: "team", sideA: { name: "Riya", cardId: RIYA }, sideB: { name: "Karan", cardId: KARAN } });
+    for (let i = 0; i < 3; i += 1) v = score(v, "A", 25);
+    const volley = projectMatch(closeMatch(v, ORGANISER));
     const career = careerFromRows([badminton, volley], RIYA);
 
     expect(career.bySport.badminton).toMatchObject({ played: 1, won: 1 });
