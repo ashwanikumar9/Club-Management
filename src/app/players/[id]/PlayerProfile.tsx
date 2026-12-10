@@ -10,6 +10,11 @@ import { canEditCard, ownsCard } from "@/lib/players/cards";
 import { playerStats, type Appearance } from "@/lib/players/stats";
 import { SPORTS } from "@/lib/rally/sports";
 import { useMatches, usePlayer, usePlayerContacts, useTies, useTournaments, useUser } from "@/lib/store";
+import { RecordTable } from "@/components/cards/RecordTable";
+import { effectiveLevel } from "@/lib/integrity/levels";
+import { ORGANISER_VERIFICATIONS } from "@/lib/integrity/verified";
+import { projectMatch } from "@/lib/ledger/projection";
+import { playerRecord } from "@/lib/ledger/record";
 
 const MEDAL = { 1: "🥇 Champion", 2: "🥈 Runner-up", 3: "🥉 Third" } as const;
 
@@ -35,6 +40,28 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
     );
 
   const stats = playerStats(card.id, { matches, ties }, Object.values(tournaments));
+
+  // The level-split record comes from the same projection the export and the read model use, so the
+  // card, the API and any future dashboard can never disagree about a player's numbers.
+  const byId = Object.fromEntries(Object.values(tournaments).map((t) => [t.id, t]));
+  const projected = Object.values(matches)
+    .filter((m) => m.status === "closed")
+    .flatMap((m) => {
+      try {
+        return [projectMatch(m)];
+      } catch {
+        // A document the projection cannot read must not take the whole card down.
+        return [];
+      }
+    });
+  const record = playerRecord(projected, card.id, (rows) => {
+    const tournament = rows.match.tournamentId ? byId[rows.match.tournamentId] : undefined;
+    return effectiveLevel(
+      tournament ? { organiser: tournament.organiser, claimedLevel: tournament.level } : null,
+      ORGANISER_VERIFICATIONS,
+      rows.match.closedAt ?? undefined,
+    );
+  });
   const editable = canEditCard(card, contacts, user);
   const mine = ownsCard(card, contacts, user);
 
@@ -51,6 +78,9 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {mine && <EmailReportButton kind="player" id={card.id} label="Email me my performance report" />}
+
+      <RecordTable rows={record.byLevel} caption="Record by level" kind="level" />
+      {record.bySport.length > 1 && <RecordTable rows={record.bySport} caption="Record by sport" kind="sport" />}
 
       <Matches title="Playing now" list={stats.live} />
       <Matches title="Upcoming" list={stats.upcoming} />

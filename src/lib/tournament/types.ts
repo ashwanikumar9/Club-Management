@@ -1,5 +1,6 @@
 import type { MatchFormat, RallyRules, SportKey } from "../rally/types";
 import type { RankingKey } from "./ranking";
+import type { EventLevel } from "../integrity/levels";
 
 export type Structure = "league" | "knockout" | "groups_knockout";
 
@@ -87,6 +88,12 @@ export interface Tournament {
   id: string;
   name: string;
   sport: SportKey;
+  /**
+   * The level the organiser says this event is (club, district, state, national, international).
+   * A claim only: it raises a player's record only if the organiser is verified at that level.
+   * See src/lib/integrity/levels.ts.
+   */
+  level?: EventLevel;
   format: MatchFormat;
   venue: string;
   startDate: string;
