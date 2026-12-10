@@ -23,6 +23,7 @@ const LINKS: { href: string; label: string; icon: string; hint?: string }[] = [
   { href: "/teams/new", label: "Create a team", icon: "🛡️", hint: "Squad with name + mobile, invite link" },
   { href: "/ties/new", label: "Team tie", icon: "⇄", hint: "Badminton / table tennis team match" },
   { href: "/teams", label: "Teams", icon: "🎽" },
+  { href: "/search", label: "Search", icon: "🔍" },
   { href: "/players", label: "Players", icon: "👥" },
   { href: "/me", label: "My card", icon: "🪪" },
   { href: "/check", label: "Pre-event check", icon: "🩺" },
