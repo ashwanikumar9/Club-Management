@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseIdentity } from "./identity";
+import { parseIdentity, displayIdentity } from "./identity";
 
 const key = (input: string, cc?: string) => {
   const parsed = parseIdentity(input, cc);
@@ -30,5 +30,31 @@ describe("parseIdentity", () => {
     expect(key("123")).toMatch(/too short/);
     expect(key("ravi@")).toMatch(/email/);
     expect(key("a b")).toMatch(/Usernames/);
+  });
+});
+
+describe("displayIdentity", () => {
+  it("masks a mobile number for anyone who is not its owner", () => {
+    expect(displayIdentity("+919876543210", "+919000000001")).toBe("+91 ••••• 43210");
+  });
+
+  it("masks a mobile number for a signed-out visitor", () => {
+    expect(displayIdentity("+919876543210", null)).toBe("+91 ••••• 43210");
+  });
+
+  it("masks an email", () => {
+    expect(displayIdentity("riya.sharma@gmail.com")).toBe("r•••@gmail.com");
+  });
+
+  it("shows the viewer their own identity as 'you'", () => {
+    expect(displayIdentity("+919876543210", "+919876543210")).toBe("you");
+  });
+
+  it("leaves a username alone, since it is not a contact", () => {
+    expect(displayIdentity("@riya", null)).toBe("@riya");
+  });
+
+  it("returns an empty string for an empty identity rather than masking nothing", () => {
+    expect(displayIdentity("", null)).toBe("");
   });
 });

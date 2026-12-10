@@ -5,7 +5,7 @@ import { use, useState, useSyncExternalStore } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
 import { emptyPlayer, PlayerInput, resolvePlayers, type PlayerDraft } from "@/components/PlayerInput";
 import { Sheet } from "@/components/Sheet";
-import { COUNTRIES, DEFAULT_COUNTRY, parseIdentity } from "@/lib/identity";
+import { COUNTRIES, DEFAULT_COUNTRY, parseIdentity, displayIdentity } from "@/lib/identity";
 import { initials } from "@/lib/players/cards";
 import { SPORT_ICON, SPORTS } from "@/lib/rally/sports";
 import { ensureCards, updateTeam, usePlayerContacts, useTeam, useUser } from "@/lib/store";
@@ -138,7 +138,7 @@ function View({ team }: { team: Team }) {
           )}
         </div>
       )}
-      <p className="text-xs text-muted">Created by {team.organiser}</p>
+      <p className="text-xs text-muted">Created by {displayIdentity(team.organiser, user)}</p>
 
       {panel === "add" && <AddPlayers team={team} user={user!} onClose={() => setPanel(null)} />}
       {panel === "paste" && <PasteList team={team} user={user!} onClose={() => setPanel(null)} />}

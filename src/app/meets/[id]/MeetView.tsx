@@ -5,7 +5,7 @@ import Link from "next/link";
 import { use, useEffect, useState, useSyncExternalStore } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
 import { Sheet } from "@/components/Sheet";
-import { IDENTITY_ICON, identityKind } from "@/lib/identity";
+import { IDENTITY_ICON, identityKind, displayIdentity } from "@/lib/identity";
 import { addMeetEvent, canManageEvent, canManageMeet, formFor, managedEvents, removeMeetEvent, setEventAdmins, updateMeet as changeMeet } from "@/lib/meet/meet";
 import { approveRegistration, rejectRegistration } from "@/lib/meet/registration";
 import type { Meet, MeetEvent, Registration } from "@/lib/meet/types";
@@ -70,7 +70,7 @@ function View({ meet, tournaments, data }: { meet: Meet; tournaments: Record<str
       <div>
         <p className="text-sm text-muted">{["Sports meet", dates, [meet.venue, meet.city].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</p>
         <h1 className="text-xl font-bold">{meet.name}</h1>
-        <p className="mt-0.5 text-xs text-muted">Organiser {meet.organiser}</p>
+        <p className="mt-0.5 text-xs text-muted">Organiser {displayIdentity(meet.organiser, user)}</p>
       </div>
 
       {error && (

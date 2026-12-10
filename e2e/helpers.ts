@@ -8,6 +8,13 @@ export function shotter(prefix: string) {
   let n = 0;
   return async (page: Page, name: string) => {
     n += 1;
+    // Never photograph a loading state. A passing test with a "Loading…" screenshot is worse than no
+    // screenshot: it looks like evidence and is not. This caught a real case on the tournament page,
+    // where the assertion matched before the client had finished rendering.
+    await page
+      .getByText(/^Loading\.\.\.$/)
+      .waitFor({ state: "detached", timeout: 15_000 })
+      .catch(() => undefined);
     const file = `artifacts/screenshots/${prefix}-${String(n).padStart(2, "0")}-${name}.png`;
     await page.screenshot({ path: file });
     return file;

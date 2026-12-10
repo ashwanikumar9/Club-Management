@@ -39,6 +39,7 @@ import { tieSystem } from "@/lib/tie/systems";
 import { suggestedGroups, suggestedSeeds } from "@/lib/tournament/presets";
 import { RANKINGS, type RankingKey } from "@/lib/tournament/ranking";
 import { STRUCTURES, rankingChoices } from "../new/TournamentForm";
+import { displayIdentity } from "@/lib/identity";
 
 type Tab = "entries" | "groups" | "fixtures" | "schedule" | "bracket" | "rounds";
 
@@ -106,7 +107,7 @@ function View({ t, data }: { t: Tournament; data: Data }) {
         </p>
         <h1 className="text-xl font-bold">{t.name}</h1>
         <p className="mt-0.5 text-xs text-muted">
-          Organiser {t.organiser}
+          Organiser {displayIdentity(t.organiser, user)}
           {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.join(", ")}`} · {describeRules(t.rules, sport.setLabel)}
           {tieSystem(t.tieSystem) && ` · ${tieSystem(t.tieSystem)!.label} ties`}
           {t.structure !== "knockout" && ` · ${RANKINGS[t.ranking ?? "custom"].label} table`}
