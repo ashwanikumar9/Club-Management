@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ScoreCard } from "@/components/cards/ScoreCard";
+import { ShareResult } from "@/components/ShareResult";
 import type { MatchState } from "@/lib/rally/engine";
 import { describeOutcome } from "@/lib/rally/outcome";
 import { SPORTS } from "@/lib/rally/sports";
@@ -65,6 +66,7 @@ export function MatchSummary({ match, state }: { match: Match; state: MatchState
           </Link>
         )}
       </div>
+          <ShareResult match={match} />
     </section>
   );
 }
