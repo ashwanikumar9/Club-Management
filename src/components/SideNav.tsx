@@ -25,6 +25,7 @@ const LINKS: { href: string; label: string; icon: string; hint?: string }[] = [
   { href: "/teams", label: "Teams", icon: "🎽" },
   { href: "/players", label: "Players", icon: "👥" },
   { href: "/me", label: "My card", icon: "🪪" },
+  { href: "/check", label: "Pre-event check", icon: "🩺" },
 ];
 
 /** ☰ button in the header and the slide-in menu it opens. */

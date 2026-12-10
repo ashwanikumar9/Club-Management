@@ -22,7 +22,7 @@ import { describe, expect, it } from "vitest";
 import { projectMatch } from "../../src/lib/ledger/projection";
 import { careerFromRows } from "../../src/lib/ledger/career";
 import { closeMatch } from "../../src/lib/rally/mutations";
-import { closedMatch, liveMatch, ORGANISER, score } from "../fixtures";
+import { liveMatch, ORGANISER, score } from "../fixtures";
 
 const RIYA = "card-riya";
 const KARAN = "card-karan";

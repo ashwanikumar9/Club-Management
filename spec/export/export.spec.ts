@@ -9,7 +9,7 @@ import { careerFromRows } from "../../src/lib/ledger/career";
 import { projectMatch } from "../../src/lib/ledger/projection";
 import { careerJson, csvCell, envelope, matchesCsv, pointsCsv, toCsv } from "../../src/lib/export/export";
 import { closeMatch } from "../../src/lib/rally/mutations";
-import { closedMatch, liveMatch, ORGANISER, score } from "../fixtures";
+import { closedMatch, liveMatch, ORGANISER } from "../fixtures";
 
 const RIYA = "card-riya";
 const KARAN = "card-karan";
