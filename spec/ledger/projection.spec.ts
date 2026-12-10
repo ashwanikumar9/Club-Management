@@ -89,7 +89,8 @@ describe("B1 — the point rows", () => {
     let match = score(liveMatch(), "A", 3);
     const last = match.events.at(-1)!;
     match = undoLast(match, last.id, ORGANISER);
-    match = score(match, "A", 18);
+    // 3 scored, 1 undone, so 19 more finish the first game at 21.
+    match = score(match, "A", 19);
     match = score(match, "A", 21);
 
     const { points } = projectMatch(closeMatch(match, ORGANISER));
