@@ -1,0 +1,10 @@
+{
+  "//": "Type-checks the specification suite on its own. The root tsconfig excludes this folder so that `next build` is never broken by a spec file importing a module that has not been written yet. Run `npx tsc -p spec` to type-check the specs once their modules exist.",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node", "vitest/globals"]
+  },
+  "include": ["**/*.ts", "../src/**/*.ts"],
+  "exclude": []
+}
