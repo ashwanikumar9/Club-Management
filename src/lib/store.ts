@@ -29,6 +29,7 @@ import type { Meet, Registration } from "./meet/types";
 import { createCard, type ContactRow, type PlayerCard } from "./players/cards";
 import { joinTeam, type Team } from "./teams/teams";
 import type { Tie } from "./tie/types";
+import type { KabaddiMatch } from "./kabaddi/types";
 import type { Data } from "./tournament/engine";
 import { syncTournament } from "./tournament/mutations";
 import type { Tournament } from "./tournament/types";
@@ -248,6 +249,9 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
 const matches = collection<Match>("matches", "cm.matches.v2");
 const tournaments = collection<Tournament>("tournaments", "cm.tournaments.v2");
 const ties = collection<Tie>("ties", "cm.ties.v1");
+// Kabaddi lives in its own collection: a raid log is a different document from a point log, and
+// mixing them would make every reader of `matches` discriminate before it could trust the shape.
+const kabaddi = collection<KabaddiMatch>("kabaddi", "cm.kabaddi.v1");
 const players = collection<PlayerCard>("players", "cm.players.v1");
 const meets = collection<Meet>("meets", "cm.meets.v1");
 const teams = collection<Team>("teams", "cm.teams.v1");
@@ -389,6 +393,27 @@ export function runTieAction(id: string, action: (t: Tie, data: Data) => ActionR
 }
 
 export const saveTie = (tie: Tie) => void ties.saveMany([tie]);
+
+// ---------------------------------------------------------------------------------------------------------
+// Kabaddi
+
+export function useKabaddiMatches(): Collection<KabaddiMatch> | null {
+  return useSyncExternalStore(subscribe, kabaddi.get, () => null);
+}
+
+export function useKabaddiMatch(id: string): KabaddiMatch | null | undefined {
+  const all = useKabaddiMatches();
+  if (!all) return undefined;
+  return all[id] ?? null;
+}
+
+export const saveKabaddiMatch = (match: KabaddiMatch) => void kabaddi.saveMany([match]);
+
+/** Applies a change to a kabaddi match; returns an error message instead of throwing. */
+export function updateKabaddiMatch(id: string, mutation: (m: KabaddiMatch) => KabaddiMatch): string | null {
+  if (!kabaddi.read()[id]) return "Match not found.";
+  return runAction(kabaddi, id, (m) => ({ item: mutation(m) }));
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Player cards and their private contacts
