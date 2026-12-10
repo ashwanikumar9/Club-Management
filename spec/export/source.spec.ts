@@ -9,14 +9,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { closeMatch } from "../../src/lib/rally/mutations";
 import { closedMatch, liveMatch, ORGANISER, score } from "../fixtures";
 
+// The mock is collection-aware: the loader now reads both `matches` and `kabaddi`, and a mock that
+// returned the same rows for every collection would silently double every count.
+const rowsByCollection = vi.fn<(collection: string) => unknown>();
 const rowsFromDb = vi.fn();
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: () => ({
       select: () => ({
-        eq: () => ({
-          limit: () => rowsFromDb(),
+        eq: (_column: string, collection: string) => ({
+          limit: () => rowsByCollection(collection),
         }),
       }),
     }),
@@ -29,6 +32,11 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test";
   rowsFromDb.mockReset();
+  rowsByCollection.mockReset();
+  // Unless a test says otherwise, only the rally collection has anything in it.
+  rowsByCollection.mockImplementation((collection: string) =>
+    collection === "matches" ? rowsFromDb() : { data: [], error: null },
+  );
 });
 
 const row = (data: unknown, id = Math.random().toString(36).slice(2)) => ({ id, data });
@@ -91,5 +99,41 @@ describe("loadClosedMatchRows", () => {
     });
     const rows = await loadClosedMatchRows();
     expect(rows[0].match.outcomeType).toBe("walkover");
+  });
+});
+
+describe("kabaddi in the export", () => {
+  it("includes closed kabaddi matches alongside rally ones", async () => {
+    const { KABADDI_RULES } = await import("../../src/lib/kabaddi/rules");
+    const { closeKabaddiMatch, createKabaddiMatch, recordRaid, setFirstRaider, startKabaddiMatch } = await import(
+      "../../src/lib/kabaddi/mutations"
+    );
+    let k = startKabaddiMatch(
+      setFirstRaider(
+        createKabaddiMatch({
+          title: "",
+          venue: "",
+          livestreamUrl: "",
+          rules: KABADDI_RULES,
+          sides: { A: { name: "Patna", players: [] }, B: { name: "Bengal", players: [] } },
+          organiser: ORGANISER,
+        }),
+        ORGANISER,
+        "A",
+      ),
+      ORGANISER,
+    );
+    k = recordRaid(k, ORGANISER, { touches: 2 }).match;
+    const kabaddi = closeKabaddiMatch(k, ORGANISER);
+
+    rowsByCollection.mockImplementation((collection: string) =>
+      collection === "matches"
+        ? { data: [row(closedMatch())], error: null }
+        : { data: [row(kabaddi)], error: null },
+    );
+
+    const rows = await loadClosedMatchRows();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.match.sport).sort()).toEqual(["badminton", "kabaddi"]);
   });
 });

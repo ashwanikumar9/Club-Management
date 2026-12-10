@@ -6,6 +6,8 @@
  * SELECT to everyone, which is also why these routes are read-only and expose nothing private.
  */
 import { createClient } from "@supabase/supabase-js";
+import { projectKabaddiMatch } from "../ledger/kabaddi-projection";
+import type { KabaddiMatch } from "../kabaddi/types";
 import { projectMatch, type LedgerRows } from "../ledger/projection";
 import type { Match } from "../rally/types";
 
@@ -25,26 +27,32 @@ export interface LoadOptions {
 }
 
 /** Closed matches only: a live match's rows would be wrong by the time anyone read the file. */
+async function load<T>(collection: string, limit: number): Promise<T[]> {
+  const { data, error } = await client().from("documents").select("id,data").eq("collection", collection).limit(limit);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { id: string; data: T }[]).map((r) => r.data);
+}
+
 export async function loadClosedMatchRows(options: LoadOptions = {}): Promise<LedgerRows[]> {
   const limit = Math.min(options.limit ?? 1000, 5000);
-  const { data, error } = await client()
-    .from("documents")
-    .select("id,data")
-    .eq("collection", "matches")
-    .limit(limit);
-  if (error) throw new Error(error.message);
-
   const rows: LedgerRows[] = [];
-  for (const record of (data ?? []) as { id: string; data: Match }[]) {
-    const match = record.data;
-    if (match?.status !== "closed") continue;
-    if (options.tournamentId && match.tournament?.id !== options.tournamentId) continue;
-    try {
-      rows.push(projectMatch(match));
-    } catch {
-      // One malformed document must not fail a whole export. Skipping it is better than returning
-      // nothing, and the count in the envelope tells the reader how many rows they actually got.
+
+  // One malformed document must not fail a whole export. Skipping it beats returning nothing, and
+  // the count in the envelope tells the reader how many rows they actually got.
+  const add = <T extends { status?: string }>(items: T[], project: (item: T) => LedgerRows, keep: (item: T) => boolean) => {
+    for (const item of items) {
+      if (item?.status !== "closed" || !keep(item)) continue;
+      try {
+        rows.push(project(item));
+      } catch {
+        // Skipped, as above.
+      }
     }
-  }
+  };
+
+  add(await load<Match>("matches", limit), projectMatch, (m) => !options.tournamentId || m.tournament?.id === options.tournamentId);
+  // Kabaddi projects into the same rows, so an export never has to separate the two.
+  add(await load<KabaddiMatch>("kabaddi", limit), projectKabaddiMatch, () => !options.tournamentId);
+
   return rows;
 }

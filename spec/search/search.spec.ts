@@ -165,3 +165,59 @@ describe("ordering and shape", () => {
     expect(search(index({ players }), { text: "riya" }).length).toBeLessThanOrEqual(50);
   });
 });
+
+describe("kabaddi in search", () => {
+  const kabaddiMatch = (over: Partial<{ status: string; a: string; b: string }> = {}) =>
+    ({
+      id: "k1",
+      sport: "kabaddi",
+      title: "",
+      venue: "Indoor Hall",
+      livestreamUrl: "",
+      rules: { playersPerSide: 7, halfMinutes: 20, halves: 2, allOutPoints: 2, superTackleAt: 3, superTacklePoints: 2, superTackleRevives: 1, bonusMinDefenders: 6, doOrDieAfter: 2, superRaidTouches: 3, bonusEnabled: true },
+      sides: {
+        A: { name: over.a ?? "Patna Pirates", players: [{ id: "p1", name: "Pardeep" }] },
+        B: { name: over.b ?? "Bengal Warriors", players: [{ id: "p2", name: "Maninder" }] },
+      },
+      firstRaider: "A",
+      organiser: ORGANISER,
+      scorers: [],
+      status: over.status ?? "live",
+      half: 1,
+      events: [],
+      history: [],
+      createdAt: "",
+      version: 0,
+    }) as never;
+
+  it("finds a kabaddi match by team name", () => {
+    const results = search(index({ kabaddi: [kabaddiMatch()] }), { text: "pirates" });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ kind: "match", href: "/kabaddi/k1" });
+  });
+
+  it("finds it by a player's name", () => {
+    expect(search(index({ kabaddi: [kabaddiMatch()] }), { text: "pardeep" })).toHaveLength(1);
+  });
+
+  it("narrows to kabaddi with the sport filter", () => {
+    const i = index({ kabaddi: [kabaddiMatch()], teams: [team("t1", "Patna Smashers")] });
+    expect(search(i, { text: "patna", sport: "kabaddi" }).map((r) => r.id)).toEqual(["k1"]);
+  });
+
+  it("excludes kabaddi when another sport is chosen", () => {
+    const i = index({ kabaddi: [kabaddiMatch()] });
+    expect(search(i, { text: "patna", sport: "badminton" })).toEqual([]);
+  });
+
+  it("labels the sport and the live score", () => {
+    const results = search(index({ kabaddi: [kabaddiMatch()] }), { text: "pirates" });
+    expect(results[0].subtitle).toMatch(/^Kabaddi · Live/);
+  });
+
+  it("ranks a live kabaddi match above a finished one", () => {
+    const finished = { ...(kabaddiMatch({ status: "closed" }) as object), id: "k2" } as never;
+    const results = search(index({ kabaddi: [finished, kabaddiMatch()] }), { text: "pirates" });
+    expect(results[0].id).toBe("k1");
+  });
+});

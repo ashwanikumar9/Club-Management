@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { search, type ResultKind } from "@/lib/search/search";
-import type { SportKey } from "@/lib/rally/types";
-import { useMatches, useMeets, usePlayers, useTeams, useTournaments } from "@/lib/store";
+import type { AnySport } from "@/lib/sports";
+import { useKabaddiMatches, useMatches, useMeets, usePlayers, useTeams, useTournaments } from "@/lib/store";
 
 /**
  * One box for "when does Riya play next".
@@ -22,11 +22,12 @@ const KINDS: { key: ResultKind | null; label: string }[] = [
   { key: "meet", label: "Meets" },
 ];
 
-const SPORTS: { key: SportKey | null; label: string }[] = [
+const SPORTS: { key: AnySport | null; label: string }[] = [
   { key: null, label: "All sports" },
   { key: "badminton", label: "🏸 Badminton" },
   { key: "table_tennis", label: "🏓 Table tennis" },
   { key: "volleyball", label: "🏐 Volleyball" },
+  { key: "kabaddi", label: "🤼 Kabaddi" },
 ];
 
 const ICON: Record<ResultKind, string> = {
@@ -54,19 +55,21 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 export function SearchPanel() {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<ResultKind | null>(null);
-  const [sport, setSport] = useState<SportKey | null>(null);
+  const [sport, setSport] = useState<AnySport | null>(null);
 
   const matches = useMatches();
   const tournaments = useTournaments();
   const meets = useMeets();
   const teams = useTeams();
   const players = usePlayers();
+  const kabaddi = useKabaddiMatches();
 
   const results = useMemo(
     () =>
       search(
         {
           matches: Object.values(matches ?? {}),
+          kabaddi: Object.values(kabaddi ?? {}),
           tournaments: Object.values(tournaments ?? {}),
           meets: Object.values(meets ?? {}),
           teams: Object.values(teams ?? {}),
@@ -74,7 +77,7 @@ export function SearchPanel() {
         },
         { text, kind, sport },
       ),
-    [matches, tournaments, meets, teams, players, text, kind, sport],
+    [matches, kabaddi, tournaments, meets, teams, players, text, kind, sport],
   );
 
   const searching = text.trim().length > 0 || kind !== null || sport !== null;

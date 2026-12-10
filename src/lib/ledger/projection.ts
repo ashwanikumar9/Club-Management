@@ -11,11 +11,12 @@
  *     the columns wrong today is cheap.
  */
 import { activeEvents, matchState } from "../rally/engine";
-import type { Match, SideKey, SportKey } from "../rally/types";
+import type { AnySport } from "../sports";
+import type { Match, SideKey } from "../rally/types";
 
 export interface MatchRow {
   matchId: string;
-  sport: SportKey;
+  sport: AnySport;
   format: Match["format"];
   status: Match["status"];
   title: string;

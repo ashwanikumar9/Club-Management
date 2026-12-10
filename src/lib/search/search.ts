@@ -12,10 +12,13 @@
  * Nothing here touches contacts. Cards carry masked hints and the full values live in a separate
  * table, but search is the easiest place to accidentally build a contact lookup, so names only.
  */
+import { kabaddiState } from "../kabaddi/engine";
+import type { KabaddiMatch } from "../kabaddi/types";
 import { matchState } from "../rally/engine";
 import type { Meet } from "../meet/types";
 import type { PlayerCard } from "../players/cards";
-import type { Match, SportKey } from "../rally/types";
+import type { AnySport } from "../sports";
+import type { Match } from "../rally/types";
 import type { Team } from "../teams/teams";
 import type { Tournament } from "../tournament/types";
 
@@ -27,11 +30,13 @@ export interface SearchResult {
   title: string;
   subtitle: string;
   href: string;
-  sport?: SportKey;
+  sport?: AnySport;
 }
 
 export interface SearchIndex {
   matches: Match[];
+  /** Kabaddi matches live in their own collection, so they arrive separately. */
+  kabaddi?: KabaddiMatch[];
   tournaments: Tournament[];
   meets: Meet[];
   teams: Team[];
@@ -40,7 +45,7 @@ export interface SearchIndex {
 
 export interface SearchQuery {
   text: string;
-  sport?: SportKey | null;
+  sport?: AnySport | null;
   kind?: ResultKind | null;
   /** Narrows to one tournament, so a large meet can be searched on its own. */
   tournamentId?: string | null;
@@ -98,6 +103,36 @@ function matchCandidates(matches: Match[]): Candidate[] {
   });
 }
 
+function kabaddiCandidates(matches: KabaddiMatch[]): Candidate[] {
+  return matches.map((match) => {
+    const state = kabaddiState(match);
+    const live = match.status === "live";
+    const subtitle = live
+      ? `Live · ${state.score.A}–${state.score.B}`
+      : match.status === "closed"
+        ? `Result · ${state.score.A}–${state.score.B}`
+        : "Upcoming";
+    return {
+      id: match.id,
+      kind: "match" as const,
+      title: `${match.sides.A.name} v ${match.sides.B.name}`,
+      subtitle: `Kabaddi · ${subtitle}`,
+      href: `/kabaddi/${match.id}`,
+      sport: "kabaddi" as const,
+      tournamentId: null,
+      live,
+      haystack: [
+        match.sides.A.name,
+        match.sides.B.name,
+        match.title,
+        match.venue,
+        ...match.sides.A.players.map((p) => p.name),
+        ...match.sides.B.players.map((p) => p.name),
+      ],
+    };
+  });
+}
+
 function buildCandidates(index: SearchIndex): Candidate[] {
   const players: Candidate[] = index.players
     // A card the player chose to hide stays out of search, as it does out of the directory.
@@ -142,7 +177,7 @@ function buildCandidates(index: SearchIndex): Candidate[] {
     haystack: [m.name, m.venue, m.city],
   }));
 
-  return [...players, ...teams, ...tournaments, ...meets, ...matchCandidates(index.matches)];
+  return [...players, ...teams, ...tournaments, ...meets, ...matchCandidates(index.matches), ...kabaddiCandidates(index.kabaddi ?? [])];
 }
 
 /**

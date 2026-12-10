@@ -10,12 +10,12 @@
  */
 import type { EventLevel } from "../integrity/levels";
 import { LEVELS, rankOf } from "../integrity/levels";
-import type { SportKey } from "../rally/types";
+import type { AnySport } from "../sports";
 import type { LedgerRows } from "./projection";
 
 export interface RecordRow {
   level: EventLevel | "all";
-  sport: SportKey | "all";
+  sport: AnySport | "all";
   played: number;
   won: number;
   lost: number;
@@ -102,7 +102,7 @@ export function playerRecord(rowsList: LedgerRows[], cardId: string, levelOf: Le
   };
 
   const levelRows = new Map<EventLevel, RecordRow>();
-  const sportRows = new Map<SportKey, RecordRow>();
+  const sportRows = new Map<AnySport, RecordRow>();
   const all = emptyRow("all", "all");
 
   for (const entry of mine) {
