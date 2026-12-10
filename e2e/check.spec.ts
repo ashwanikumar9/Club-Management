@@ -55,3 +55,25 @@ test("the pre-event check is reachable from the side menu", async ({ page }) => 
   await expect(page).toHaveURL(/\/check$/);
   await expect(page.getByRole("heading", { name: /pre-event check/i })).toBeVisible();
 });
+
+test("a runtime error is recorded and shown on the check page", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page);
+
+  // Throw from a timer so it reaches window.onerror the way a real failure would, rather than being
+  // caught by the evaluate call itself.
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error("Scoring blew up for +919876543210");
+    }, 0);
+  });
+  await page.waitForTimeout(300);
+
+  await page.goto("/check");
+  const log = page.getByTestId("error-log");
+  await expect(log).toContainText("Scoring blew up");
+  // The number quoted in the message must not survive into a log meant to be forwarded.
+  await expect(log).not.toContainText("919876543210");
+  await expect(log).toContainText("[number]");
+  await page.screenshot({ path: "artifacts/screenshots/check-05-error-log.png" });
+});

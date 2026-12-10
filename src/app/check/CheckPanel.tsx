@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { clearErrors, errorSummary, listErrors, type ErrorReport } from "@/lib/errors/report";
 import { isRemote, useUser } from "@/lib/store";
 
 /**
@@ -34,6 +35,7 @@ export default function CheckPanel() {
   const user = useUser();
   const [checks, setChecks] = useState<Check[]>([]);
   const [running, setRunning] = useState(false);
+  const [errors, setErrors] = useState<ErrorReport[]>([]);
 
   const run = useCallback(async () => {
     setRunning(true);
@@ -124,6 +126,7 @@ export default function CheckPanel() {
     );
 
     setChecks(results);
+    setErrors(listErrors(localStorage));
     setRunning(false);
   }, [user]);
 
@@ -181,6 +184,46 @@ export default function CheckPanel() {
           </li>
         ))}
       </ul>
+
+      <section data-testid="error-log" className="rounded-xl border border-border bg-surface p-3">
+        <p className="text-sm font-semibold">Problems recorded on this device</p>
+        <p className="mt-0.5 text-xs text-muted">
+          Anything that went wrong while scoring is written down here, with contacts stripped out, so it
+          can be read out or sent on. Nothing leaves this phone on its own.
+        </p>
+        {errors.length === 0 ? (
+          <p className="mt-2 text-xs text-muted">Nothing recorded.</p>
+        ) : (
+          <>
+            <ul className="mt-2 space-y-1">
+              {errors.slice(0, 5).map((e) => (
+                <li key={e.id} className="rounded-lg bg-surface-2 p-2 text-xs">
+                  <span className="text-muted">{e.path}</span> · {e.message}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard.writeText(errorSummary(errors)).catch(() => undefined)}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
+              >
+                Copy for support
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearErrors(localStorage);
+                  setErrors([]);
+                }}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
+              >
+                Clear
+              </button>
+            </div>
+          </>
+        )}
+      </section>
 
       <button
         type="button"
