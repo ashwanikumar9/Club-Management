@@ -83,12 +83,12 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
 
   const setCache = (next: Collection<T>) => {
     cache = next;
-    if (!remoteEnabled) {
-      try {
-        localStorage.setItem(localKey, JSON.stringify(next));
-      } catch {
-        // Storage full or blocked: keep the in-memory copy so scoring continues in this tab.
-      }
+    // A1: written in both modes. In prototype mode this *is* the storage; in remote mode it is a
+    // durable local copy, so a reload with no network still shows the match instead of an empty page.
+    try {
+      localStorage.setItem(localKey, JSON.stringify(next));
+    } catch {
+      // Storage full or blocked: keep the in-memory copy so scoring continues in this tab.
     }
     emit();
   };
@@ -99,14 +99,25 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
   /** Latest copy: from storage in prototype mode (other tabs may have written), else the live cache. */
   function read(): Collection<T> {
     if (!remoteEnabled) return readLocal();
-    return cache ?? {};
+    return cache ?? (cache = readLocal());
   }
 
   /** Loads the collection from the database once; resolves when it is available. */
   function load(): Promise<void> {
     if (!remoteEnabled || cache) return Promise.resolve();
     loading ??= loadCollection<T>(name)
-      .then((rows) => setCache(Object.fromEntries(rows.map((r) => [r.id, { ...r.data, version: r.version }]))))
+      .then((rows) => {
+        const local = readLocal();
+        const merged: Collection<T> = { ...local };
+        for (const row of rows) {
+          const server = { ...row.data, version: row.version } as T;
+          const mine = local[row.id];
+          // The server wins ties. Local only wins when it holds a strictly newer version, which means
+          // it was scored on this device and has not been pushed yet.
+          if (!mine || row.version >= mine.version) merged[row.id] = server;
+        }
+        setCache(merged);
+      })
       .catch((e: Error) => {
         loading = null;
         reportSyncError(`Couldn't load data: ${e.message}`);
@@ -183,7 +194,9 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     get: (): Collection<T> | null => {
       if (!remoteEnabled) return (cache ??= readLocal());
       void load();
-      return cache;
+      // A1: the persisted copy is shown while the first load is in flight, so a cold start offline
+      // renders the last known state rather than nothing.
+      return (cache ??= readLocal());
     },
     /** Creates or replaces records. Resolves once they are stored in the database (at once in prototype mode). */
     saveMany: async (items: T[]): Promise<void> => {

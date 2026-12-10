@@ -42,3 +42,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# e2e run output (screenshots are kept, traces and reports are not)
+/artifacts/test-results
+/artifacts/playwright-report

@@ -1,0 +1,47 @@
+import type { Page } from "@playwright/test";
+
+/**
+ * Screenshots are numbered per journey so that the folder reads in order, which is how they are meant
+ * to be reviewed: as a filmstrip of the flow rather than a bag of images.
+ */
+export function shotter(prefix: string) {
+  let n = 0;
+  return async (page: Page, name: string) => {
+    n += 1;
+    const file = `artifacts/screenshots/${prefix}-${String(n).padStart(2, "0")}-${name}.png`;
+    await page.screenshot({ path: file });
+    return file;
+  };
+}
+
+/** Signs in. Prototype mode accepts any identity without verification. */
+export async function signIn(page: Page, identity = "+919876543210") {
+  await page.getByRole("button", { name: /^sign in$/i }).first().click();
+  await page.getByPlaceholder(/mobile number, email or username/i).fill(identity);
+  await page.getByRole("button", { name: /^sign in$/i }).last().click();
+  await page.waitForTimeout(600);
+}
+
+/** Creates a badminton singles match and returns its id. Player mobiles are required by the form. */
+export async function createMatch(page: Page, a = "Riya", bName = "Karan") {
+  await page.getByText("+ Match").click();
+  await page.getByRole("button", { name: /badminton/i }).first().click();
+  await page.getByRole("button", { name: /next: players/i }).click();
+  const names = page.getByPlaceholder("Name");
+  await names.nth(0).fill(a);
+  await names.nth(1).fill(bName);
+  const mobiles = page.getByPlaceholder(/Mobile number \(or email\)/);
+  await mobiles.nth(0).fill("9000000011");
+  await mobiles.nth(1).fill("9000000012");
+  await page.getByRole("button", { name: /create match & start scoring/i }).click();
+  await page.waitForURL(/\/matches\/.+\/score/, { timeout: 15000 });
+  return page.url().match(/matches\/([^/]+)\//)![1];
+}
+
+/** Records the toss and starts play. */
+export async function startPlay(page: Page, winner = "Riya") {
+  await page.getByRole("button", { name: new RegExp(`^${winner}$`) }).first().click({ force: true });
+  await page.getByRole("button", { name: /save toss/i }).click();
+  await page.getByRole("button", { name: /^start match$/i }).click();
+  await page.waitForTimeout(500);
+}
