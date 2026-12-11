@@ -1,4 +1,5 @@
 import { identityKind, parseIdentity } from "../identity";
+import type { AnySport } from "../sports";
 import { MutationError, newId } from "../rally/mutations";
 import type { SportKey } from "../rally/types";
 
@@ -12,14 +13,14 @@ export interface PlayerCard {
   name: string;
   /** Who created the card (an organiser, or the player). They can edit it; so can the player. */
   organiser: string;
-  sports: SportKey[];
+  sports: AnySport[];
   club?: string;
   /** Playing hand (older cards; new cards keep it per sport in `profiles`). */
   hand?: "right" | "left";
   /** Year of birth; the card shows the age worked out from it (age groups go by year of birth too). */
   birthYear?: number;
   /** How the player plays each sport, e.g. { badminton: { hand: "Left-handed", style: "Attacking" } }. */
-  profiles?: Partial<Record<SportKey, SportProfile>>;
+  profiles?: Partial<Record<AnySport, SportProfile>>;
   /** Masked contacts, e.g. "+91 ••••• 43210", so organisers can tell two "Riya"s apart. */
   contactHints: string[];
   /** Left out of search and the player directory (the profile link still works). */
@@ -34,7 +35,7 @@ export type SportProfile = Partial<Record<string, string>>;
 const HAND = { key: "hand", label: "Playing hand", options: ["Right-handed", "Left-handed"] };
 
 /** What a player can say about how they play, per sport. Their record is never editable: it comes from matches. */
-export const PROFILE_FIELDS: Record<SportKey, { key: string; label: string; options: string[] }[]> = {
+export const PROFILE_FIELDS: Record<AnySport, { key: string; label: string; options: string[] }[]> = {
   badminton: [
     HAND,
     { key: "style", label: "Style", options: ["Attacking", "Defensive", "All-round"] },
@@ -49,6 +50,10 @@ export const PROFILE_FIELDS: Record<SportKey, { key: string; label: string; opti
     HAND,
     { key: "position", label: "Position", options: ["Setter", "Outside hitter", "Opposite", "Middle blocker", "Libero", "Defensive specialist", "All-rounder"] },
   ],
+  kabaddi: [
+    { key: "role", label: "Role", options: ["Raider", "Defender", "All-rounder"] },
+    { key: "position", label: "Position", options: ["Corner", "Cover", "In", "Any"] },
+  ],
 };
 
 /** Age this year, from the year of birth. */
@@ -57,7 +62,7 @@ export function ageOf(card: Pick<PlayerCard, "birthYear">, now = new Date()): nu
 }
 
 /** "Left-handed · Attacking · Doubles" for one sport (falls back to the older card-wide hand). */
-export function profileSummary(card: PlayerCard, sport: SportKey): string {
+export function profileSummary(card: PlayerCard, sport: AnySport): string {
   const p = card.profiles?.[sport] ?? {};
   const values = PROFILE_FIELDS[sport].map((f) => p[f.key]).filter(Boolean) as string[];
   if (!p.hand && card.hand && PROFILE_FIELDS[sport].some((f) => f.key === "hand")) values.unshift(card.hand === "right" ? "Right-handed" : "Left-handed");
@@ -97,7 +102,7 @@ export interface NewCardInput {
   name: string;
   /** Mobile numbers and / or emails, already normalised (see parseIdentity). At least one is required. */
   contacts: string[];
-  sports?: SportKey[];
+  sports?: AnySport[];
   club?: string;
   hand?: "right" | "left";
   by: string;
@@ -154,12 +159,12 @@ export function canEditCard(card: PlayerCard, contacts: ContactRow[], user: stri
 
 export interface CardChanges {
   name?: string;
-  sports?: SportKey[];
+  sports?: AnySport[];
   club?: string;
   hand?: "right" | "left" | null;
   /** null clears it. */
   birthYear?: number | null;
-  profiles?: Partial<Record<SportKey, SportProfile>>;
+  profiles?: Partial<Record<AnySport, SportProfile>>;
   hidden?: boolean;
 }
 

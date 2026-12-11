@@ -28,3 +28,12 @@ export const ALL_SPORTS: AnySport[] = ["badminton", "table_tennis", "volleyball"
 
 /** Kabaddi is scored by raids, not rallies, and lives in its own collection and engine. */
 export const isRallySport = (sport: AnySport): sport is SportKey => sport !== "kabaddi";
+
+/**
+ * The rally sport key, or undefined for kabaddi.
+ *
+ * For the handful of places that genuinely need rally configuration — the SPORTS table, rally rule
+ * presets, the player-card resolver's sport argument — rather than widening those to pretend they
+ * handle kabaddi.
+ */
+export const rallySportOf = (sport: AnySport): SportKey | undefined => (isRallySport(sport) ? sport : undefined);

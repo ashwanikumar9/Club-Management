@@ -1,8 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { AnySport } from "./sports";
 import { MutationError } from "./rally/mutations";
-import type { Match, SportKey } from "./rally/types";
+import type { Match } from "./rally/types";
 import {
   deleteRow,
   fetchRow,
@@ -339,12 +340,14 @@ export function useTie(id: string): Tie | null | undefined {
   return list[id] ?? null;
 }
 
-const readData = (): Data => ({ matches: matches.read(), ties: ties.read() });
+const readData = (): Data => ({ matches: matches.read(), ties: ties.read(), kabaddi: kabaddi.read() });
 
 export interface ActionResult<T> {
   item: T;
   matches?: Match[];
   ties?: Tie[];
+  /** Kabaddi matches created or changed by the action. */
+  kabaddiMatches?: KabaddiMatch[];
   /** Matches / ties that no longer belong anywhere (e.g. a deleted fixture). */
   deleteMatches?: string[];
   deleteTies?: string[];
@@ -372,6 +375,7 @@ function runAction<T extends Versioned>(
       if (!result) return;
       matches.saveMany(result.matches ?? []);
       ties.saveMany(result.ties ?? []);
+      kabaddi.saveMany(result.kabaddiMatches ?? []);
       for (const id of result.deleteMatches ?? []) matches.remove(id);
       for (const id of result.deleteTies ?? []) ties.remove(id);
       afterSaved?.();
@@ -501,7 +505,7 @@ export function savePlayerCard(card: PlayerCard, rows: ContactRow[]): Promise<vo
 export async function ensureCards(
   rows: { name: string; contact: string; jersey?: string }[],
   by: string,
-  sport?: SportKey,
+  sport?: AnySport,
 ): Promise<{ cardId: string; name: string; jersey?: string }[]> {
   const out: { cardId: string; name: string; jersey?: string }[] = [];
   const seen = new Map<string, string>();

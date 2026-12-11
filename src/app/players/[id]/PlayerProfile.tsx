@@ -8,7 +8,7 @@ import { PlayerCardView } from "@/components/cards/PlayerCardView";
 import { ScoreCard } from "@/components/cards/ScoreCard";
 import { canEditCard, ownsCard } from "@/lib/players/cards";
 import { playerStats, type Appearance } from "@/lib/players/stats";
-import { SPORTS } from "@/lib/rally/sports";
+
 import { useMatches, usePlayer, usePlayerContacts, useKabaddiMatches, useTies, useTournaments, useUser } from "@/lib/store";
 import { RecordTable } from "@/components/cards/RecordTable";
 import { effectiveLevel } from "@/lib/integrity/levels";
@@ -16,6 +16,7 @@ import { ORGANISER_VERIFICATIONS } from "@/lib/integrity/verified";
 import { projectMatch } from "@/lib/ledger/projection";
 import { projectKabaddiMatch } from "@/lib/ledger/kabaddi-projection";
 import { playerRecord } from "@/lib/ledger/record";
+import { SPORT_LABEL } from "@/lib/sports";
 
 const MEDAL = { 1: "🥇 Champion", 2: "🥈 Runner-up", 3: "🥉 Third" } as const;
 
@@ -109,7 +110,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
               <tbody>
                 {stats.bySport.map((s) => (
                   <tr key={s.sport} className="border-t border-border">
-                    <td className="py-2 pl-4 font-medium">{SPORTS[s.sport].name}</td>
+                    <td className="py-2 pl-4 font-medium">{SPORT_LABEL[s.sport]}</td>
                     <td className="text-center">{s.played}</td>
                     <td className="text-center">
                       {s.won}–{s.lost}

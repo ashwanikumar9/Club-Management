@@ -101,6 +101,12 @@ export interface KabaddiMatch {
   sides: Record<KabaddiSide, KabaddiTeam>;
   /** Side raiding first, from the toss. */
   firstRaider?: KabaddiSide;
+  /** The tournament fixture this match is being played for, when it belongs to one. */
+  tournament?: { id: string; fixtureId: string; label: string };
+  /** Tournament entry on each side, so a points table can attribute the result. */
+  entryIds?: Partial<Record<KabaddiSide, string>>;
+  /** Planned date, time and court. */
+  schedule?: { date?: string; time?: string; court?: string };
   organiser: string;
   scorers: { user: string; addedBy: string; addedAt: string }[];
   activeScorer?: string;

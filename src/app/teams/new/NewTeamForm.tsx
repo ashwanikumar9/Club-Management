@@ -5,16 +5,17 @@ import { useState } from "react";
 import { SportPicker } from "@/components/SportPicker";
 import { ActionBar } from "@/components/Wizard";
 import { MutationError } from "@/lib/rally/mutations";
-import type { SportKey } from "@/lib/rally/types";
+
 import { createTeam } from "@/lib/teams/teams";
 import { saveTeam, useTeams, useUser } from "@/lib/store";
+import type { AnySport } from "@/lib/sports";
 
 /** Name, sport and city; players are added on the team's page. */
 export function NewTeamForm() {
   const router = useRouter();
   const user = useUser();
   const teams = useTeams();
-  const [sport, setSport] = useState<SportKey>("badminton");
+  const [sport, setSport] = useState<AnySport>("badminton");
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [error, setError] = useState<string | null>(null);

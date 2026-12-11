@@ -2,6 +2,7 @@ import { RULE_PRESETS } from "../rally/presets";
 import type { RallyRules, SportKey } from "../rally/types";
 import { OFFICIAL_RANKING, type RankingKey } from "./ranking";
 import type { PointsConfig, Structure } from "./types";
+import { isRallySport, type AnySport } from "../sports";
 
 /** Everything a template decides; the organiser can still change each value. */
 export interface TemplateSettings {
@@ -23,14 +24,19 @@ export interface TournamentTemplate {
   /** Who it's for. */
   who: string;
   text: string;
-  sports: SportKey[];
-  settings: (sport: SportKey) => TemplateSettings;
+  sports: AnySport[];
+  settings: (sport: AnySport) => TemplateSettings;
 }
 
-const rules = (sport: SportKey, key?: string) => ({ ...(RULE_PRESETS[sport].find((p) => p.key === key) ?? RULE_PRESETS[sport][0]).rules });
+const rules = (sport: AnySport, key?: string) => {
+  // Kabaddi has no rally rule presets. Its templates still need a rules object on the tournament,
+  // so the badminton default stands in and is ignored: a kabaddi tournament reads kabaddiRules.
+  const fallback: SportKey = isRallySport(sport) ? sport : "badminton";
+  return { ...(RULE_PRESETS[fallback].find((p) => p.key === key) ?? RULE_PRESETS[fallback][0]).rules };
+};
 const ALL: SportKey[] = ["badminton", "table_tennis", "volleyball"];
-const SHORT: Record<SportKey, string> = { badminton: "one_21", table_tennis: "ittf_3", volleyball: "fivb_3" };
-const TEAM_SYSTEM: Partial<Record<SportKey, string>> = { badminton: "thomas_uber", table_tennis: "swaythling" };
+const SHORT: Partial<Record<AnySport, string>> = { badminton: "one_21", table_tennis: "ittf_3", volleyball: "fivb_3" };
+const TEAM_SYSTEM: Partial<Record<AnySport, string>> = { badminton: "thomas_uber", table_tennis: "swaythling" };
 
 /** Ready-made tournaments for organisers who don't know the official formats. */
 export const TEMPLATES: TournamentTemplate[] = [

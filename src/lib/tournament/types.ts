@@ -1,6 +1,8 @@
-import type { MatchFormat, RallyRules, SportKey } from "../rally/types";
+import type { MatchFormat, RallyRules } from "../rally/types";
 import type { RankingKey } from "./ranking";
 import type { EventLevel } from "../integrity/levels";
+import type { AnySport } from "../sports";
+import type { KabaddiRules } from "../kabaddi/types";
 
 export type Structure = "league" | "knockout" | "groups_knockout";
 
@@ -56,6 +58,8 @@ export interface Fixture {
   b: Source;
   /** The live-scored match, created once both sides are known. */
   matchId?: string;
+  /** For kabaddi tournaments: the kabaddi match played for this fixture. */
+  kabaddiId?: string;
   /** For team-tie tournaments: the tie played for this fixture. */
   tieId?: string;
   /** The third-place play-off between the semi-final losers. */
@@ -87,7 +91,7 @@ export interface PointsConfig {
 export interface Tournament {
   id: string;
   name: string;
-  sport: SportKey;
+  sport: AnySport;
   /**
    * The level the organiser says this event is (club, district, state, national, international).
    * A claim only: it raises a player's record only if the organiser is verified at that level.
@@ -109,6 +113,8 @@ export interface Tournament {
   /** The sports meet this tournament is one event of. */
   meet?: { id: string; name: string; eventId: string };
   rules: RallyRules;
+  /** Rules for a kabaddi tournament. `rules` is the rally family's and is unused for kabaddi. */
+  kabaddiRules?: KabaddiRules;
   points: PointsConfig;
   /** How group tables are ordered. Missing on older tournaments, which use "custom". */
   ranking?: RankingKey;

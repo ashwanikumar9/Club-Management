@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { ageOf, initials, profileSummary, type PlayerCard } from "@/lib/players/cards";
 import type { PlayerStats } from "@/lib/players/stats";
-import { SPORT_ICON, SPORTS } from "@/lib/rally/sports";
+
+import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
 
 const MEDAL = { 1: "🥇", 2: "🥈", 3: "🥉" } as const;
 
@@ -38,7 +39,7 @@ export function PlayerCardView({ card, stats, href, mine = false }: { card: Play
           {card.sports.map((s) => (
             <li key={s} className="flex min-w-0 items-center gap-2 text-xs">
               <span className={`sport-${s} sport-soft shrink-0 rounded-full border px-2 py-0.5 font-semibold`}>
-                {SPORT_ICON[s]} {SPORTS[s].name}
+                {ANY_SPORT_ICON[s]} {SPORT_LABEL[s]}
               </span>
               <span className="truncate text-muted">{profileSummary(card, s)}</span>
             </li>
