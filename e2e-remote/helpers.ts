@@ -1,0 +1,83 @@
+import type { Page } from "@playwright/test";
+
+export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+const REF = SUPABASE_URL.replace("https://", "").split(".")[0];
+const PASSWORD = process.env.TEST_USER_PASSWORD!;
+
+export const SCORER_A = "scorer-a@rallyscorer.app";
+export const SCORER_B = "scorer-b@rallyscorer.app";
+
+/**
+ * Signs in for real.
+ *
+ * The app's only sign-in is a one-time code sent by SMS or email, which a test cannot receive. So the
+ * test asks the same auth server for the same kind of session using a password grant, then puts it
+ * where the Supabase client looks for it. Everything after this point is the real thing: a real JWT,
+ * real row-level security, real rejections if the policies are wrong.
+ */
+export async function signInForReal(page: Page, email: string) {
+  const res = await page.request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+    data: { email, password: PASSWORD },
+  });
+  if (!res.ok()) throw new Error(`could not mint a session for ${email}: ${await res.text()}`);
+  const session = await res.json();
+  await page.addInitScript(
+    ([key, value]) => window.localStorage.setItem(key as string, value as string),
+    [`sb-${REF}-auth-token`, JSON.stringify(session)],
+  );
+}
+
+export function shotter(prefix: string) {
+  let n = 0;
+  return async (page: Page, name: string) => {
+    n += 1;
+    await page.getByText(/^Loading…$/).waitFor({ state: "detached", timeout: 20_000 }).catch(() => undefined);
+    const file = `artifacts/screenshots-remote/${prefix}-${String(n).padStart(2, "0")}-${name}.png`;
+    await page.screenshot({ path: file });
+    return file;
+  };
+}
+
+/**
+ * Reads a document straight from the database.
+ *
+ * A UI assertion is not evidence that anything was saved: the app keeps a local copy, and on reload
+ * it prefers that copy when it is newer than the server's. So a match can read 10–0 and "Final" on
+ * the scorer's phone while the database still holds a half-finished match, and every other device
+ * sees the half-finished one. Tests that only look at the screen cannot tell those apart.
+ */
+export async function readRow(page: import("@playwright/test").Page, collection: string, id: string) {
+  const res = await page.request.get(
+    `${SUPABASE_URL}/rest/v1/documents?collection=eq.${collection}&id=eq.${id}&select=version,data`,
+    { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } },
+  );
+  const rows = await res.json();
+  return rows[0] as { version: number; data: Record<string, unknown> } | undefined;
+}
+
+/**
+ * Waits until the stored document satisfies a condition.
+ *
+ * Writes are queued one at a time per document, so after a burst of scoring the database trails the
+ * screen for a moment. Polling rather than sleeping keeps the test honest: it still proves the row
+ * really arrived, without inventing a fixed delay that is either flaky or needlessly slow.
+ */
+export async function waitForRow(
+  page: import("@playwright/test").Page,
+  collection: string,
+  id: string,
+  until: (data: Record<string, unknown>) => boolean,
+  timeoutMs = 45_000,
+) {
+  const deadline = Date.now() + timeoutMs;
+  let last: Record<string, unknown> | undefined;
+  while (Date.now() < deadline) {
+    const row = await readRow(page, collection, id);
+    last = row?.data;
+    if (last && until(last)) return last;
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(`document ${collection}/${id} never reached the expected state; last seen: ${JSON.stringify(last).slice(0, 300)}`);
+}

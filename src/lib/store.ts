@@ -74,6 +74,11 @@ type Versioned = { id: string; version: number };
 function collection<T extends Versioned>(name: CollectionName, localKey: string) {
   let cache: Collection<T> | null = null;
   let loading: Promise<void> | null = null;
+  // Whether the database has been read yet. This cannot be inferred from `cache`: the first render
+  // calls read(), which fills the cache from browser storage, and if load() treated that as "already
+  // loaded" it would never fetch anything. A device that had not scored the match itself would then
+  // show an empty app, with no error, for as long as the page stayed open.
+  let loaded = false;
 
   const readLocal = (): Collection<T> => {
     try {
@@ -106,7 +111,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
 
   /** Loads the collection from the database once; resolves when it is available. */
   function load(): Promise<void> {
-    if (!remoteEnabled || cache) return Promise.resolve();
+    if (!remoteEnabled || loaded) return Promise.resolve();
     loading ??= loadCollection<T>(name)
       .then((rows) => {
         const local = readLocal();
@@ -118,6 +123,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
           // it was scored on this device and has not been pushed yet.
           if (!mine || row.version >= mine.version) merged[row.id] = server;
         }
+        loaded = true;
         setCache(merged);
       })
       .catch((e: Error) => {
@@ -138,6 +144,27 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     }
     const mine = cache[row.id];
     if (!mine || row.version >= mine.version) setOne({ ...(row.data as T), version: row.version });
+  }
+
+  /**
+   * One push at a time per document.
+   *
+   * Two taps in quick succession used to start two overlapping pushes. Each had read the version
+   * before the other wrote, so whichever landed second was rejected, re-fetched, and rebased onto a
+   * server state that did not yet include the first — and a raid quietly vanished. The scoreboard on
+   * the scorer's phone still showed it, because the local copy was already updated, so nobody found
+   * out until the match was re-read on another device. Queueing per id makes each push see the
+   * result of the one before it, which is what the version check assumed all along.
+   */
+  const queues = new Map<string, Promise<void>>();
+
+  function enqueue(id: string, run: () => Promise<void>): void {
+    const next = (queues.get(id) ?? Promise.resolve()).then(run, run);
+    queues.set(id, next);
+    // Keep the map from growing forever: drop the entry once this is the last push for that id.
+    void next.then(() => {
+      if (queues.get(id) === next) queues.delete(id);
+    });
   }
 
   async function push(id: string, expected: number, item: T, mutate: (item: T) => T, after?: () => void, attempt = 0): Promise<void> {
@@ -240,7 +267,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       }
       const saved = { ...next, version: current.version + 1 };
       setOne(saved);
-      if (remoteEnabled) void push(id, current.version, saved, mutate, after);
+      if (remoteEnabled) enqueue(id, () => push(id, current.version, saved, mutate, after));
       else after?.();
       return null;
     },
@@ -256,7 +283,9 @@ const kabaddi = collection<KabaddiMatch>("kabaddi", "cm.kabaddi.v1");
 const players = collection<PlayerCard>("players", "cm.players.v1");
 const meets = collection<Meet>("meets", "cm.meets.v1");
 const teams = collection<Team>("teams", "cm.teams.v1");
-const all = [matches, tournaments, ties, players, meets, teams];
+// Every synced collection. Leaving one out is silent: it still works on the device that scored the
+// match, because the local copy is written either way, and only fails for everyone else.
+const all = [matches, tournaments, ties, kabaddi, players, meets, teams];
 
 let remoteStarted = false;
 

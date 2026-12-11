@@ -221,3 +221,35 @@ describe("kabaddi in search", () => {
     expect(results[0].id).toBe("k1");
   });
 });
+
+describe("a malformed document", () => {
+  it("is skipped instead of taking the whole index down", () => {
+    // A kabaddi document with no event log at all: the shape a half-written or older row can have.
+    // Reading it throws, and before this that blanked the entire search page.
+    const broken = { id: "broken", sport: "kabaddi", status: "live", organiser: "+911" } as never;
+    const index = {
+      matches: [],
+      kabaddi: [broken],
+      tournaments: [],
+      meets: [],
+      teams: [],
+      players: [{ id: "p1", name: "Pardeep", sports: ["kabaddi"], organiser: "+911", version: 0 }],
+    } as never;
+
+    const results = search(index, { text: "Pardeep", kind: null, sport: null });
+    expect(results.map((r) => r.title)).toEqual(["Pardeep"]);
+  });
+
+  it("does not hide the good documents around it", () => {
+    const broken = { id: "broken", sport: "kabaddi", status: "live" } as never;
+    const index = {
+      matches: [],
+      kabaddi: [broken],
+      tournaments: [],
+      meets: [],
+      teams: [{ id: "t1", name: "Patna Pirates", sport: "kabaddi", city: "Patna", players: [], organiser: "+911", version: 0 }],
+      players: [],
+    } as never;
+    expect(search(index, { text: "Patna", kind: null, sport: null })).toHaveLength(1);
+  });
+});

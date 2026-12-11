@@ -69,7 +69,7 @@ interface Candidate extends SearchResult {
 }
 
 function matchCandidates(matches: Match[]): Candidate[] {
-  return matches.map((match) => {
+  return candidatesFrom(matches, (match) => {
     const a = match.sides.A.name;
     const b = match.sides.B.name;
     const state = matchState(match);
@@ -104,7 +104,7 @@ function matchCandidates(matches: Match[]): Candidate[] {
 }
 
 function kabaddiCandidates(matches: KabaddiMatch[]): Candidate[] {
-  return matches.map((match) => {
+  return candidatesFrom(matches, (match) => {
     const state = kabaddiState(match);
     const live = match.status === "live";
     const subtitle = live
@@ -133,11 +133,32 @@ function kabaddiCandidates(matches: KabaddiMatch[]): Candidate[] {
   });
 }
 
+/**
+ * Builds one candidate per document, dropping any document that cannot be read.
+ *
+ * A row that reaches the browser is not guaranteed to be well formed. It may predate a field, have
+ * been written by a newer version of the app, or be half-built. Search is a read-only convenience,
+ * so an unreadable row should cost that row and nothing more. Before this, one malformed document
+ * threw while the index was being built and the entire search page rendered blank — a page the
+ * person cannot even use to find their way out.
+ */
+function candidatesFrom<T>(items: T[], build: (item: T) => Candidate): Candidate[] {
+  const out: Candidate[] = [];
+  for (const item of items) {
+    try {
+      out.push(build(item));
+    } catch {
+      // Skip this document only.
+    }
+  }
+  return out;
+}
+
 function buildCandidates(index: SearchIndex): Candidate[] {
-  const players: Candidate[] = index.players
+  const players: Candidate[] = candidatesFrom(
     // A card the player chose to hide stays out of search, as it does out of the directory.
-    .filter((card) => !card.hidden)
-    .map((card) => ({
+    index.players.filter((card) => !card.hidden),
+    (card) => ({
       id: card.id,
       kind: "player",
       title: card.name,
@@ -145,9 +166,10 @@ function buildCandidates(index: SearchIndex): Candidate[] {
       href: `/players/${card.id}`,
       sport: card.sports[0],
       haystack: [card.name, card.club ?? ""],
-    }));
+    }),
+  );
 
-  const teams: Candidate[] = index.teams.map((t) => ({
+  const teams: Candidate[] = candidatesFrom(index.teams, (t) => ({
     id: t.id,
     kind: "team",
     title: t.name,
@@ -157,7 +179,7 @@ function buildCandidates(index: SearchIndex): Candidate[] {
     haystack: [t.name, t.city, ...t.players.map((p) => p.name)],
   }));
 
-  const tournaments: Candidate[] = index.tournaments.map((t) => ({
+  const tournaments: Candidate[] = candidatesFrom(index.tournaments, (t) => ({
     id: t.id,
     kind: "tournament",
     title: t.name,
@@ -168,7 +190,7 @@ function buildCandidates(index: SearchIndex): Candidate[] {
     haystack: [t.name, t.venue, ...t.entries.map((e) => e.name)],
   }));
 
-  const meets: Candidate[] = index.meets.map((m) => ({
+  const meets: Candidate[] = candidatesFrom(index.meets, (m) => ({
     id: m.id,
     kind: "meet",
     title: m.name,

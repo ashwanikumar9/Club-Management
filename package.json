@@ -11,7 +11,8 @@
     "check-env": "node scripts/check-env.mjs",
     "test:spec": "vitest run --config vitest.spec.config.ts",
     "build:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= next build",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:remote": "playwright test --config playwright.remote.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",

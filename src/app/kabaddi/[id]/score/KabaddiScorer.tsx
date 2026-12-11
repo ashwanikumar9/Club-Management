@@ -146,6 +146,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
                 key={side}
                 type="button"
                 onClick={() => run((m) => setFirstRaider(m, user!, side))}
+                data-testid={`toss-${side}`}
                 className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold ${
                   match.firstRaider === side ? "border-accent bg-accent/10" : "border-border"
                 }`}
