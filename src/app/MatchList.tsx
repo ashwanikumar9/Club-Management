@@ -8,6 +8,7 @@ import { eventStatus, knownCities, nearYou, yourEvents, type EventItem, type Eve
 import { myCards } from "@/lib/players/cards";
 import { hasScoringAccess } from "@/lib/rally/mutations";
 import { FORMAT_LABELS, SPORT_ICON, SPORTS } from "@/lib/rally/sports";
+import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
 import type { Match } from "@/lib/rally/types";
 import { readCity, readRecent, saveCity } from "@/lib/recent";
 import { tieState } from "@/lib/tie/tie";
@@ -87,11 +88,11 @@ function EventCard({ item, tournaments, data }: { item: EventItem; tournaments: 
   return (
     <Link href={`/tournaments/${t.id}`} className="block h-full rounded-2xl border border-border bg-surface p-4">
       <span className={`sport-${t.sport} sport-tile mb-2 grid h-8 w-8 place-items-center rounded-lg text-base`} aria-hidden>
-        {SPORT_ICON[t.sport]}
+        {ANY_SPORT_ICON[t.sport]}
       </span>
       <p className="flex justify-between gap-2 text-xs text-muted">
         <span className="truncate">
-          {SPORTS[t.sport].name} · {FORMAT_LABELS[t.format]} · {t.entries.length} entries
+          {SPORT_LABEL[t.sport]} · {FORMAT_LABELS[t.format]} · {t.entries.length} entries
         </span>
         <span className={status === "live" ? "font-semibold text-live" : ""}>{STATUS_TEXT[status]}</span>
       </p>

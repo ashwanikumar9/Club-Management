@@ -1,5 +1,6 @@
-import type { SportKey } from "../rally/types";
+
 import type { PointsConfig } from "./types";
+import type { AnySport } from "../sports";
 
 /**
  * How a group table is ordered:
@@ -50,10 +51,13 @@ export const RANKINGS: Record<RankingKey, RankingInfo> = {
 };
 
 /** The ranking each sport's governing body uses. */
-export const OFFICIAL_RANKING: Record<SportKey, RankingKey> = {
+export const OFFICIAL_RANKING: Record<AnySport, RankingKey> = {
   badminton: "bwf",
   table_tennis: "ittf",
   volleyball: "fivb",
+  // Kabaddi has no equivalent of a BWF or FIVB group-ranking regulation that applies at this level,
+  // so the organiser's own points decide the table. Inventing one would be worse than asking.
+  kabaddi: "custom",
 };
 
 /** One finished group fixture between entries `a` (side A) and `b` (side B). */

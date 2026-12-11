@@ -1,8 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { AnySport } from "./sports";
 import { MutationError } from "./rally/mutations";
-import type { Match, SportKey } from "./rally/types";
+import type { Match } from "./rally/types";
 import {
   deleteRow,
   fetchRow,
@@ -29,6 +30,7 @@ import type { Meet, Registration } from "./meet/types";
 import { createCard, type ContactRow, type PlayerCard } from "./players/cards";
 import { joinTeam, type Team } from "./teams/teams";
 import type { Tie } from "./tie/types";
+import type { KabaddiMatch } from "./kabaddi/types";
 import type { Data } from "./tournament/engine";
 import { syncTournament } from "./tournament/mutations";
 import type { Tournament } from "./tournament/types";
@@ -83,12 +85,12 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
 
   const setCache = (next: Collection<T>) => {
     cache = next;
-    if (!remoteEnabled) {
-      try {
-        localStorage.setItem(localKey, JSON.stringify(next));
-      } catch {
-        // Storage full or blocked: keep the in-memory copy so scoring continues in this tab.
-      }
+    // A1: written in both modes. In prototype mode this *is* the storage; in remote mode it is a
+    // durable local copy, so a reload with no network still shows the match instead of an empty page.
+    try {
+      localStorage.setItem(localKey, JSON.stringify(next));
+    } catch {
+      // Storage full or blocked: keep the in-memory copy so scoring continues in this tab.
     }
     emit();
   };
@@ -99,14 +101,25 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
   /** Latest copy: from storage in prototype mode (other tabs may have written), else the live cache. */
   function read(): Collection<T> {
     if (!remoteEnabled) return readLocal();
-    return cache ?? {};
+    return cache ?? (cache = readLocal());
   }
 
   /** Loads the collection from the database once; resolves when it is available. */
   function load(): Promise<void> {
     if (!remoteEnabled || cache) return Promise.resolve();
     loading ??= loadCollection<T>(name)
-      .then((rows) => setCache(Object.fromEntries(rows.map((r) => [r.id, { ...r.data, version: r.version }]))))
+      .then((rows) => {
+        const local = readLocal();
+        const merged: Collection<T> = { ...local };
+        for (const row of rows) {
+          const server = { ...row.data, version: row.version } as T;
+          const mine = local[row.id];
+          // The server wins ties. Local only wins when it holds a strictly newer version, which means
+          // it was scored on this device and has not been pushed yet.
+          if (!mine || row.version >= mine.version) merged[row.id] = server;
+        }
+        setCache(merged);
+      })
       .catch((e: Error) => {
         loading = null;
         reportSyncError(`Couldn't load data: ${e.message}`);
@@ -183,7 +196,9 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     get: (): Collection<T> | null => {
       if (!remoteEnabled) return (cache ??= readLocal());
       void load();
-      return cache;
+      // A1: the persisted copy is shown while the first load is in flight, so a cold start offline
+      // renders the last known state rather than nothing.
+      return (cache ??= readLocal());
     },
     /** Creates or replaces records. Resolves once they are stored in the database (at once in prototype mode). */
     saveMany: async (items: T[]): Promise<void> => {
@@ -235,6 +250,9 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
 const matches = collection<Match>("matches", "cm.matches.v2");
 const tournaments = collection<Tournament>("tournaments", "cm.tournaments.v2");
 const ties = collection<Tie>("ties", "cm.ties.v1");
+// Kabaddi lives in its own collection: a raid log is a different document from a point log, and
+// mixing them would make every reader of `matches` discriminate before it could trust the shape.
+const kabaddi = collection<KabaddiMatch>("kabaddi", "cm.kabaddi.v1");
 const players = collection<PlayerCard>("players", "cm.players.v1");
 const meets = collection<Meet>("meets", "cm.meets.v1");
 const teams = collection<Team>("teams", "cm.teams.v1");
@@ -322,12 +340,14 @@ export function useTie(id: string): Tie | null | undefined {
   return list[id] ?? null;
 }
 
-const readData = (): Data => ({ matches: matches.read(), ties: ties.read() });
+const readData = (): Data => ({ matches: matches.read(), ties: ties.read(), kabaddi: kabaddi.read() });
 
 export interface ActionResult<T> {
   item: T;
   matches?: Match[];
   ties?: Tie[];
+  /** Kabaddi matches created or changed by the action. */
+  kabaddiMatches?: KabaddiMatch[];
   /** Matches / ties that no longer belong anywhere (e.g. a deleted fixture). */
   deleteMatches?: string[];
   deleteTies?: string[];
@@ -355,6 +375,7 @@ function runAction<T extends Versioned>(
       if (!result) return;
       matches.saveMany(result.matches ?? []);
       ties.saveMany(result.ties ?? []);
+      kabaddi.saveMany(result.kabaddiMatches ?? []);
       for (const id of result.deleteMatches ?? []) matches.remove(id);
       for (const id of result.deleteTies ?? []) ties.remove(id);
       afterSaved?.();
@@ -376,6 +397,27 @@ export function runTieAction(id: string, action: (t: Tie, data: Data) => ActionR
 }
 
 export const saveTie = (tie: Tie) => void ties.saveMany([tie]);
+
+// ---------------------------------------------------------------------------------------------------------
+// Kabaddi
+
+export function useKabaddiMatches(): Collection<KabaddiMatch> | null {
+  return useSyncExternalStore(subscribe, kabaddi.get, () => null);
+}
+
+export function useKabaddiMatch(id: string): KabaddiMatch | null | undefined {
+  const all = useKabaddiMatches();
+  if (!all) return undefined;
+  return all[id] ?? null;
+}
+
+export const saveKabaddiMatch = (match: KabaddiMatch) => void kabaddi.saveMany([match]);
+
+/** Applies a change to a kabaddi match; returns an error message instead of throwing. */
+export function updateKabaddiMatch(id: string, mutation: (m: KabaddiMatch) => KabaddiMatch): string | null {
+  if (!kabaddi.read()[id]) return "Match not found.";
+  return runAction(kabaddi, id, (m) => ({ item: mutation(m) }));
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Player cards and their private contacts
@@ -463,7 +505,7 @@ export function savePlayerCard(card: PlayerCard, rows: ContactRow[]): Promise<vo
 export async function ensureCards(
   rows: { name: string; contact: string; jersey?: string }[],
   by: string,
-  sport?: SportKey,
+  sport?: AnySport,
 ): Promise<{ cardId: string; name: string; jersey?: string }[]> {
   const out: { cardId: string; name: string; jersey?: string }[] = [];
   const seen = new Map<string, string>();

@@ -5,10 +5,11 @@ import { use, useState, useSyncExternalStore } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
 import { emptyPlayer, PlayerInput, resolvePlayers, type PlayerDraft } from "@/components/PlayerInput";
 import { Sheet } from "@/components/Sheet";
-import { COUNTRIES, DEFAULT_COUNTRY, parseIdentity } from "@/lib/identity";
+import { COUNTRIES, DEFAULT_COUNTRY, parseIdentity, displayIdentity } from "@/lib/identity";
 import { initials } from "@/lib/players/cards";
-import { SPORT_ICON, SPORTS } from "@/lib/rally/sports";
+
 import { ensureCards, updateTeam, usePlayerContacts, useTeam, useUser } from "@/lib/store";
+import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
 import {
   addMembers,
   canManageTeam,
@@ -61,12 +62,12 @@ function View({ team }: { team: Team }) {
       </Link>
       <div className={`sport-${team.sport} sport-tile flex items-center gap-3 rounded-2xl p-4`}>
         <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-white/20 text-2xl font-bold" aria-hidden>
-          {initials(team.name) || SPORT_ICON[team.sport]}
+          {initials(team.name) || ANY_SPORT_ICON[team.sport]}
         </span>
         <div className="min-w-0">
           <h1 className="truncate text-xl font-bold">{team.name}</h1>
           <p className="text-sm opacity-90">
-            {[`${SPORT_ICON[team.sport]} ${SPORTS[team.sport].name}`, team.city, `${team.players.length} player${team.players.length === 1 ? "" : "s"}`]
+            {[`${ANY_SPORT_ICON[team.sport]} ${SPORT_LABEL[team.sport]}`, team.city, `${team.players.length} player${team.players.length === 1 ? "" : "s"}`]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -138,7 +139,7 @@ function View({ team }: { team: Team }) {
           )}
         </div>
       )}
-      <p className="text-xs text-muted">Created by {team.organiser}</p>
+      <p className="text-xs text-muted">Created by {displayIdentity(team.organiser, user)}</p>
 
       {panel === "add" && <AddPlayers team={team} user={user!} onClose={() => setPanel(null)} />}
       {panel === "paste" && <PasteList team={team} user={user!} onClose={() => setPanel(null)} />}
@@ -153,7 +154,7 @@ function InviteLink({ team, user, setError }: { team: Team; user: string; setErr
   const [copied, setCopied] = useState(false);
   const origin = useSyncExternalStore(noop, () => location.origin, () => "");
   const link = `${origin}/teams/${team.id}/join/${team.inviteCode}`;
-  const message = `Join ${team.name} (${SPORTS[team.sport].name}) on Rally Scorer: ${link}`;
+  const message = `Join ${team.name} (${SPORT_LABEL[team.sport]}) on Rally Scorer: ${link}`;
   return (
     <div className="rounded-2xl border border-border bg-surface p-3">
       <p className="text-sm font-semibold">Invite link</p>

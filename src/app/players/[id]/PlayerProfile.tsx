@@ -8,8 +8,15 @@ import { PlayerCardView } from "@/components/cards/PlayerCardView";
 import { ScoreCard } from "@/components/cards/ScoreCard";
 import { canEditCard, ownsCard } from "@/lib/players/cards";
 import { playerStats, type Appearance } from "@/lib/players/stats";
-import { SPORTS } from "@/lib/rally/sports";
-import { useMatches, usePlayer, usePlayerContacts, useTies, useTournaments, useUser } from "@/lib/store";
+
+import { useMatches, usePlayer, usePlayerContacts, useKabaddiMatches, useTies, useTournaments, useUser } from "@/lib/store";
+import { RecordTable } from "@/components/cards/RecordTable";
+import { effectiveLevel } from "@/lib/integrity/levels";
+import { ORGANISER_VERIFICATIONS } from "@/lib/integrity/verified";
+import { projectMatch } from "@/lib/ledger/projection";
+import { projectKabaddiMatch } from "@/lib/ledger/kabaddi-projection";
+import { playerRecord } from "@/lib/ledger/record";
+import { SPORT_LABEL } from "@/lib/sports";
 
 const MEDAL = { 1: "🥇 Champion", 2: "🥈 Runner-up", 3: "🥉 Third" } as const;
 
@@ -19,6 +26,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   const matches = useMatches();
   const ties = useTies();
   const tournaments = useTournaments();
+  const kabaddiMatches = useKabaddiMatches();
   const contacts = usePlayerContacts();
   const user = useUser();
   const [editing, setEditing] = useState(false);
@@ -35,6 +43,33 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
     );
 
   const stats = playerStats(card.id, { matches, ties }, Object.values(tournaments));
+
+  // The level-split record comes from the same projection the export and the read model use, so the
+  // card, the API and any future dashboard can never disagree about a player's numbers.
+  const byId = Object.fromEntries(Object.values(tournaments).map((t) => [t.id, t]));
+  const safely = <T,>(items: T[], project: (item: T) => ReturnType<typeof projectMatch>) =>
+    items.flatMap((item) => {
+      try {
+        return [project(item)];
+      } catch {
+        // A document the projection cannot read must not take the whole card down.
+        return [];
+      }
+    });
+
+  // Kabaddi projects into the same rows, so the record below needs no knowledge that it exists.
+  const projected = [
+    ...safely(Object.values(matches).filter((m) => m.status === "closed"), projectMatch),
+    ...safely(Object.values(kabaddiMatches ?? {}).filter((m) => m.status === "closed"), projectKabaddiMatch),
+  ];
+  const record = playerRecord(projected, card.id, (rows) => {
+    const tournament = rows.match.tournamentId ? byId[rows.match.tournamentId] : undefined;
+    return effectiveLevel(
+      tournament ? { organiser: tournament.organiser, claimedLevel: tournament.level } : null,
+      ORGANISER_VERIFICATIONS,
+      rows.match.closedAt ?? undefined,
+    );
+  });
   const editable = canEditCard(card, contacts, user);
   const mine = ownsCard(card, contacts, user);
 
@@ -51,6 +86,9 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {mine && <EmailReportButton kind="player" id={card.id} label="Email me my performance report" />}
+
+      <RecordTable rows={record.byLevel} caption="Record by level" kind="level" />
+      {record.bySport.length > 1 && <RecordTable rows={record.bySport} caption="Record by sport" kind="sport" />}
 
       <Matches title="Playing now" list={stats.live} />
       <Matches title="Upcoming" list={stats.upcoming} />
@@ -72,7 +110,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
               <tbody>
                 {stats.bySport.map((s) => (
                   <tr key={s.sport} className="border-t border-border">
-                    <td className="py-2 pl-4 font-medium">{SPORTS[s.sport].name}</td>
+                    <td className="py-2 pl-4 font-medium">{SPORT_LABEL[s.sport]}</td>
                     <td className="text-center">{s.played}</td>
                     <td className="text-center">
                       {s.won}–{s.lost}

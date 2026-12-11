@@ -1,0 +1,58 @@
+/**
+ * Loading closed matches for an export, server side.
+ *
+ * Exports read the document store directly rather than going through `store.ts`, which is a client
+ * module built around React subscriptions. The publishable key is enough: the documents table grants
+ * SELECT to everyone, which is also why these routes are read-only and expose nothing private.
+ */
+import { createClient } from "@supabase/supabase-js";
+import { projectKabaddiMatch } from "../ledger/kabaddi-projection";
+import type { KabaddiMatch } from "../kabaddi/types";
+import { projectMatch, type LedgerRows } from "../ledger/projection";
+import type { Match } from "../rally/types";
+
+export const exportsEnabled = (): boolean =>
+  !!process.env.NEXT_PUBLIC_SUPABASE_URL &&
+  !!(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+
+function client() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const key = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)!;
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
+export interface LoadOptions {
+  tournamentId?: string | null;
+  limit?: number;
+}
+
+/** Closed matches only: a live match's rows would be wrong by the time anyone read the file. */
+async function load<T>(collection: string, limit: number): Promise<T[]> {
+  const { data, error } = await client().from("documents").select("id,data").eq("collection", collection).limit(limit);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { id: string; data: T }[]).map((r) => r.data);
+}
+
+export async function loadClosedMatchRows(options: LoadOptions = {}): Promise<LedgerRows[]> {
+  const limit = Math.min(options.limit ?? 1000, 5000);
+  const rows: LedgerRows[] = [];
+
+  // One malformed document must not fail a whole export. Skipping it beats returning nothing, and
+  // the count in the envelope tells the reader how many rows they actually got.
+  const add = <T extends { status?: string }>(items: T[], project: (item: T) => LedgerRows, keep: (item: T) => boolean) => {
+    for (const item of items) {
+      if (item?.status !== "closed" || !keep(item)) continue;
+      try {
+        rows.push(project(item));
+      } catch {
+        // Skipped, as above.
+      }
+    }
+  };
+
+  add(await load<Match>("matches", limit), projectMatch, (m) => !options.tournamentId || m.tournament?.id === options.tournamentId);
+  // Kabaddi projects into the same rows, so an export never has to separate the two.
+  add(await load<KabaddiMatch>("kabaddi", limit), projectKabaddiMatch, () => !options.tournamentId);
+
+  return rows;
+}

@@ -159,7 +159,7 @@ function ScheduleTools({ t, user, setError }: { t: Tournament; user: string; set
                 restSlots: Number(rest),
                 onlyUnscheduled,
               });
-              return { item: r.tournament, matches: r.matches, ties: r.ties };
+              return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi };
             });
             setError(err);
             if (!err) setDone("Schedule created.");
@@ -190,7 +190,7 @@ function ScheduleTools({ t, user, setError }: { t: Tournament; user: string; set
           onClick={() => {
             const err = runTournamentAction(t.id, (x, all) => {
               const r = importSchedule(x, user, all, importText);
-              return { item: r.tournament, matches: r.matches, ties: r.ties };
+              return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi };
             });
             setError(err);
             if (!err) setImportText("");
@@ -214,7 +214,7 @@ function EditSchedule({ t, fixture, user, onClose }: { t: Tournament; fixture: F
   const save = (clear = false) => {
     const err = runTournamentAction(t.id, (x, all) => {
       const r = setFixtureSchedule(x, user, all, fixture.id, clear ? {} : { date, time, court });
-      return { item: r.tournament, matches: r.matches, ties: r.ties };
+      return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi };
     });
     setError(err);
     if (!err) onClose();

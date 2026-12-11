@@ -1,6 +1,7 @@
 "use client";
 
 import { CardPicker } from "@/components/cards/CardPicker";
+import type { AnySport } from "@/lib/sports";
 import { COUNTRIES, DEFAULT_COUNTRY, parseIdentity } from "@/lib/identity";
 import type { SportKey } from "@/lib/rally/types";
 import { ensureCards } from "@/lib/store";
@@ -37,7 +38,7 @@ export function PlayerInput({
   onChange: (next: PlayerDraft) => void;
   /** Accessible name, e.g. "Side A player 1". */
   label: string;
-  sport?: SportKey;
+  sport?: AnySport;
   jersey?: boolean;
 }) {
   const set = (change: Partial<PlayerDraft>) => onChange({ ...value, ...change });
@@ -157,7 +158,7 @@ export function checkPlayers(drafts: { draft: PlayerDraft; label: string }[]): {
 export async function resolvePlayers(
   drafts: { draft: PlayerDraft; label: string }[],
   by: string,
-  sport?: SportKey,
+  sport?: AnySport,
 ): Promise<{ players: { cardId: string; name: string; jersey?: string }[] } | { error: string }> {
   const checked = checkPlayers(drafts);
   if ("error" in checked) return checked;

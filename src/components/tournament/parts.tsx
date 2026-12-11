@@ -17,6 +17,7 @@ import { fixtureLabel } from "@/lib/tournament/mutations";
 import { formatSchedule } from "@/lib/tournament/schedule";
 import { RANKINGS } from "@/lib/tournament/ranking";
 import type { Fixture, Group, Tournament } from "@/lib/tournament/types";
+import { isRallySport } from "@/lib/sports";
 
 export const entryName = (t: Tournament, id?: string) => (id ? (t.entries.find((e) => e.id === id)?.name ?? "?") : undefined);
 
@@ -36,7 +37,7 @@ export function PointsTable({
   const ranking = RANKINGS[t.ranking ?? "custom"];
   const showPoints = ranking.key !== "bwf"; // BWF ranks on wins alone
   const ties = !!t.tieMatchCount;
-  const setLabel = ties ? "Match" : SPORTS[t.sport].setLabel;
+  const setLabel = ties ? "Match" : isRallySport(t.sport) ? SPORTS[t.sport].setLabel : "Match";
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-surface">
       <div className="flex items-center justify-between bg-surface-2 px-4 py-2">
@@ -108,13 +109,20 @@ export function FixtureCard({
 }) {
   const match = fixture.matchId ? data.matches[fixture.matchId] : undefined;
   const tie = fixture.tieId ? data.ties[fixture.tieId] : undefined;
+  const kabaddiMatch = fixture.kabaddiId ? data.kabaddi?.[fixture.kabaddiId] : undefined;
   const sides = resolveSides(fixture, t.fixtures, data);
   const winner = fixtureWinner(fixture, t.fixtures, data);
   const outcome = fixtureOutcome(fixture, data);
   const bye = isByeFixture(fixture);
   const state = match ? matchState(match) : null;
   const live = outcome.status === "live";
-  const href = match ? `/matches/${match.id}` : tie ? `/ties/${tie.id}` : undefined;
+  const href = match
+    ? `/matches/${match.id}`
+    : tie
+      ? `/ties/${tie.id}`
+      : kabaddiMatch
+        ? `/kabaddi/${kabaddiMatch.id}`
+        : undefined;
 
   const placeholder = (side: "a" | "b") => {
     const source = fixture[side];

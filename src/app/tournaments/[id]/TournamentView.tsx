@@ -39,6 +39,9 @@ import { tieSystem } from "@/lib/tie/systems";
 import { suggestedGroups, suggestedSeeds } from "@/lib/tournament/presets";
 import { RANKINGS, type RankingKey } from "@/lib/tournament/ranking";
 import { STRUCTURES, rankingChoices } from "../new/TournamentForm";
+import { displayIdentity } from "@/lib/identity";
+import { isRallySport, rallySportOf, SPORT_LABEL } from "@/lib/sports";
+import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
 
 type Tab = "entries" | "groups" | "fixtures" | "schedule" | "bracket" | "rounds";
 
@@ -89,7 +92,9 @@ function View({ t, data }: { t: Tournament; data: Data }) {
   };
 
   const top = podium(t, data);
-  const sport = SPORTS[t.sport];
+  // Rally configuration only: a kabaddi tournament has no SPORTS entry, and the places that use
+  // `sport` below are rally-specific rules and labels.
+  const sport = isRallySport(t.sport) ? SPORTS[t.sport] : undefined;
 
   return (
     <div className="space-y-4 pb-10">
@@ -100,14 +105,14 @@ function View({ t, data }: { t: Tournament; data: Data }) {
           </Link>
         )}
         <p className="text-sm text-muted">
-          {[sport.name, FORMAT_LABELS[t.format], STRUCTURES.find((s) => s.key === t.structure)?.title, t.venue, t.startDate]
+          {[SPORT_LABEL[t.sport], FORMAT_LABELS[t.format], STRUCTURES.find((s) => s.key === t.structure)?.title, t.venue, t.startDate]
             .filter(Boolean)
             .join(" · ")}
         </p>
         <h1 className="text-xl font-bold">{t.name}</h1>
         <p className="mt-0.5 text-xs text-muted">
-          Organiser {t.organiser}
-          {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.join(", ")}`} · {describeRules(t.rules, sport.setLabel)}
+          Organiser {displayIdentity(t.organiser, user)}
+          {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.join(", ")}`} · {sport ? describeRules(t.rules, sport.setLabel) : describeKabaddiRules(t.kabaddiRules ?? KABADDI_RULES)}
           {tieSystem(t.tieSystem) && ` · ${tieSystem(t.tieSystem)!.label} ties`}
           {t.structure !== "knockout" && ` · ${RANKINGS[t.ranking ?? "custom"].label} table`}
           {t.structure !== "knockout" && (t.legs ?? 1) === 2 && " · home and away"}
@@ -222,7 +227,7 @@ function PhaseBar({
           onClick={() => {
             const err = run((x, all) => {
               const r = generateFixtures(x, user, all);
-              return { item: r.tournament, matches: r.created, ties: r.ties };
+              return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi };
             });
             if (!err) onAdvanced(t.structure === "knockout" ? "knockout" : "groups");
           }}
@@ -249,7 +254,7 @@ function PhaseBar({
               onClick={() => {
                 const err = run((x, all) => {
                   const r = startKnockout(x, user, all);
-                  return { item: r.tournament, matches: r.created, ties: r.ties };
+                  return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi };
                 });
                 if (!err) onAdvanced("knockout");
               }}
@@ -401,7 +406,7 @@ function EntriesTab({
               onSubmit={(key) =>
                 runTournamentAction(t.id, (x, all) => {
                   const r = addTournamentScorer(x, all, user, key);
-                  return { item: r.tournament, matches: r.matches, ties: r.ties };
+                  return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi };
                 })
               }
             />
@@ -432,7 +437,7 @@ function BulkEntries({ t, edit, user }: { t: Tournament; edit: (mutate: (x: Tour
     const r = await resolveListed(
       parsed.entries.map((e) => e.players),
       user,
-      t.sport,
+      rallySportOf(t.sport),
     );
     setBusy(false);
     if ("errors" in r) return setErrors(r.errors);
@@ -478,7 +483,7 @@ function AddEntryForm({ t, edit, user }: { t: Tournament; edit: (mutate: (x: Tou
     const r = await resolvePlayers(
       players.map((draft, i) => ({ draft, label: t.format === "singles" ? "the player" : `player ${i + 1}` })),
       user,
-      t.sport,
+      rallySportOf(t.sport),
     );
     setBusy(false);
     if ("error" in r) return setError(r.error);
@@ -503,7 +508,7 @@ function AddEntryForm({ t, edit, user }: { t: Tournament; edit: (mutate: (x: Tou
       <h2 className="font-semibold">Add a {label}</h2>
       {t.format === "team" && (
         <TeamPicker
-          sport={t.sport}
+          sport={t.sport as never}
           onPick={(team) => {
             setTeamId(team.id);
             setName(team.name);
@@ -528,7 +533,7 @@ function AddEntryForm({ t, edit, user }: { t: Tournament; edit: (mutate: (x: Tou
           value={p}
           onChange={(next) => setPlayers(players.map((x, j) => (j === i ? next : x)))}
           label={t.format === "singles" ? "Player" : `Player ${i + 1}`}
-          sport={t.sport}
+          sport={rallySportOf(t.sport)}
           jersey={t.format === "team"}
         />
       ))}
@@ -754,7 +759,7 @@ function TableSettings({ t, edit, user }: { t: Tournament; edit: (mutate: (x: To
   return (
     <section className="space-y-2 rounded-2xl border border-border bg-surface p-4">
       <h2 className="font-semibold">How the table is ranked</h2>
-      {rankingChoices(t.sport).map((key) => (
+      {rankingChoices(rallySportOf(t.sport)).map((key) => (
         <button
           key={key}
           type="button"

@@ -1,0 +1,223 @@
+/**
+ * One search across everything, with filters.
+ *
+ * The question this exists to answer is the one a parent asks at a multi-event meet: "when does Riya
+ * play next". Today that means guessing whether to open Players, Teams or the tournament page. One
+ * box searching all of them, narrowed by sport or event, answers it in one step.
+ *
+ * Deliberately a plain substring match rather than fuzzy matching or an index. The corpus is one
+ * organiser's events, not a web index, and a wrong fuzzy hit on a player's name is worse than no
+ * hit: people look for someone they know is there.
+ *
+ * Nothing here touches contacts. Cards carry masked hints and the full values live in a separate
+ * table, but search is the easiest place to accidentally build a contact lookup, so names only.
+ */
+import { kabaddiState } from "../kabaddi/engine";
+import type { KabaddiMatch } from "../kabaddi/types";
+import { matchState } from "../rally/engine";
+import type { Meet } from "../meet/types";
+import type { PlayerCard } from "../players/cards";
+import type { AnySport } from "../sports";
+import type { Match } from "../rally/types";
+import type { Team } from "../teams/teams";
+import type { Tournament } from "../tournament/types";
+
+export type ResultKind = "player" | "team" | "tournament" | "meet" | "match";
+
+export interface SearchResult {
+  id: string;
+  kind: ResultKind;
+  title: string;
+  subtitle: string;
+  href: string;
+  sport?: AnySport;
+}
+
+export interface SearchIndex {
+  matches: Match[];
+  /** Kabaddi matches live in their own collection, so they arrive separately. */
+  kabaddi?: KabaddiMatch[];
+  tournaments: Tournament[];
+  meets: Meet[];
+  teams: Team[];
+  players: PlayerCard[];
+}
+
+export interface SearchQuery {
+  text: string;
+  sport?: AnySport | null;
+  kind?: ResultKind | null;
+  /** Narrows to one tournament, so a large meet can be searched on its own. */
+  tournamentId?: string | null;
+}
+
+const LIMIT = 50;
+
+const normalise = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
+
+const SPORT_LABEL: Record<string, string> = {
+  badminton: "Badminton",
+  table_tennis: "Table tennis",
+  volleyball: "Volleyball",
+};
+
+interface Candidate extends SearchResult {
+  /** Every string the query may match against. Contacts are never in here. */
+  haystack: string[];
+  tournamentId?: string | null;
+  live?: boolean;
+}
+
+function matchCandidates(matches: Match[]): Candidate[] {
+  return matches.map((match) => {
+    const a = match.sides.A.name;
+    const b = match.sides.B.name;
+    const state = matchState(match);
+    const live = match.status === "live";
+    const current = state.sets[state.currentSet];
+    const score = current ? `${current.A}–${current.B}` : "";
+    const subtitle = live
+      ? `Live · ${score}`
+      : match.status === "closed"
+        ? `Result · ${state.sets.map((s) => `${s.A}–${s.B}`).join(", ") || "no score"}`
+        : "Upcoming";
+
+    return {
+      id: match.id,
+      kind: "match" as const,
+      title: `${a} v ${b}`,
+      subtitle: `${SPORT_LABEL[match.sport] ?? match.sport} · ${subtitle}`,
+      href: `/matches/${match.id}`,
+      sport: match.sport,
+      tournamentId: match.tournament?.id ?? null,
+      live,
+      haystack: [
+        a,
+        b,
+        match.title,
+        match.venue,
+        ...match.sides.A.players.map((p) => p.name),
+        ...match.sides.B.players.map((p) => p.name),
+      ],
+    };
+  });
+}
+
+function kabaddiCandidates(matches: KabaddiMatch[]): Candidate[] {
+  return matches.map((match) => {
+    const state = kabaddiState(match);
+    const live = match.status === "live";
+    const subtitle = live
+      ? `Live · ${state.score.A}–${state.score.B}`
+      : match.status === "closed"
+        ? `Result · ${state.score.A}–${state.score.B}`
+        : "Upcoming";
+    return {
+      id: match.id,
+      kind: "match" as const,
+      title: `${match.sides.A.name} v ${match.sides.B.name}`,
+      subtitle: `Kabaddi · ${subtitle}`,
+      href: `/kabaddi/${match.id}`,
+      sport: "kabaddi" as const,
+      tournamentId: null,
+      live,
+      haystack: [
+        match.sides.A.name,
+        match.sides.B.name,
+        match.title,
+        match.venue,
+        ...match.sides.A.players.map((p) => p.name),
+        ...match.sides.B.players.map((p) => p.name),
+      ],
+    };
+  });
+}
+
+function buildCandidates(index: SearchIndex): Candidate[] {
+  const players: Candidate[] = index.players
+    // A card the player chose to hide stays out of search, as it does out of the directory.
+    .filter((card) => !card.hidden)
+    .map((card) => ({
+      id: card.id,
+      kind: "player",
+      title: card.name,
+      subtitle: [card.club, card.sports.map((s) => SPORT_LABEL[s] ?? s).join(", ")].filter(Boolean).join(" · ") || "Player",
+      href: `/players/${card.id}`,
+      sport: card.sports[0],
+      haystack: [card.name, card.club ?? ""],
+    }));
+
+  const teams: Candidate[] = index.teams.map((t) => ({
+    id: t.id,
+    kind: "team",
+    title: t.name,
+    subtitle: [SPORT_LABEL[t.sport] ?? t.sport, t.city].filter(Boolean).join(" · "),
+    href: `/teams/${t.id}`,
+    sport: t.sport,
+    haystack: [t.name, t.city, ...t.players.map((p) => p.name)],
+  }));
+
+  const tournaments: Candidate[] = index.tournaments.map((t) => ({
+    id: t.id,
+    kind: "tournament",
+    title: t.name,
+    subtitle: [SPORT_LABEL[t.sport] ?? t.sport, t.venue, t.startDate].filter(Boolean).join(" · "),
+    href: `/tournaments/${t.id}`,
+    sport: t.sport,
+    tournamentId: t.id,
+    haystack: [t.name, t.venue, ...t.entries.map((e) => e.name)],
+  }));
+
+  const meets: Candidate[] = index.meets.map((m) => ({
+    id: m.id,
+    kind: "meet",
+    title: m.name,
+    subtitle: [m.venue, m.city, m.startDate].filter(Boolean).join(" · "),
+    href: `/meets/${m.id}`,
+    haystack: [m.name, m.venue, m.city],
+  }));
+
+  return [...players, ...teams, ...tournaments, ...meets, ...matchCandidates(index.matches), ...kabaddiCandidates(index.kabaddi ?? [])];
+}
+
+/**
+ * Rank, lowest first.
+ *
+ * A live match outranks everything, because during an event that is nearly always what the person
+ * wants. Then a title that starts with the query, then one that contains it, then a match somewhere
+ * deeper in the record (a squad member, a venue).
+ */
+function rank(candidate: Candidate, query: string): number | null {
+  if (!query) return candidate.live ? 0 : 5;
+
+  const title = normalise(candidate.title);
+  if (title.startsWith(query)) return candidate.live ? 0 : 1;
+  if (title.includes(query)) return candidate.live ? 0 : 2;
+
+  const words = title.split(" ");
+  if (words.some((word) => word.startsWith(query))) return candidate.live ? 0 : 3;
+
+  if (candidate.haystack.some((value) => normalise(value).includes(query))) return candidate.live ? 0 : 4;
+  return null;
+}
+
+export function search(index: SearchIndex, query: SearchQuery): SearchResult[] {
+  const text = normalise(query.text);
+
+  const scored = buildCandidates(index)
+    .filter((c) => !query.kind || c.kind === query.kind)
+    .filter((c) => !query.sport || c.sport === query.sport)
+    .filter((c) => !query.tournamentId || c.tournamentId === query.tournamentId)
+    .map((c) => ({ c, score: rank(c, text) }))
+    .filter((entry): entry is { c: Candidate; score: number } => entry.score !== null)
+    .sort((a, b) => a.score - b.score || a.c.title.localeCompare(b.c.title));
+
+  return scored.slice(0, LIMIT).map(({ c }) => ({
+    id: c.id,
+    kind: c.kind,
+    title: c.title,
+    subtitle: c.subtitle,
+    href: c.href,
+    sport: c.sport,
+  }));
+}

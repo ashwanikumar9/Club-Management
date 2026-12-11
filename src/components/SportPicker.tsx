@@ -1,20 +1,19 @@
 "use client";
 
-import { SPORT_ICON, SPORT_LIST, SPORTS } from "@/lib/rally/sports";
-import type { SportKey } from "@/lib/rally/types";
+import { ALL_SPORTS, SPORT_ICON, SPORT_LABEL, type AnySport } from "@/lib/sports";
 
 /** Sport choice as coloured tiles: the chosen sport fills with its gradient. */
 export function SportPicker({
   value,
   onChange,
-  sports = SPORT_LIST.map((s) => s.key),
+  sports = ALL_SPORTS,
 }: {
-  value: SportKey | null;
-  onChange: (sport: SportKey) => void;
-  sports?: SportKey[];
+  value: AnySport | null;
+  onChange: (sport: AnySport) => void;
+  sports?: AnySport[];
 }) {
   return (
-    <div className={`grid gap-2 ${sports.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+    <div className={`grid gap-2 ${sports.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"}`}>
       {sports.map((key) => {
         const on = value === key;
         return (
@@ -28,7 +27,7 @@ export function SportPicker({
             <span className="block text-2xl" aria-hidden>
               {SPORT_ICON[key]}
             </span>
-            <span className="mt-1 block text-sm font-semibold">{SPORTS[key].name}</span>
+            <span className="mt-1 block text-sm font-semibold">{SPORT_LABEL[key]}</span>
           </button>
         );
       })}

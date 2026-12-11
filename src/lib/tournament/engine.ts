@@ -4,6 +4,8 @@ import { tieState } from "../tie/tie";
 import type { Tie } from "../tie/types";
 import { rankGroup, type GroupResult, type RankingKey, type StandingRow } from "./ranking";
 import type { Entry, Fixture, Group, PointsConfig, Source, Tournament } from "./types";
+import { kabaddiState } from "../kabaddi/engine";
+import type { KabaddiMatch } from "../kabaddi/types";
 
 export type { StandingRow } from "./ranking";
 
@@ -146,6 +148,8 @@ export type Ties = Record<string, Tie>;
 export interface Data {
   matches: Matches;
   ties: Ties;
+  /** Kabaddi matches, which live in their own collection. */
+  kabaddi?: Record<string, KabaddiMatch>;
 }
 
 /** Result of a fixture, whether it is a single match or a team tie. */
@@ -180,7 +184,35 @@ const NONE: FixtureOutcome = {
   setPoints: 0,
 };
 
+/**
+ * A kabaddi fixture read as a tournament outcome.
+ *
+ * Kabaddi has no sets, so `score` and `games` are 1 for the winner: in a points table that column
+ * reads as matches won, which is what a kabaddi table shows. `points` is the raid score, which is
+ * the figure a kabaddi table actually ranks on after wins.
+ */
+function kabaddiOutcome(match: KabaddiMatch): FixtureOutcome {
+  const state = kabaddiState(match);
+  const win = (side: "A" | "B") => (state.winner === side ? 1 : 0);
+  return {
+    entries: { A: match.entryIds?.A, B: match.entryIds?.B },
+    status: match.status,
+    winner: state.winner,
+    score: { A: win("A"), B: win("B") },
+    games: { A: win("A"), B: win("B") },
+    points: state.score,
+    kind: match.status === "closed" && match.outcome?.type === "forfeit" ? "walkover" : undefined,
+    team: false,
+    setsToWin: 1,
+    setPoints: 0,
+  };
+}
+
 export function fixtureOutcome(fixture: Fixture, data: Data): FixtureOutcome {
+  if (fixture.kabaddiId) {
+    const match = data.kabaddi?.[fixture.kabaddiId];
+    return match ? kabaddiOutcome(match) : NONE;
+  }
   if (fixture.tieId) {
     const tie = data.ties[fixture.tieId];
     if (!tie) return NONE;

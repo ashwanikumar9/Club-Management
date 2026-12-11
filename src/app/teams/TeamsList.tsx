@@ -5,9 +5,10 @@ import { useState } from "react";
 import { SportPicker } from "@/components/SportPicker";
 import { TeamCard } from "@/components/TeamBits";
 import { myCards } from "@/lib/players/cards";
-import type { SportKey } from "@/lib/rally/types";
+
 import { myTeams, searchTeams } from "@/lib/teams/teams";
 import { usePlayerContacts, usePlayers, useTeams, useUser } from "@/lib/store";
+import type { AnySport } from "@/lib/sports";
 
 export function TeamsList() {
   const user = useUser();
@@ -15,7 +16,7 @@ export function TeamsList() {
   const cards = usePlayers();
   const contacts = usePlayerContacts();
   const [query, setQuery] = useState("");
-  const [sport, setSport] = useState<SportKey | null>(null);
+  const [sport, setSport] = useState<AnySport | null>(null);
   if (!teams) return <p className="py-10 text-center text-muted">Loading…</p>;
   const all = Object.values(teams);
   const mine = myTeams(all, user, cards ? myCards(Object.values(cards), contacts, user).map((c) => c.id) : []);
