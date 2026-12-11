@@ -68,6 +68,30 @@ export function onSyncError(listener: (message: string) => void) {
   };
 }
 
+/**
+ * Waits before retrying a write that failed on the network, or until the connection comes back.
+ *
+ * Backing off avoids hammering a dead connection; waking on `online` means a scorer who walks back
+ * into signal does not wait out the rest of the delay.
+ */
+function waitToRetry(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      window.removeEventListener("online", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    window.addEventListener("online", finish);
+  });
+}
+
+/** Roughly a minute of retries, spread out: 1s, 2s, 4s, 8s, 16s, 30s. */
+const RETRY_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
+
 type Collection<T> = Record<string, T>;
 type Versioned = { id: string; version: number };
 
@@ -167,7 +191,15 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     });
   }
 
-  async function push(id: string, expected: number, item: T, mutate: (item: T) => T, after?: () => void, attempt = 0): Promise<void> {
+  async function push(
+    id: string,
+    expected: number,
+    item: T,
+    mutate: (item: T) => T,
+    after?: () => void,
+    attempt = 0,
+    netAttempt = 0,
+  ): Promise<void> {
     try {
       if (await updateRow(name, id, expected, item, item.version)) {
         after?.();
@@ -200,8 +232,18 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       }
       const rebased = { ...next, version: latest.version + 1 };
       setOne(rebased);
-      await push(id, latest.version, rebased, mutate, after, attempt + 1);
+      await push(id, latest.version, rebased, mutate, after, attempt + 1, netAttempt);
     } catch (e) {
+      // The request itself failed, which on a phone at a sports hall nearly always means the signal
+      // went rather than that the change was refused. Dropping it here lost the point silently: the
+      // scoreboard kept showing it, so the scorer finished the match believing it was recorded,
+      // while the database held a shorter match and every other device agreed with the database.
+      // Retrying keeps the point, and because pushes are queued per document the order is kept too.
+      if (netAttempt < RETRY_DELAYS.length) {
+        await waitToRetry(RETRY_DELAYS[netAttempt]);
+        await push(id, expected, item, mutate, after, attempt, netAttempt + 1);
+        return;
+      }
       reportSyncError(`Couldn't save: ${e instanceof Error ? e.message : String(e)}. Check your connection.`);
     }
   }
