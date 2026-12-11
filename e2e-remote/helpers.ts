@@ -81,3 +81,12 @@ export async function waitForRow(
   }
   throw new Error(`document ${collection}/${id} never reached the expected state; last seen: ${JSON.stringify(last).slice(0, 300)}`);
 }
+
+/** Finds a kabaddi match in the database by the name of side A, for cases where the id is unreachable. */
+export async function findKabaddiByTeam(page: import("@playwright/test").Page, name: string) {
+  const res = await page.request.get(
+    `${SUPABASE_URL}/rest/v1/documents?collection=eq.kabaddi&data->sides->A->>name=eq.${encodeURIComponent(name)}&select=id,version`,
+    { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } },
+  );
+  return (await res.json()) as { id: string; version: number }[];
+}

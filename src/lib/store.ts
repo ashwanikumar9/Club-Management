@@ -104,6 +104,45 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
   // show an empty app, with no error, for as long as the page stayed open.
   let loaded = false;
 
+  /**
+   * The version we last saw the database holding, per document, kept in storage.
+   *
+   * Without this, a reload cannot tell a document that is fully saved from one carrying points that
+   * never left the phone — both look like "a local copy with a version number". That is what made
+   * scoring through an outage lose points for good: after a reload there was nothing to say which
+   * matches still owed the database anything, so nothing was ever sent.
+   */
+  const syncedKey = `${localKey}.synced`;
+  let syncedCache: Record<string, number> | null = null;
+
+  const synced = (): Record<string, number> => {
+    if (syncedCache) return syncedCache;
+    try {
+      syncedCache = JSON.parse(localStorage.getItem(syncedKey) ?? "{}") as Record<string, number>;
+    } catch {
+      syncedCache = {};
+    }
+    return syncedCache;
+  };
+
+  const markSynced = (id: string, version: number) => {
+    const next = { ...synced(), [id]: version };
+    syncedCache = next;
+    try {
+      localStorage.setItem(syncedKey, JSON.stringify(next));
+    } catch {
+      // Keep the in-memory note; the worst case is re-sending a document that was already saved,
+      // which the version check makes harmless.
+    }
+  };
+
+  /** Documents holding changes the database has not acknowledged. */
+  const unsent = (): T[] => {
+    const now = read();
+    const known = synced();
+    return Object.values(now).filter((item) => item.version > (known[item.id] ?? -1));
+  };
+
   const readLocal = (): Collection<T> => {
     try {
       return JSON.parse(localStorage.getItem(localKey) ?? "{}") as Collection<T>;
@@ -146,6 +185,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
           // The server wins ties. Local only wins when it holds a strictly newer version, which means
           // it was scored on this device and has not been pushed yet.
           if (!mine || row.version >= mine.version) merged[row.id] = server;
+          markSynced(row.id, row.version);
         }
         loaded = true;
         setCache(merged);
@@ -167,6 +207,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       return;
     }
     const mine = cache[row.id];
+    markSynced(row.id, row.version);
     if (!mine || row.version >= mine.version) setOne({ ...(row.data as T), version: row.version });
   }
 
@@ -202,6 +243,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
   ): Promise<void> {
     try {
       if (await updateRow(name, id, expected, item, item.version)) {
+        markSynced(id, item.version);
         after?.();
         return;
       }
@@ -248,11 +290,71 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     }
   }
 
+
+  /**
+   * Sends anything the database has not acknowledged.
+   *
+   * Called when the app opens, when the connection returns, every few minutes, and when a match is
+   * closed — the moments when a phone that has been out of signal is most likely to be back in it.
+   * Each document goes through the same per-document queue as ordinary scoring, so a flush can
+   * never overtake a write that is already in flight.
+   */
+  async function flush(): Promise<void> {
+    if (!remoteEnabled) return;
+    for (const item of unsent()) {
+      await new Promise<void>((resolve) => {
+        enqueue(item.id, async () => {
+          try {
+            await sendUnsent(item.id);
+          } finally {
+            resolve();
+          }
+        });
+      });
+    }
+  }
+
+  async function sendUnsent(id: string): Promise<void> {
+    const local = read()[id];
+    if (!local) return;
+    const base = synced()[id];
+    if (local.version <= (base ?? -1)) return;
+
+    const latest = await fetchRow<T>(name, id);
+
+    // The document never reached the database at all — created while offline. Insert it whole.
+    if (!latest) {
+      await insertRows(name, [{ id, version: local.version, data: local }]);
+      markSynced(id, local.version);
+      emit();
+      return;
+    }
+
+    // The database is where we left it, so our changes simply continue from there.
+    if (latest.version === (base ?? latest.version)) {
+      if (await updateRow(name, id, latest.version, local, local.version)) {
+        markSynced(id, local.version);
+        emit();
+      }
+      return;
+    }
+
+    // It moved while we were away: another device scored the same match. The individual changes are
+    // long gone — only the finished local document survives a reload — so there is nothing honest to
+    // rebase. Overwriting would delete the other device's points and keeping the server's would
+    // delete this device's, both without telling anyone, so say so and leave both copies alone.
+    markSynced(id, latest.version);
+    reportSyncError(
+      "This was also changed on another device while this one was offline. Your offline changes are still on this device but could not be merged.",
+    );
+  }
+
   return {
     name,
     localKey,
     read,
     load,
+    flush,
     receive,
     refreshLocal: () => {
       if (!remoteEnabled) cache = readLocal();
@@ -336,15 +438,43 @@ function startRemote() {
   if (!remoteEnabled || remoteStarted) return;
   remoteStarted = true;
   // Load everything up front: closing a match also updates its tournament, even on pages that don't show it.
-  for (const c of all) void c.load();
+  // Then send anything a previous visit could not: opening the app is the first chance a phone that
+  // ran out of signal mid-match gets to finish saving it.
+  for (const c of all) void c.load().then(() => c.flush());
   void contacts.reload();
   void registrations.reload();
   subscribeRemote((event, row) => {
     for (const c of all) c.receive(event, row);
   });
+  startFlushing();
   const auth = supabase().auth;
   auth.getSession().then(({ data }) => setUserCache(identityOf(data.session?.user)));
   auth.onAuthStateChange((_event, session) => setUserCache(identityOf(session?.user)));
+}
+
+
+/** How often to retry unsent changes. Long enough to be quiet, short enough to catch a half-time break. */
+const FLUSH_INTERVAL_MS = 5 * 60 * 1000;
+
+export function flushPending(): void {
+  if (!remoteEnabled) return;
+  for (const c of all) void c.flush();
+}
+
+/**
+ * Keeps trying to save what the database has not acknowledged.
+ *
+ * Three triggers, because they catch different situations: the connection returning covers a short
+ * dropout, a timer covers a long one that ends while the app sits open on a bench, and the tab
+ * becoming visible again covers a phone that was locked in a pocket for an hour. None of them is
+ * reliable on its own on a mobile browser, which throttles timers in the background.
+ */
+function startFlushing() {
+  window.addEventListener("online", flushPending);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") flushPending();
+  });
+  setInterval(flushPending, FLUSH_INTERVAL_MS);
 }
 
 function subscribe(listener: () => void) {
@@ -385,7 +515,11 @@ export const deleteMatch = matches.remove;
 export function updateMatch(id: string, mutate: (match: Match) => Match): string | null {
   const before = matches.read()[id];
   const tournamentId = before?.tournament?.id ?? (before?.tie ? ties.read()[before.tie.id]?.tournament?.id : undefined);
-  return matches.update(id, mutate, tournamentId ? () => syncTournamentById(tournamentId) : undefined);
+  const message = matches.update(id, mutate, tournamentId ? () => syncTournamentById(tournamentId) : undefined);
+  // As with kabaddi: a finished match is about to be read by everyone else, so make a point of
+  // sending anything still owed before the scorer walks away.
+  if (!message && matches.read()[id]?.status === "closed") flushPending();
+  return message;
 }
 
 export function useTournaments(): Collection<Tournament> | null {
@@ -487,7 +621,12 @@ export const saveKabaddiMatch = (match: KabaddiMatch) => void kabaddi.saveMany([
 /** Applies a change to a kabaddi match; returns an error message instead of throwing. */
 export function updateKabaddiMatch(id: string, mutation: (m: KabaddiMatch) => KabaddiMatch): string | null {
   if (!kabaddi.read()[id]) return "Match not found.";
-  return runAction(kabaddi, id, (m) => ({ item: mutation(m) }));
+  const message = runAction(kabaddi, id, (m) => ({ item: mutation(m) }));
+  // Closing is the moment the record stops changing and starts being read — by player cards, by
+  // the points table, by whoever was sent the link. If anything is still unsent, this is the last
+  // good moment to catch it, while the scorer is still standing there.
+  if (!message && kabaddi.read()[id]?.status === "closed") flushPending();
+  return message;
 }
 
 // ---------------------------------------------------------------------------------------------------------
