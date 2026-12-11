@@ -9,6 +9,8 @@
  * Rules follow the modern (Pro Kabaddi / AKFI) standard. Every number is editable, because grassroots
  * events shorten halves for weather and daylight exactly as they do in the other sports.
  */
+import type { KabaddiClockEvent } from "./clock";
+
 export type KabaddiSide = "A" | "B";
 
 export interface KabaddiRules {
@@ -115,6 +117,11 @@ export interface KabaddiMatch {
   /** Half in play, 1-based. */
   half: number;
   events: KabaddiEvent[];
+  /**
+   * Clock start and pause stamps, kept apart from `events` on purpose: undo, commentary and the
+   * ledger all walk `events`, and none of them should have to step over a pause.
+   */
+  clock?: KabaddiClockEvent[];
   history: { id: string; at: string; by: string; kind: string; summary: string }[];
   createdAt: string;
   startedAt?: string;

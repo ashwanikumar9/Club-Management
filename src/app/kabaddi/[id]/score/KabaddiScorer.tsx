@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { buildKabaddiCommentary } from "@/lib/kabaddi/commentary";
+import { formatClock, matchClock } from "@/lib/kabaddi/clock";
 import { bonusAvailable, kabaddiState, otherSide } from "@/lib/kabaddi/engine";
+import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { describeKabaddiRules } from "@/lib/kabaddi/rules";
 import { notableStats } from "@/lib/kabaddi/stats";
 import {
@@ -13,6 +15,8 @@ import {
   recordRaid,
   recordTechnical,
   setFirstRaider,
+  changeKabaddiRules,
+  toggleKabaddiClock,
   startKabaddiMatch,
   undoLastKabaddi,
 } from "@/lib/kabaddi/mutations";
@@ -42,6 +46,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
   const [bonus, setBonus] = useState(false);
   const [raiderId, setRaiderId] = useState<string | undefined>();
   const [tacklerIds, setTacklerIds] = useState<string[]>([]);
+  const [editingRules, setEditingRules] = useState(false);
 
   const state = kabaddiState(match);
   const feed = buildKabaddiCommentary(match, state);
@@ -95,7 +100,36 @@ function Scorer({ match }: { match: KabaddiMatch }) {
             </span>
           </div>
         ))}
-        <p className="mt-2 text-xs text-muted">{describeKabaddiRules(match.rules)}</p>
+        <MatchClock match={match} canScore={!!canScore} onToggle={() => run((m) => toggleKabaddiClock(m, user!))} />
+
+        {!editingRules && (
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <p className="text-xs text-muted">{describeKabaddiRules(match.rules)}</p>
+            {canScore && match.status !== "closed" && (
+              <button
+                type="button"
+                onClick={() => setEditingRules(true)}
+                data-testid="open-rules"
+                className="shrink-0 text-xs font-semibold text-side-a"
+              >
+                Change
+              </button>
+            )}
+          </div>
+        )}
+        {editingRules && (
+          <div className="mt-3 border-t border-border pt-3" data-testid="scorer-rules">
+            <KabaddiRulesEditor rules={match.rules} onChange={(r) => run((m) => changeKabaddiRules(m, user!, r))} />
+            <button
+              type="button"
+              onClick={() => setEditingRules(false)}
+              data-testid="close-rules"
+              className="mt-2 text-xs font-semibold text-side-a"
+            >
+              Done
+            </button>
+          </div>
+        )}
       </div>
 
       {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -382,5 +416,62 @@ function StatLine({ match }: { match: KabaddiMatch }) {
         the extra point of a super tackle. Only players the scorer named are credited.
       </p>
     </section>
+  );
+}
+
+/**
+ * The match clock, which is also the button that stops it.
+ *
+ * Kabaddi stops the clock constantly — injuries, reviews, a long argument over a bonus — and the
+ * scorer's attention is on the mat, not the screen. Giving the time a separate pause button means
+ * finding a small control under pressure; making the number itself the control means the thing
+ * they are already looking at is the thing they can hit.
+ *
+ * The displayed time is recomputed from the stored stamps on every tick rather than counted down
+ * in state, so a reload, a backgrounded tab or a second scorer's phone all show the same number.
+ */
+function MatchClock({ match, canScore, onToggle }: { match: KabaddiMatch; canScore: boolean; onToggle: () => void }) {
+  const [asOf, setAsOf] = useState(() => Date.now());
+  const clock = matchClock(match, asOf);
+  const live = match.status === "live";
+
+  useEffect(() => {
+    if (!live || !clock.running) return;
+    // A half-second tick: a one-second interval drifts against the wall clock and the last second
+    // visibly sticks. The work per tick is one pass over a handful of stamps.
+    const t = setInterval(() => setAsOf(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [live, clock.running]);
+
+  const label = formatClock(clock.remainingMs);
+  const tappable = canScore && live;
+
+  return (
+    <div className="mt-3 flex items-center gap-3 border-t border-border pt-3">
+      <button
+        type="button"
+        disabled={!tappable}
+        onClick={onToggle}
+        data-testid="kabaddi-clock"
+        data-running={clock.running ? "yes" : "no"}
+        aria-label={clock.running ? `Pause the clock at ${label}` : `Start the clock at ${label}`}
+        className={`rounded-xl px-3 py-1.5 text-3xl font-bold tabular-nums transition ${
+          clock.expired ? "text-danger" : clock.running ? "text-foreground" : "text-muted"
+        } ${tappable ? "active:scale-95 hover:bg-surface-2" : ""}`}
+      >
+        {label}
+      </button>
+      <p className="text-xs text-muted">
+        {!live
+          ? `${match.rules.halfMinutes} min a half`
+          : clock.expired
+            ? "Half over on the clock — end the half when play stops."
+            : clock.running
+              ? "Running · tap to pause"
+              : clock.unstarted
+                ? "Tap to start the half"
+                : "Paused · tap to restart"}
+      </p>
+    </div>
   );
 }

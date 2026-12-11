@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DEFAULT_COUNTRY, parseIdentity } from "@/lib/identity";
-import { KABADDI_PRESETS, describeKabaddiRules } from "@/lib/kabaddi/rules";
+import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
+import { KABADDI_PRESETS } from "@/lib/kabaddi/rules";
 import { createKabaddiMatch } from "@/lib/kabaddi/mutations";
 import { ensureCards, saveKabaddiMatch, useUser } from "@/lib/store";
 
@@ -52,7 +53,7 @@ export function parseSquad(text: string): SquadRow[] {
 export function NewKabaddiForm() {
   const router = useRouter();
   const user = useUser();
-  const [preset, setPreset] = useState(KABADDI_PRESETS[0]);
+  const [rules, setRules] = useState(KABADDI_PRESETS[0].rules);
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [venue, setVenue] = useState("");
@@ -93,7 +94,7 @@ export function NewKabaddiForm() {
         title: "",
         venue,
         livestreamUrl: "",
-        rules: preset.rules,
+        rules,
         sides: { A: { name: a, players: playersA }, B: { name: b, players: playersB } },
         organiser: user,
       });
@@ -159,23 +160,7 @@ export function NewKabaddiForm() {
 
       <div className="space-y-2">
         <label className="block text-sm font-semibold">Format</label>
-        {KABADDI_PRESETS.map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            onClick={() => setPreset(p)}
-            className={`block w-full rounded-xl border p-3 text-left ${
-              preset.key === p.key ? "border-accent bg-accent/10" : "border-border bg-surface"
-            }`}
-          >
-            <span className="block text-sm font-semibold">
-              {p.label}
-              {p.official && <span className="ml-1.5 text-xs font-normal text-muted">★ Official</span>}
-            </span>
-            <span className="block text-xs text-muted">{p.note}</span>
-          </button>
-        ))}
-        <p className="text-xs text-muted">{describeKabaddiRules(preset.rules)}</p>
+        <KabaddiRulesEditor rules={rules} onChange={setRules} />
       </div>
 
       {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}

@@ -2,6 +2,8 @@
  * Recording a kabaddi match. Pure functions over the match document, like the rally mutations, so
  * every change can be replayed onto another device's version without a second code path.
  */
+import { matchClock } from "./clock";
+import type { KabaddiClockEvent } from "./clock";
 import { bonusAvailable, computeKabaddiState, kabaddiState, otherSide } from "./engine";
 import { KABADDI_RULES } from "./rules";
 import type { KabaddiEvent, KabaddiMatch, KabaddiRules, KabaddiSide, KabaddiTeam } from "./types";
@@ -89,7 +91,10 @@ export function startKabaddiMatch(match: KabaddiMatch, by: string): KabaddiMatch
   if (!hasKabaddiAccess(match, by)) throw new KabaddiError("You don't have scoring access to this match.");
   if (match.status !== "scheduled") throw new KabaddiError("This match has already started.");
   if (!match.firstRaider) throw new KabaddiError("Record the toss before starting: who raids first?");
-  return audit({ ...match, status: "live", startedAt: now(), activeScorer: by }, "start", by, "Match started");
+  // The clock starts with the match: a scorer who has just pressed "Start match" should not have
+  // to press a second button before the first raid.
+  const started = { ...match, status: "live" as const, startedAt: now(), activeScorer: by };
+  return audit(withClock(started, "start", by), "start", by, "Match started");
 }
 
 export interface RaidInput {
@@ -188,14 +193,20 @@ export function nextHalf(match: KabaddiMatch, by: string): KabaddiMatch {
   requireLive(match);
   requireActiveScorer(match, by);
   if (match.half >= match.rules.halves) throw new KabaddiError("This is the last half.");
-  return audit({ ...match, half: match.half + 1 }, "half", by, `Half ${match.half + 1} started`);
+  // Stop the old half before moving on, or its clock keeps running in the background and the
+  // half-time interval is counted as play.
+  const stopped = stopClock(match, by);
+  const next = { ...stopped, half: stopped.half + 1 };
+  // The new half starts paused. Teams change ends and the scorer starts it when the whistle goes.
+  return audit(next, "half", by, `Half ${next.half} started`);
 }
 
 export function closeKabaddiMatch(match: KabaddiMatch, by: string, outcome?: KabaddiMatch["outcome"]): KabaddiMatch {
   if (!hasKabaddiAccess(match, by)) throw new KabaddiError("You don't have scoring access to this match.");
   if (match.status === "closed") throw new KabaddiError("This match is already closed.");
+  const halted = stopClock(match, by);
   return audit(
-    { ...match, status: "closed", closedAt: now(), closedBy: by, outcome, activeScorer: undefined },
+    { ...halted, status: "closed" as const, closedAt: now(), closedBy: by, outcome, activeScorer: undefined },
     "close",
     by,
     outcome ? `Match closed: ${outcome.type}` : "Match closed",
@@ -220,6 +231,45 @@ export function changeKabaddiRules(match: KabaddiMatch, by: string, rules: Kabad
   const state = computeKabaddiState(match.events, rules, match.firstRaider);
   void state;
   return audit({ ...match, rules: { ...rules } }, "rules", by, "Rules changed");
+}
+
+
+// --- Match clock -------------------------------------------------------------------------------
+// The clock is a log of stamps rather than a stored countdown; see src/lib/kabaddi/clock.ts for why.
+
+function withClock(match: KabaddiMatch, action: "start" | "pause", by: string): KabaddiMatch {
+  const event: KabaddiClockEvent = { id: newId(), half: match.half, action, at: now(), by };
+  return { ...match, clock: [...(match.clock ?? []), event] };
+}
+
+/** Pauses the clock if it is running, and does nothing if it is not. Used when a half or match ends. */
+function stopClock(match: KabaddiMatch, by: string): KabaddiMatch {
+  return matchClock(match, Date.now()).running ? withClock(match, "pause", by) : match;
+}
+
+export function startKabaddiClock(match: KabaddiMatch, by: string): KabaddiMatch {
+  requireLive(match);
+  requireActiveScorer(match, by);
+  if (matchClock(match, Date.now()).running) return match;
+  return withClock(match, "start", by);
+}
+
+export function pauseKabaddiClock(match: KabaddiMatch, by: string): KabaddiMatch {
+  requireLive(match);
+  requireActiveScorer(match, by);
+  if (!matchClock(match, Date.now()).running) return match;
+  return withClock(match, "pause", by);
+}
+
+/**
+ * One tap on the clock stops or starts it.
+ *
+ * A kabaddi clock stops many times in a half — an injury, a review, a long argument over a bonus —
+ * and the scorer's hands are already busy. A tap on the number they are looking at is the shortest
+ * path there is, so the timer itself is the button.
+ */
+export function toggleKabaddiClock(match: KabaddiMatch, by: string): KabaddiMatch {
+  return matchClock(match, Date.now()).running ? pauseKabaddiClock(match, by) : startKabaddiClock(match, by);
 }
 
 export const DEFAULT_KABADDI_RULES = KABADDI_RULES;

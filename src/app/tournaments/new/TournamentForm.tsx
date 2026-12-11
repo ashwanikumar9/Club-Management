@@ -18,6 +18,7 @@ import { OFFICIAL_RANKING, RANKINGS, type RankingKey } from "@/lib/tournament/ra
 import type { Structure } from "@/lib/tournament/types";
 import { saveTournament, useUser } from "@/lib/store";
 import { isRallySport, type AnySport } from "@/lib/sports";
+import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
 
 export const STRUCTURES: { key: Structure; title: string; text: string }[] = [
@@ -44,7 +45,8 @@ export function TournamentForm() {
   const [name, setName] = useState("");
   const [sport, setSport] = useState<AnySport>("badminton");
   // Kabaddi keeps its own rules; the rally `rules` above are unused for it.
-  const [kabaddiRules] = useState(KABADDI_RULES);
+  // Every fixture in the tournament is created with these, and a scorer can still change one match.
+  const [kabaddiRules, setKabaddiRules] = useState(KABADDI_RULES);
   const [template, setTemplate] = useState<string | null>(null);
   const [format, setFormat] = useState<MatchFormat>("singles");
   const [structure, setStructure] = useState<Structure>("groups_knockout");
@@ -304,11 +306,7 @@ export function TournamentForm() {
                 sport={sport as never}
               />
             ) : (
-              // Kabaddi rules are not editable here yet; the standard format is used and the scorer
-              // can change it during the match, as in the other sports.
-              <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted">
-                {describeKabaddiRules(kabaddiRules)}
-              </p>
+              <KabaddiRulesEditor rules={kabaddiRules} onChange={setKabaddiRules} />
             )}
           </section>
           {structure !== "knockout" && (
