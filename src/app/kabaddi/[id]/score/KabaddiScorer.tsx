@@ -5,6 +5,7 @@ import { use, useState } from "react";
 import { buildKabaddiCommentary } from "@/lib/kabaddi/commentary";
 import { bonusAvailable, kabaddiState, otherSide } from "@/lib/kabaddi/engine";
 import { describeKabaddiRules } from "@/lib/kabaddi/rules";
+import { notableStats } from "@/lib/kabaddi/stats";
 import {
   closeKabaddiMatch,
   hasKabaddiAccess,
@@ -39,6 +40,8 @@ function Scorer({ match }: { match: KabaddiMatch }) {
   const [error, setError] = useState<string | null>(null);
   const [touches, setTouches] = useState(0);
   const [bonus, setBonus] = useState(false);
+  const [raiderId, setRaiderId] = useState<string | undefined>();
+  const [tacklerIds, setTacklerIds] = useState<string[]>([]);
 
   const state = kabaddiState(match);
   const feed = buildKabaddiCommentary(match, state);
@@ -48,6 +51,8 @@ function Scorer({ match }: { match: KabaddiMatch }) {
     if (!message) {
       setTouches(0);
       setBonus(false);
+      setRaiderId(undefined);
+      setTacklerIds([]);
     }
   };
 
@@ -159,6 +164,56 @@ function Scorer({ match }: { match: KabaddiMatch }) {
             ))}
           </div>
 
+          {match.sides[raiding].players.length > 0 && (
+            <>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Raider</p>
+              <div className="mt-1 flex flex-wrap gap-1.5" data-testid="raider-picker">
+                {match.sides[raiding].players.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setRaiderId(raiderId === p.id ? undefined : p.id)}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                      raiderId === p.id ? "btn-grad text-white" : "border border-border bg-surface-2"
+                    }`}
+                  >
+                    {p.jersey ? `#${p.jersey} ` : ""}
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {match.sides[otherSide(raiding)].players.length > 0 && (
+            <>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">
+                Tackled by <span className="font-normal normal-case">(first name gets the point)</span>
+              </p>
+              <div className="mt-1 flex flex-wrap gap-1.5" data-testid="tackler-picker">
+                {match.sides[otherSide(raiding)].players.map((p) => {
+                  const at = tacklerIds.indexOf(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() =>
+                        setTacklerIds(at >= 0 ? tacklerIds.filter((id) => id !== p.id) : [...tacklerIds, p.id])
+                      }
+                      className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                        at >= 0 ? "btn-grad text-white" : "border border-border bg-surface-2"
+                      }`}
+                    >
+                      {at === 0 ? "★ " : at > 0 ? `${at + 1}. ` : ""}
+                      {p.jersey ? `#${p.jersey} ` : ""}
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
           {bonusAvailable(state, match.rules, raiding) && (
             <button
               type="button"
@@ -175,7 +230,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => run((m) => recordRaid(m, user!, { touches, bonus, raiderOut: false }).match)}
+              onClick={() => run((m) => recordRaid(m, user!, { touches, bonus, raiderOut: false, raiderId }).match)}
               data-testid="raider-safe"
               className="btn-grad rounded-xl py-3 text-sm font-semibold text-white"
             >
@@ -183,7 +238,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
             </button>
             <button
               type="button"
-              onClick={() => run((m) => recordRaid(m, user!, { touches, bonus, raiderOut: true }).match)}
+              onClick={() => run((m) => recordRaid(m, user!, { touches, bonus, raiderOut: true, raiderId, tacklerIds }).match)}
               data-testid="raider-out"
               className="rounded-xl border-2 border-side-b py-3 text-sm font-semibold text-side-b"
             >
@@ -233,6 +288,8 @@ function Scorer({ match }: { match: KabaddiMatch }) {
         </div>
       )}
 
+      <StatLine match={match} />
+
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Commentary</h2>
         {feed.length === 0 ? (
@@ -253,6 +310,77 @@ function Scorer({ match }: { match: KabaddiMatch }) {
           </ul>
         )}
       </section>
+    </section>
+  );
+}
+
+/**
+ * The match stat line: raid points, tackle points, and the milestones.
+ *
+ * Super 10 and High 5 are the figures a kabaddi crowd actually talks about, so they are badges
+ * rather than another column. They only appear for players the scorer named, which is the honest
+ * presentation: an unnamed raider's points belong to the team, not to anybody.
+ */
+function StatLine({ match }: { match: KabaddiMatch }) {
+  const stats = notableStats(match);
+  if (stats.length === 0) return null;
+
+  return (
+    <section>
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Players</h2>
+      <div className="-mx-4 overflow-x-auto px-4">
+        <table data-testid="kabaddi-stats" className="w-full min-w-[26rem] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+              <th className="py-2 pr-3 font-semibold">Player</th>
+              <th className="py-2 pr-3 text-right font-semibold">Raid</th>
+              <th className="py-2 pr-3 text-right font-semibold">Tackle</th>
+              <th className="py-2 pr-3 text-right font-semibold">SR</th>
+              <th className="py-2 pr-3 text-right font-semibold">ST</th>
+              <th className="py-2 font-semibold">&nbsp;</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats.map((s) => (
+              <tr key={s.playerId} className="border-b border-border/60">
+                <td className="py-2 pr-3 whitespace-nowrap">
+                  <span className={`mr-1.5 inline-block h-3 w-1 rounded ${s.side === "A" ? "bg-side-a" : "bg-side-b"}`} />
+                  {s.jersey ? `#${s.jersey} ` : ""}
+                  {s.name}
+                </td>
+                <td className="py-2 pr-3 text-right tabular-nums">{s.raidPoints || "—"}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{s.tacklePoints || "—"}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{s.superRaids || "—"}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{s.superTackles || "—"}</td>
+                <td className="py-2 whitespace-nowrap">
+                  {s.double ? (
+                    <span data-testid="badge-double" className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                      DOUBLE
+                    </span>
+                  ) : (
+                    <>
+                      {s.superTen && (
+                        <span data-testid="badge-super-10" className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                          SUPER 10
+                        </span>
+                      )}
+                      {s.highFive && (
+                        <span data-testid="badge-high-5" className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                          HIGH 5
+                        </span>
+                      )}
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1.5 text-xs text-muted">
+        SR super raids · ST super tackles. Raid points are touches plus bonuses; tackle points include
+        the extra point of a super tackle. Only players the scorer named are credited.
+      </p>
     </section>
   );
 }

@@ -13,6 +13,24 @@ import { saveKabaddiMatch, useUser } from "@/lib/store";
  * before a match starts is how a scorer decides to use paper instead. Names can be added on the
  * scorer screen once play is under way, which is when the organiser actually knows the line-up.
  */
+/**
+ * A squad pasted as text, one player per line.
+ *
+ * Typing fourteen names into separate fields on a phone before a match is how a scorer decides to
+ * use paper. A leading number is read as a jersey, because that is how team sheets are written.
+ */
+function parseSquad(text: string): { name: string; jersey?: string }[] {
+  return text
+    .split(/[\n,]/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const match = /^(\d{1,3})[.)\s]+(.*)$/.exec(line);
+      return match ? { jersey: match[1], name: match[2].trim() } : { name: line };
+    })
+    .filter((p) => p.name);
+}
+
 export function NewKabaddiForm() {
   const router = useRouter();
   const user = useUser();
@@ -20,6 +38,8 @@ export function NewKabaddiForm() {
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [venue, setVenue] = useState("");
+  const [squadA, setSquadA] = useState("");
+  const [squadB, setSquadB] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   if (!user) {
@@ -37,7 +57,7 @@ export function NewKabaddiForm() {
         venue,
         livestreamUrl: "",
         rules: preset.rules,
-        sides: { A: { name: a, players: [] }, B: { name: b, players: [] } },
+        sides: { A: { name: a, players: parseSquad(squadA) }, B: { name: b, players: parseSquad(squadB) } },
         organiser: user,
       });
       saveKabaddiMatch(match);
@@ -70,6 +90,30 @@ export function NewKabaddiForm() {
           onChange={(e) => setVenue(e.target.value)}
           placeholder="Venue (optional)"
           className="w-full rounded-xl border border-border bg-surface px-4 py-3"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <label className="block text-sm font-semibold">Squads (optional)</label>
+        <p className="text-xs text-muted">
+          One player per line, or <code>7 Pardeep</code> to give a jersey number. Without squads the score
+          still works, but nobody can be credited with a Super 10 or a High 5.
+        </p>
+        <textarea
+          value={squadA}
+          onChange={(e) => setSquadA(e.target.value)}
+          rows={4}
+          data-testid="squad-a"
+          placeholder={`${a || "Team A"} squad`}
+          className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm"
+        />
+        <textarea
+          value={squadB}
+          onChange={(e) => setSquadB(e.target.value)}
+          rows={4}
+          data-testid="squad-b"
+          placeholder={`${b || "Team B"} squad`}
+          className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm"
         />
       </div>
 
