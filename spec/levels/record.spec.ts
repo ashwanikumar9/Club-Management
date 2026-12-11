@@ -138,3 +138,45 @@ describe("exclusions", () => {
     expect(record.verifiedLevels).toEqual([]);
   });
 });
+
+describe("draws", () => {
+  it("counts a level match as drawn, not lost", () => {
+    const drawn = {
+      rows: {
+        match: { matchId: "d1", sport: "kabaddi", winnerSide: null, outcomeType: null, closedAt: "2026-02-01T00:00:00.000Z", tournamentLabel: null },
+        sides: [
+          { side: "A", cardIds: [RIYA], won: false, setsWon: 0, pointsFor: 10, pointsAgainst: 10 },
+          { side: "B", cardIds: [KARAN], won: false, setsWon: 0, pointsFor: 10, pointsAgainst: 10 },
+        ],
+        points: [],
+        players: [],
+      },
+      level: "club" as EventLevel,
+    } as never;
+
+    const record = recordOf([drawn]);
+    const all = record.byLevel.at(-1)!;
+    expect(all).toMatchObject({ played: 1, won: 0, drawn: 1, lost: 0 });
+  });
+
+  it("shows a draw as D in recent form", () => {
+    const drawn = {
+      rows: {
+        match: { matchId: "d2", sport: "kabaddi", winnerSide: null, outcomeType: null, closedAt: "2026-02-02T00:00:00.000Z", tournamentLabel: null },
+        sides: [
+          { side: "A", cardIds: [RIYA], won: false, setsWon: 0, pointsFor: 5, pointsAgainst: 5 },
+          { side: "B", cardIds: [KARAN], won: false, setsWon: 0, pointsFor: 5, pointsAgainst: 5 },
+        ],
+        points: [],
+        players: [],
+      },
+      level: "club" as EventLevel,
+    } as never;
+    expect(recordOf([drawn]).byLevel[0].form).toEqual(["D"]);
+  });
+
+  it("still counts a real defeat as a loss", () => {
+    const record = recordOf([played("B", "club")]);
+    expect(record.byLevel[0]).toMatchObject({ won: 0, lost: 1, drawn: 0 });
+  });
+});

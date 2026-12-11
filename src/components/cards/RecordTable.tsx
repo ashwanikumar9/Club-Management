@@ -1,6 +1,7 @@
 "use client";
 
 import { LEVEL_LABEL, LEVEL_NOTE, isVerifiedLevel, type EventLevel } from "@/lib/integrity/levels";
+import type { FormResult } from "@/lib/ledger/career";
 import type { RecordRow } from "@/lib/ledger/record";
 
 const SPORT_LABEL: Record<string, string> = {
@@ -11,16 +12,21 @@ const SPORT_LABEL: Record<string, string> = {
 
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 
-function Form({ form }: { form: ("W" | "L")[] }) {
+const FORM_COLOUR: Record<FormResult, string> = {
+  W: "bg-emerald-600",
+  L: "bg-red-500",
+  // A draw is its own outcome, not a pale loss: kabaddi ties outside knockouts.
+  D: "bg-muted",
+};
+
+function Form({ form }: { form: FormResult[] }) {
   if (form.length === 0) return <span className="text-muted">—</span>;
   return (
     <span className="inline-flex gap-0.5">
       {form.map((r, i) => (
         <span
           key={i}
-          className={`grid h-4 w-4 place-items-center rounded text-[10px] font-bold text-white ${
-            r === "W" ? "bg-emerald-600" : "bg-red-500"
-          }`}
+          className={`grid h-4 w-4 place-items-center rounded text-[10px] font-bold text-white ${FORM_COLOUR[r]}`}
         >
           {r}
         </span>
@@ -46,6 +52,8 @@ export function RecordTable({
   kind: "level" | "sport";
 }) {
   if (rows.length === 0) return null;
+  // The drawn column only appears when there is a draw to show, so racket-sport cards stay narrow.
+  const anyDrawn = rows.some((r) => r.drawn > 0);
 
   const label = (row: RecordRow) =>
     kind === "level"
@@ -65,6 +73,7 @@ export function RecordTable({
               <th className="py-2 pr-3 text-right font-semibold">Pld</th>
               <th className="py-2 pr-3 text-right font-semibold">W</th>
               <th className="py-2 pr-3 text-right font-semibold">L</th>
+              {anyDrawn && <th className="py-2 pr-3 text-right font-semibold">D</th>}
               <th className="py-2 pr-3 text-right font-semibold">Win%</th>
               <th className="py-2 pr-3 text-right font-semibold">Games</th>
               <th className="py-2 pr-3 text-right font-semibold">Points</th>
@@ -91,6 +100,7 @@ export function RecordTable({
                   <td className="py-2 pr-3 text-right tabular-nums">{row.played}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{row.won}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{row.lost}</td>
+                  {anyDrawn && <td className="py-2 pr-3 text-right tabular-nums">{row.drawn || "—"}</td>}
                   <td className="py-2 pr-3 text-right tabular-nums">{row.played ? pct(row.winRate) : "—"}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">
                     {row.setsWon}–{row.setsLost}

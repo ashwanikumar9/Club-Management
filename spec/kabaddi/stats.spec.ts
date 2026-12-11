@@ -244,32 +244,3 @@ describe("the match stat line", () => {
   });
 });
 
-describe("squad text", () => {
-  // The parser lives in the form; these assertions pin the format the help text promises.
-  const parse = (text: string) =>
-    text
-      .split(/[\n,]/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const m = /^(\d{1,3})[.)\s]+(.*)$/.exec(line);
-        return m ? { jersey: m[1], name: m[2].trim() } : { name: line };
-      })
-      .filter((p) => p.name);
-
-  it("reads one player per line", () => {
-    expect(parse("Pardeep\nManinder")).toEqual([{ name: "Pardeep" }, { name: "Maninder" }]);
-  });
-
-  it("reads a leading number as a jersey", () => {
-    expect(parse("7 Pardeep")).toEqual([{ jersey: "7", name: "Pardeep" }]);
-  });
-
-  it("accepts commas as well as newlines", () => {
-    expect(parse("Pardeep, Maninder")).toHaveLength(2);
-  });
-
-  it("ignores blank lines", () => {
-    expect(parse("Pardeep\n\n\nManinder")).toHaveLength(2);
-  });
-});

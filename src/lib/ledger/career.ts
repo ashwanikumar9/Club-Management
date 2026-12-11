@@ -11,7 +11,8 @@
  */
 import type { LedgerRows } from "./projection";
 
-export type FormResult = "W" | "L";
+/** D is a draw: kabaddi allows a tie outside knockouts. */
+export type FormResult = "W" | "L" | "D";
 
 export interface SportSplit {
   played: number;
@@ -113,7 +114,7 @@ export function careerFromRows(rowsList: LedgerRows[], cardId: string, options: 
     winRate: played === 0 ? 0 : won / played,
     form: orderMostRecent(mine)
       .slice(0, 5)
-      .map((rows): FormResult => (sideOf(rows).won ? "W" : "L")),
+      .map((rows): FormResult => (sideOf(rows).won ? "W" : rows.match.winnerSide ? "L" : "D")),
     pointsFor,
     pointsAgainst,
     bySport,

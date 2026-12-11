@@ -10,11 +10,13 @@ import { canEditCard, ownsCard } from "@/lib/players/cards";
 import { playerStats, type Appearance } from "@/lib/players/stats";
 
 import { useMatches, usePlayer, usePlayerContacts, useKabaddiMatches, useTies, useTournaments, useUser } from "@/lib/store";
+import { KabaddiCard } from "@/components/cards/KabaddiCard";
 import { RecordTable } from "@/components/cards/RecordTable";
 import { effectiveLevel } from "@/lib/integrity/levels";
 import { ORGANISER_VERIFICATIONS } from "@/lib/integrity/verified";
 import { projectMatch } from "@/lib/ledger/projection";
 import { projectKabaddiMatch } from "@/lib/ledger/kabaddi-projection";
+import { kabaddiCareer } from "@/lib/ledger/kabaddi-career";
 import { playerRecord } from "@/lib/ledger/record";
 import { SPORT_LABEL } from "@/lib/sports";
 
@@ -70,6 +72,10 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       rows.match.closedAt ?? undefined,
     );
   });
+  // The "All" row of the level record covers every sport, so the header and the table agree.
+  const all = record.byLevel.at(-1);
+  const overall = all ? { played: all.played, won: all.won, form: all.form } : undefined;
+
   const editable = canEditCard(card, contacts, user);
   const mine = ownsCard(card, contacts, user);
 
@@ -78,7 +84,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       <Link href="/players" className="text-sm font-medium text-side-a">
         ← Players
       </Link>
-      <PlayerCardView card={card} stats={stats} mine={mine} />
+      <PlayerCardView card={card} stats={stats} mine={mine} overall={overall} />
       {editable && (
         <button type="button" onClick={() => setEditing(true)} className="w-full rounded-xl border border-border py-2.5 text-sm font-semibold">
           {mine ? "Edit my profile" : "Edit card"}
@@ -88,6 +94,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       {mine && <EmailReportButton kind="player" id={card.id} label="Email me my performance report" />}
 
       <RecordTable rows={record.byLevel} caption="Record by level" kind="level" />
+      <KabaddiCard career={kabaddiCareer(projected, card.id)} />
       {record.bySport.length > 1 && <RecordTable rows={record.bySport} caption="Record by sport" kind="sport" />}
 
       <Matches title="Playing now" list={stats.live} />
