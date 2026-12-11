@@ -73,21 +73,27 @@ test("points scored offline survive a reload and save when the signal returns", 
  * test records that boundary so it is a known limit rather than a surprise at a tournament.
  */
 test("a match created offline still reaches the database later", async ({ browser }) => {
+  // A name of its own per run. Looking the match up by team name is the only way to find it when
+  // the navigation that would have shown its id may not have happened — but a fixed name makes the
+  // test depend on an empty database, which is not a property a test should need.
+  const team = `Offline United ${Date.now().toString(36)}`;
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await signInForReal(page, SCORER_A);
   await page.goto("/kabaddi/new");
 
   await ctx.setOffline(true);
-  await page.getByPlaceholder(/Raiding team/).fill("Offline United");
+  await page.getByPlaceholder(/Raiding team/).fill(team);
   await page.getByPlaceholder(/Other team/).fill("Nowhere FC");
   await page.getByTestId("create-kabaddi").click();
   await page.waitForTimeout(3000);
 
-  // Moving to the scoring screen needs the network, so the navigation fails and the browser shows
-  // its own error page: the current limit of offline use, recorded here so it is a known boundary.
-  expect(page.url()).not.toContain("/score");
-  await shot(page, "navigation-fails-offline");
+  // Whether the move to the scoring screen succeeds is luck: App Router fetches the next route
+  // from the server, but Next may already have prefetched it. Asserting that it fails made this
+  // test flaky and overstated the limit — offline navigation works when the route happens to be
+  // prefetched and not otherwise. Either way the match is created on the device, which is what
+  // this test is about, so record which happened and carry on.
+  await shot(page, page.url().includes("/score") ? "navigated-offline-prefetched" : "navigation-failed-offline");
 
   // Signal returns and the app is opened again. The match exists nowhere but this phone right now,
   // so if it turns up in the database it can only have got there by the app sending it unprompted.
@@ -99,7 +105,7 @@ test("a match created offline still reaches the database later", async ({ browse
   const deadline = Date.now() + 60_000;
   let found: { id: string }[] = [];
   while (Date.now() < deadline) {
-    found = await findKabaddiByTeam(reopened, "Offline United");
+    found = await findKabaddiByTeam(reopened, team);
     if (found.length > 0) break;
     await reopened.waitForTimeout(1500);
   }

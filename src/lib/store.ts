@@ -100,7 +100,7 @@ const RETRY_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
  * first write hit a real error would sit there with its toss and its opening raids stuck behind a
  * request that was never going to succeed.
  */
-function worthRetrying(error: unknown): boolean {
+export function worthRetrying(error: unknown): boolean {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   // fetch() rejects with a TypeError when it cannot reach the host at all; a server that answered,
   // even to refuse, gives a structured error instead.
@@ -498,18 +498,30 @@ function startRemote() {
   if (!remoteEnabled || remoteStarted) return;
   remoteStarted = true;
   // Load everything up front: closing a match also updates its tournament, even on pages that don't show it.
-  // Then send anything a previous visit could not: opening the app is the first chance a phone that
-  // ran out of signal mid-match gets to finish saving it.
-  for (const c of all) void c.load().then(() => c.flush());
+  for (const c of all) void c.load();
   void contacts.reload();
   void registrations.reload();
   subscribeRemote((event, row) => {
     for (const c of all) c.receive(event, row);
   });
   startFlushing();
+
   const auth = supabase().auth;
-  auth.getSession().then(({ data }) => setUserCache(identityOf(data.session?.user)));
-  auth.onAuthStateChange((_event, session) => setUserCache(identityOf(session?.user)));
+  // Restoring the sign-in is a round trip of its own, and sending before it finishes means sending
+  // as nobody: row-level security refuses the write, a refusal is deliberately not retried, and the
+  // work then waits for the next flush five minutes later. Opening the app is a phone's first
+  // chance to finish saving a match it scored out of signal, so it must not be wasted on a race.
+  const signedIn = auth
+    .getSession()
+    .then(({ data }) => setUserCache(identityOf(data.session?.user)))
+    .catch(() => undefined);
+  void signedIn.then(() => flushPending());
+
+  auth.onAuthStateChange((_event, session) => {
+    setUserCache(identityOf(session?.user));
+    // Signing in is the moment work that was refused can finally be accepted.
+    if (session) flushPending();
+  });
 }
 
 
