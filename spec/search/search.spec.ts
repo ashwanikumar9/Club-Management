@@ -253,3 +253,35 @@ describe("a malformed document", () => {
     expect(search(index, { text: "Patna", kind: null, sport: null })).toHaveLength(1);
   });
 });
+
+describe("a document with no name", () => {
+  it("is dropped rather than breaking the sort", () => {
+    // Construction succeeds — the candidate just has no title — and the failure surfaced only when
+    // results were ordered, which blanked the whole page. Guarding construction alone missed it.
+    const nameless = { id: "t1", sport: "kabaddi", city: "Patna", players: [], organiser: "+911", version: 0 } as never;
+    const index = {
+      matches: [],
+      kabaddi: [],
+      tournaments: [],
+      meets: [],
+      teams: [nameless],
+      players: [{ id: "p1", name: "Ravi", sports: ["kabaddi"], organiser: "+911", version: 0 }],
+    } as never;
+
+    expect(() => search(index, { text: "", kind: null, sport: null })).not.toThrow();
+    expect(search(index, { text: "Ravi", kind: null, sport: null }).map((r) => r.title)).toEqual(["Ravi"]);
+  });
+
+  it("does not stop an empty-query browse from listing the rest", () => {
+    const nameless = { id: "t1", sport: "kabaddi", players: [], organiser: "+911", version: 0 } as never;
+    const index = {
+      matches: [],
+      kabaddi: [],
+      tournaments: [],
+      meets: [],
+      teams: [nameless, { id: "t2", name: "Patna Pirates", sport: "kabaddi", city: "Patna", players: [], organiser: "+911", version: 0 }],
+      players: [],
+    } as never;
+    expect(search(index, { text: "", kind: null, sport: null }).map((r) => r.title)).toEqual(["Patna Pirates"]);
+  });
+});

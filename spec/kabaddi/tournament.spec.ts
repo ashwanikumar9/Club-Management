@@ -145,3 +145,32 @@ describe("reading the result", () => {
     expect(fixtureOutcome(r.tournament.fixtures[0], emptyData).status).toBe("none");
   });
 });
+
+describe("the tournament's own rules", () => {
+  it("are carried into every match the fixtures create", () => {
+    // Set on the tournament, not the match: an organiser who shortens halves for daylight expects
+    // every mat to follow, not to re-set it on each match. The form used to show an editor whose
+    // value went nowhere, so the matches came out with the standard twenty-minute halves.
+    let t = createTournament({
+      name: "Short Halves Cup",
+      sport: "kabaddi",
+      format: "team",
+      venue: "",
+      startDate: "2026-04-01",
+      rules: undefined as never,
+      kabaddiRules: { ...KABADDI_RULES, halfMinutes: 12, playersPerSide: 5 },
+      points: { win: 2, loss: 0 },
+      structure: "league",
+      organiser: ORG,
+    });
+    for (const name of ["A", "B"]) t = addEntry(t, ORG, name, []);
+    const match = generateFixtures(t, ORG, emptyData).kabaddi![0];
+    expect(match.rules.halfMinutes).toBe(12);
+    expect(match.rules.playersPerSide).toBe(5);
+  });
+
+  it("fall back to the standard rules when none were chosen", () => {
+    const match = generateFixtures(tournament(), ORG, emptyData).kabaddi![0];
+    expect(match.rules.halfMinutes).toBe(KABADDI_RULES.halfMinutes);
+  });
+});

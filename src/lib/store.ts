@@ -92,6 +92,21 @@ function waitToRetry(ms: number): Promise<void> {
 /** Roughly a minute of retries, spread out: 1s, 2s, 4s, 8s, 16s, 30s. */
 const RETRY_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
 
+/**
+ * Whether a failed write is worth retrying.
+ *
+ * Only transport failures are. Retrying anything else is not merely useless: writes to one document
+ * are queued, so a minute of pointless retries holds up every change made after it. A match whose
+ * first write hit a real error would sit there with its toss and its opening raids stuck behind a
+ * request that was never going to succeed.
+ */
+function worthRetrying(error: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  // fetch() rejects with a TypeError when it cannot reach the host at all; a server that answered,
+  // even to refuse, gives a structured error instead.
+  return error instanceof TypeError || (error instanceof Error && /fetch|network|timeout/i.test(error.message));
+}
+
 type Collection<T> = Record<string, T>;
 type Versioned = { id: string; version: number };
 
@@ -249,7 +264,16 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       }
       const latest = await fetchRow<T>(name, id);
       if (!latest) {
-        reportSyncError("This record no longer exists.");
+        // No row yet. Nearly always this is a change made moments after creating the match — the
+        // insert is still in flight, and the toss or the first raid has overtaken it. Reporting
+        // "this record no longer exists" and dropping the change lost the start of a match for no
+        // reason the scorer could see. Writing the document whole both creates it and carries the
+        // change. If it was instead deleted deliberately, this brings it back, which is the lesser
+        // harm: a match that reappears can be deleted again, a match that silently loses its first
+        // minutes cannot be recovered.
+        await insertRows(name, [{ id, version: item.version, data: item }]);
+        markSynced(id, item.version);
+        after?.();
         return;
       }
       const server = { ...latest.data, version: latest.version };
@@ -281,7 +305,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       // scoreboard kept showing it, so the scorer finished the match believing it was recorded,
       // while the database held a shorter match and every other device agreed with the database.
       // Retrying keeps the point, and because pushes are queued per document the order is kept too.
-      if (netAttempt < RETRY_DELAYS.length) {
+      if (netAttempt < RETRY_DELAYS.length && worthRetrying(e)) {
         await waitToRetry(RETRY_DELAYS[netAttempt]);
         await push(id, expected, item, mutate, after, attempt, netAttempt + 1);
         return;
@@ -379,11 +403,37 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       const next = { ...current };
       for (const item of stamped) next[item.id] = item;
       setCache(next);
-      if (remoteEnabled) {
-        await insertRows(name, stamped.map((i) => ({ id: i.id, version: i.version, data: i }))).catch((e: Error) =>
-          reportSyncError(`Couldn't save: ${e.message}`),
-        );
-      }
+      if (!remoteEnabled) return;
+
+      // One request for the batch, but registered on each document's own queue.
+      //
+      // Creating a match and immediately recording the toss used to be a race. The toss arrived
+      // first, found no row, created one carrying the toss — and then the original insert landed
+      // and overwrote it, putting the match back to "not started" with no error anywhere. Queueing
+      // the insert means the toss simply waits for the row to exist, which is what it always
+      // assumed.
+      const request = insertRows(name, stamped.map((i) => ({ id: i.id, version: i.version, data: i })));
+      await Promise.all(
+        stamped.map(
+          (item) =>
+            new Promise<void>((resolve) => {
+              enqueue(item.id, async () => {
+                try {
+                  await request;
+                  // Record the acknowledgement, or every document ever created in this browser
+                  // stays "unsent" for good and the outbox re-uploads all of them on every page
+                  // load, every reconnect and every five minutes.
+                  markSynced(item.id, item.version);
+                } catch (e) {
+                  // Deliberately not marked: the outbox sends it when there is a connection again.
+                  reportSyncError(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
+                } finally {
+                  resolve();
+                }
+              });
+            }),
+        ),
+      );
     },
     remove: (id: string) => {
       const next = { ...read() };

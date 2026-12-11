@@ -146,7 +146,12 @@ function candidatesFrom<T>(items: T[], build: (item: T) => Candidate): Candidate
   const out: Candidate[] = [];
   for (const item of items) {
     try {
-      out.push(build(item));
+      const candidate = build(item);
+      // Building can succeed and still produce something unusable — a record with no name gives a
+      // candidate with no title, which survives construction and then throws when results are
+      // sorted. Catching only the throw was not enough: the page still went blank, just later.
+      // A result nobody can read is no loss, so drop it here where the damage stops at one row.
+      if (typeof candidate.title === "string" && candidate.title.trim() !== "") out.push(candidate);
     } catch {
       // Skip this document only.
     }

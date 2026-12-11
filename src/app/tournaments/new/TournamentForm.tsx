@@ -129,6 +129,9 @@ export function TournamentForm() {
         city,
         tieMatchCount,
         tieSystem: ties && system ? system : undefined,
+        // Without this the kabaddi rules editor on the last step is decorative: the numbers move on
+        // screen, the summary updates, and the tournament is created with the standard rules.
+        kabaddiRules: sport === "kabaddi" ? kabaddiRules : undefined,
       });
       saveTournament(t);
       router.push(`/tournaments/${t.id}`);
