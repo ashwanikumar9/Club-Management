@@ -207,6 +207,10 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       })
       .catch((e: Error) => {
         loading = null;
+        // Treat a failed load as "we looked": otherwise a page with nothing cached would sit on
+        // "Loading…" for ever, which is worse than showing what little is known.
+        loaded = true;
+        emit();
         reportSyncError(`Couldn't load data: ${e.message}`);
       });
     return loading;
@@ -393,7 +397,13 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       void load();
       // A1: the persisted copy is shown while the first load is in flight, so a cold start offline
       // renders the last known state rather than nothing.
-      return (cache ??= readLocal());
+      const local = (cache ??= readLocal());
+      // Except when there is no persisted copy at all. An empty collection is indistinguishable
+      // from a loaded one, so pages concluded the record was missing and said so — a visitor who
+      // had just opened a shared link was told the match or meet did not exist, and anyone who
+      // believed it would close the tab. Report "not known yet" until the database has answered.
+      if (!loaded && Object.keys(local).length === 0) return null;
+      return local;
     },
     /** Creates or replaces records. Resolves once they are stored in the database (at once in prototype mode). */
     saveMany: async (items: T[]): Promise<void> => {
