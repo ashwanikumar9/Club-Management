@@ -42,6 +42,20 @@ import { STRUCTURES, rankingChoices } from "../new/TournamentForm";
 import { displayIdentity } from "@/lib/identity";
 import { isRallySport, rallySportOf, SPORT_LABEL } from "@/lib/sports";
 import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
+import { KHO_KHO_RULES, describeKhoKhoRules } from "@/lib/khokho/rules";
+
+/**
+ * The rules line for a tournament outside the rally family.
+ *
+ * Each non-rally sport keeps its rules in its own field, so this has to branch on the sport. It used
+ * to fall through to kabaddi for anything that was not a rally sport, which meant a kho-kho
+ * tournament's header confidently described seven a side with a bonus line and a super tackle — none
+ * of which exist in kho-kho, and all of which an organiser would reasonably believe.
+ */
+function describeNonRallyRules(t: Tournament): string {
+  if (t.sport === "kho_kho") return describeKhoKhoRules(t.khoKhoRules ?? KHO_KHO_RULES);
+  return describeKabaddiRules(t.kabaddiRules ?? KABADDI_RULES);
+}
 
 type Tab = "entries" | "groups" | "fixtures" | "schedule" | "bracket" | "rounds";
 
@@ -119,7 +133,7 @@ function View({ t, data }: { t: Tournament; data: Data }) {
         <h1 className="text-xl font-bold">{t.name}</h1>
         <p className="mt-0.5 text-xs text-muted">
           Organiser {displayIdentity(t.organiser, user)}
-          {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.join(", ")}`} · {sport ? describeRules(t.rules, sport.setLabel) : describeKabaddiRules(t.kabaddiRules ?? KABADDI_RULES)}
+          {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.join(", ")}`} · {sport ? describeRules(t.rules, sport.setLabel) : describeNonRallyRules(t)}
           {tieSystem(t.tieSystem) && ` · ${tieSystem(t.tieSystem)!.label} ties`}
           {t.structure !== "knockout" && ` · ${RANKINGS[t.ranking ?? "custom"].label} table`}
           {t.structure !== "knockout" && (t.legs ?? 1) === 2 && " · home and away"}
