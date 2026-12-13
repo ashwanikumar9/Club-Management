@@ -14,6 +14,8 @@
  */
 import { kabaddiState } from "../kabaddi/engine";
 import type { KabaddiMatch } from "../kabaddi/types";
+import { khoKhoState } from "../khokho/engine";
+import type { KhoKhoMatch } from "../khokho/types";
 import { matchState } from "../rally/engine";
 import type { Meet } from "../meet/types";
 import type { PlayerCard } from "../players/cards";
@@ -37,6 +39,7 @@ export interface SearchIndex {
   matches: Match[];
   /** Kabaddi matches live in their own collection, so they arrive separately. */
   kabaddi?: KabaddiMatch[];
+  khokho?: KhoKhoMatch[];
   tournaments: Tournament[];
   meets: Meet[];
   teams: Team[];
@@ -133,6 +136,36 @@ function kabaddiCandidates(matches: KabaddiMatch[]): Candidate[] {
   });
 }
 
+function khoKhoCandidates(matches: KhoKhoMatch[]): Candidate[] {
+  return candidatesFrom(matches, (match) => {
+    const state = khoKhoState(match);
+    const live = match.status === "live";
+    const subtitle = live
+      ? `Live · ${state.score.A}–${state.score.B}`
+      : match.status === "closed"
+        ? `Result · ${state.score.A}–${state.score.B}`
+        : "Upcoming";
+    return {
+      id: match.id,
+      kind: "match" as const,
+      title: `${match.sides.A.name} v ${match.sides.B.name}`,
+      subtitle: `Kho-kho · ${subtitle}`,
+      href: `/khokho/${match.id}`,
+      sport: "kho_kho" as const,
+      tournamentId: match.tournament?.id ?? null,
+      live,
+      haystack: [
+        match.sides.A.name,
+        match.sides.B.name,
+        match.title,
+        match.venue,
+        ...match.sides.A.players.map((p) => p.name),
+        ...match.sides.B.players.map((p) => p.name),
+      ],
+    };
+  });
+}
+
 /**
  * Builds one candidate per document, dropping any document that cannot be read.
  *
@@ -204,7 +237,15 @@ function buildCandidates(index: SearchIndex): Candidate[] {
     haystack: [m.name, m.venue, m.city],
   }));
 
-  return [...players, ...teams, ...tournaments, ...meets, ...matchCandidates(index.matches), ...kabaddiCandidates(index.kabaddi ?? [])];
+  return [
+    ...players,
+    ...teams,
+    ...tournaments,
+    ...meets,
+    ...matchCandidates(index.matches),
+    ...kabaddiCandidates(index.kabaddi ?? []),
+    ...khoKhoCandidates(index.khokho ?? []),
+  ];
 }
 
 /**

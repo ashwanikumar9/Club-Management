@@ -6,6 +6,8 @@ import { rankGroup, type GroupResult, type RankingKey, type StandingRow } from "
 import type { Entry, Fixture, Group, PointsConfig, Source, Tournament } from "./types";
 import { kabaddiState } from "../kabaddi/engine";
 import type { KabaddiMatch } from "../kabaddi/types";
+import { khoKhoState } from "../khokho/engine";
+import type { KhoKhoMatch } from "../khokho/types";
 
 export type { StandingRow } from "./ranking";
 
@@ -150,6 +152,8 @@ export interface Data {
   ties: Ties;
   /** Kabaddi matches, which live in their own collection. */
   kabaddi?: Record<string, KabaddiMatch>;
+  /** Kho-kho matches, likewise. */
+  khokho?: Record<string, KhoKhoMatch>;
 }
 
 /** Result of a fixture, whether it is a single match or a team tie. */
@@ -208,7 +212,35 @@ function kabaddiOutcome(match: KabaddiMatch): FixtureOutcome {
   };
 }
 
+/**
+ * A kho-kho fixture read as a tournament outcome.
+ *
+ * Same mapping as kabaddi, for the same reason: kho-kho has no sets, so `score` and `games` are 1
+ * for the winner, which makes that column read as matches won. `points` is the match score, which
+ * is the figure a kho-kho table ranks on after wins.
+ */
+function khoKhoOutcome(match: KhoKhoMatch): FixtureOutcome {
+  const state = khoKhoState(match);
+  const win = (side: "A" | "B") => (state.winner === side ? 1 : 0);
+  return {
+    entries: { A: match.entryIds?.A, B: match.entryIds?.B },
+    status: match.status,
+    winner: state.winner,
+    score: { A: win("A"), B: win("B") },
+    games: { A: win("A"), B: win("B") },
+    points: state.score,
+    kind: match.status === "closed" && match.outcome?.type === "forfeit" ? "walkover" : undefined,
+    team: false,
+    setsToWin: 1,
+    setPoints: 0,
+  };
+}
+
 export function fixtureOutcome(fixture: Fixture, data: Data): FixtureOutcome {
+  if (fixture.khoKhoId) {
+    const match = data.khokho?.[fixture.khoKhoId];
+    return match ? khoKhoOutcome(match) : NONE;
+  }
   if (fixture.kabaddiId) {
     const match = data.kabaddi?.[fixture.kabaddiId];
     return match ? kabaddiOutcome(match) : NONE;

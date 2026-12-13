@@ -6,7 +6,7 @@
  * stay with the match instead of following them.
  */
 import { describe, expect, it } from "vitest";
-import { parseSquad } from "../../src/app/kabaddi/new/NewKabaddiForm";
+import { parseSquad } from "../../src/lib/players/squad";
 
 describe("names and jerseys", () => {
   it("reads one player per line", () => {

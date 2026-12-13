@@ -8,6 +8,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { projectKabaddiMatch } from "../ledger/kabaddi-projection";
 import type { KabaddiMatch } from "../kabaddi/types";
+import { projectKhoKhoMatch } from "../ledger/khokho-projection";
+import type { KhoKhoMatch } from "../khokho/types";
 import { projectMatch, type LedgerRows } from "../ledger/projection";
 import type { Match } from "../rally/types";
 
@@ -51,8 +53,19 @@ export async function loadClosedMatchRows(options: LoadOptions = {}): Promise<Le
   };
 
   add(await load<Match>("matches", limit), projectMatch, (m) => !options.tournamentId || m.tournament?.id === options.tournamentId);
-  // Kabaddi projects into the same rows, so an export never has to separate the two.
-  add(await load<KabaddiMatch>("kabaddi", limit), projectKabaddiMatch, () => !options.tournamentId);
+  // Kabaddi and kho-kho project into the same rows, so an export never has to separate the families.
+  // Both carry their tournament, so a tournament-scoped export filters them the same way it filters
+  // rally matches rather than dropping them, which it used to do.
+  add(
+    await load<KabaddiMatch>("kabaddi", limit),
+    projectKabaddiMatch,
+    (m) => !options.tournamentId || m.tournament?.id === options.tournamentId,
+  );
+  add(
+    await load<KhoKhoMatch>("khokho", limit),
+    projectKhoKhoMatch,
+    (m) => !options.tournamentId || m.tournament?.id === options.tournamentId,
+  );
 
   return rows;
 }

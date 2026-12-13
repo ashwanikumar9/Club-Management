@@ -24,6 +24,7 @@ const LINKS: { href: string; label: string; icon: string; hint?: string }[] = [
   { href: "/ties/new", label: "Team tie", icon: "⇄", hint: "Badminton / table tennis team match" },
   { href: "/teams", label: "Teams", icon: "🎽" },
   { href: "/kabaddi/new", label: "Kabaddi match", icon: "🤼" },
+  { href: "/khokho/new", label: "Kho-kho match", icon: "🏃" },
   { href: "/search", label: "Search", icon: "🔍" },
   { href: "/players", label: "Players", icon: "👥" },
   { href: "/me", label: "My card", icon: "🪪" },

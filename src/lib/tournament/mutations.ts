@@ -27,7 +27,10 @@ import type { Entry, EntryPlayer, Fixture, PointsConfig, Structure, Tournament }
 import { createKabaddiMatch } from "../kabaddi/mutations";
 import { KABADDI_RULES } from "../kabaddi/rules";
 import type { KabaddiMatch, KabaddiRules } from "../kabaddi/types";
-import type { AnySport } from "../sports";
+import { createKhoKhoMatch } from "../khokho/mutations";
+import { KHO_KHO_RULES } from "../khokho/rules";
+import type { KhoKhoMatch, KhoKhoRules } from "../khokho/types";
+import { isRallySport, type AnySport } from "../sports";
 
 const now = () => new Date().toISOString();
 const GROUP_LETTERS = "ABCDEFGHIJKLMNOP";
@@ -37,6 +40,8 @@ export interface NewTournamentInput {
   sport: AnySport;
   /** Kabaddi rules, when the sport is kabaddi. */
   kabaddiRules?: KabaddiRules;
+  /** Kho-kho rules, when the sport is kho-kho. */
+  khoKhoRules?: KhoKhoRules;
   format: MatchFormat;
   venue: string;
   startDate: string;
@@ -62,18 +67,20 @@ export interface NewTournamentInput {
 export { canManageTournament };
 
 export function usesTies(t: Pick<Tournament, "sport" | "format">): boolean {
-  // Kabaddi is seven a side and already a team sport: a fixture is one match, not a tie of several.
-  return t.format === "team" && t.sport !== "volleyball" && t.sport !== "kabaddi";
+  // Kabaddi and kho-kho are already team sports played as one contest: a fixture there is a single
+  // match, not a tie made of several singles and doubles.
+  return t.format === "team" && t.sport !== "volleyball" && isRallySport(t.sport);
 }
 
 export function createTournament(input: NewTournamentInput): Tournament {
   if (!input.name.trim()) throw new MutationError("Give the tournament a name.");
-  // A kabaddi tournament carries its rules in `kabaddiRules`. The rally `rules` field still has to
-  // hold something, so the badminton default stands in unused rather than being validated as if a
-  // kabaddi tournament had games and sets.
+  // A kabaddi or kho-kho tournament carries its rules in its own field. The rally `rules` field
+  // still has to hold something, so the badminton default stands in unused rather than being
+  // validated as if a kabaddi tournament had games and sets.
   const kabaddi = input.sport === "kabaddi";
-  const rules = kabaddi ? SPORTS.badminton.rules : input.rules;
-  if (!kabaddi) {
+  const khoKho = input.sport === "kho_kho";
+  const rules = isRallySport(input.sport) ? input.rules : SPORTS.badminton.rules;
+  if (isRallySport(input.sport)) {
     const invalid = validateRules(input.rules);
     if (invalid) throw new MutationError(invalid);
   }
@@ -97,6 +104,7 @@ export function createTournament(input: NewTournamentInput): Tournament {
     city: input.city?.trim() || undefined,
     rules: { ...rules },
     kabaddiRules: kabaddi ? { ...(input.kabaddiRules ?? KABADDI_RULES) } : undefined,
+    khoKhoRules: khoKho ? { ...(input.khoKhoRules ?? KHO_KHO_RULES) } : undefined,
     points: { ...input.points },
     ranking: input.ranking ?? OFFICIAL_RANKING[input.sport],
     legs: input.legs === 2 ? 2 : 1,
@@ -268,7 +276,10 @@ export function addTournamentScorer(t: Tournament, data: Data, by: string, user:
   const kabaddi = Object.values(data.kabaddi ?? {})
     .filter((m) => m.tournament?.id === t.id && m.status !== "closed" && !m.scorers.some((s) => s.user === user))
     .map((m) => ({ ...m, scorers: [...m.scorers, { user, addedBy: by, addedAt: new Date().toISOString() }] }));
-  return { tournament: { ...t, scorers: [...t.scorers, user] }, matches: updatedMatches, ties, kabaddi };
+  const khokho = Object.values(data.khokho ?? {})
+    .filter((m) => m.tournament?.id === t.id && m.status !== "closed" && !m.scorers.some((s) => s.user === user))
+    .map((m) => ({ ...m, scorers: [...m.scorers, { user, addedBy: by, addedAt: new Date().toISOString() }] }));
+  return { tournament: { ...t, scorers: [...t.scorers, user] }, matches: updatedMatches, ties, kabaddi, khokho };
 }
 
 export function removeTournamentScorer(t: Tournament, by: string, user: string): Tournament {
@@ -377,12 +388,38 @@ export function tieForFixture(t: Tournament, f: Fixture, a: string, b: string): 
   return { ...tie, tournament: { id: t.id, fixtureId: f.id, label }, schedule: f.schedule ? { ...f.schedule } : undefined };
 }
 
+export function khoKhoForFixture(t: Tournament, f: Fixture, a: string, b: string): KhoKhoMatch {
+  const ea = entryById(t, a);
+  const eb = entryById(t, b);
+  const label = fixtureLabel(t, f);
+  const match = createKhoKhoMatch({
+    title: `${t.name} · ${label}`,
+    venue: t.venue,
+    livestreamUrl: "",
+    rules: t.khoKhoRules ?? KHO_KHO_RULES,
+    sides: {
+      A: { name: ea.name, players: ea.players.map((p) => ({ name: p.name, jersey: p.jersey, cardId: p.cardId })) },
+      B: { name: eb.name, players: eb.players.map((p) => ({ name: p.name, jersey: p.jersey, cardId: p.cardId })) },
+    },
+    organiser: t.organiser,
+    scorers: t.scorers,
+  });
+  return {
+    ...match,
+    tournament: { id: t.id, fixtureId: f.id, label },
+    entryIds: { A: a, B: b },
+    schedule: f.schedule,
+  };
+}
+
 export interface Created {
   tournament: Tournament;
   created: Match[];
   ties: Tie[];
   /** Kabaddi matches created for this tournament's fixtures. */
   kabaddi?: KabaddiMatch[];
+  /** Kho-kho matches created for this tournament's fixtures. */
+  khokho?: KhoKhoMatch[];
 }
 
 /** Creates the match (or team tie) for each fixture whose two sides are now known. */
@@ -390,11 +427,17 @@ export function createReady(t: Tournament, data: Data): Created {
   const created: Match[] = [];
   const ties: Tie[] = [];
   const kabaddi: KabaddiMatch[] = [];
-  const all: Data = { matches: { ...data.matches }, ties: { ...data.ties }, kabaddi: { ...(data.kabaddi ?? {}) } };
+  const khokho: KhoKhoMatch[] = [];
+  const all: Data = {
+    matches: { ...data.matches },
+    ties: { ...data.ties },
+    kabaddi: { ...(data.kabaddi ?? {}) },
+    khokho: { ...(data.khokho ?? {}) },
+  };
   const fixtures = t.fixtures.map((f) => ({ ...f }));
   const withFixtures = { ...t, fixtures };
   for (const f of fixtures) {
-    if (f.matchId || f.tieId || f.kabaddiId || isByeFixture(f)) continue;
+    if (f.matchId || f.tieId || f.kabaddiId || f.khoKhoId || isByeFixture(f)) continue;
     const { a, b } = resolveSides(f, fixtures, all);
     if (!a || !b) continue;
     if (t.sport === "kabaddi") {
@@ -402,6 +445,11 @@ export function createReady(t: Tournament, data: Data): Created {
       f.kabaddiId = match.id;
       all.kabaddi![match.id] = match;
       kabaddi.push(match);
+    } else if (t.sport === "kho_kho") {
+      const match = khoKhoForFixture(withFixtures, f, a, b);
+      f.khoKhoId = match.id;
+      all.khokho![match.id] = match;
+      khokho.push(match);
     } else if (usesTies(t)) {
       const tie = tieForFixture(withFixtures, f, a, b);
       f.tieId = tie.id;
@@ -414,7 +462,7 @@ export function createReady(t: Tournament, data: Data): Created {
       created.push(match);
     }
   }
-  return { tournament: withFixtures, created, ties, kabaddi };
+  return { tournament: withFixtures, created, ties, kabaddi, khokho };
 }
 
 /** Locks entries and groups and creates the fixtures (and the matches that can be played now). */
@@ -527,7 +575,7 @@ export function syncTournament(t: Tournament, data: Data): Created & { updated: 
 }
 
 export function sportFormats(sport: AnySport): MatchFormat[] {
-  // Kabaddi is seven a side: team is its only format.
-  if (sport === "kabaddi") return ["team"];
+  // Kabaddi is seven a side and kho-kho nine: team is the only format either has.
+  if (!isRallySport(sport)) return ["team"];
   return SPORTS[sport].formats;
 }

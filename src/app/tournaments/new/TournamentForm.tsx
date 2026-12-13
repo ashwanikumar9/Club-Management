@@ -20,6 +20,8 @@ import { saveTournament, useUser } from "@/lib/store";
 import { isRallySport, type AnySport } from "@/lib/sports";
 import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
+import { KhoKhoRulesEditor } from "@/components/khokho/RulesEditor";
+import { KHO_KHO_RULES, describeKhoKhoRules } from "@/lib/khokho/rules";
 
 export const STRUCTURES: { key: Structure; title: string; text: string }[] = [
   { key: "league", title: "League", text: "Everyone plays everyone. The points table decides the winner." },
@@ -33,9 +35,9 @@ export const STRUCTURES: { key: Structure; title: string; text: string }[] = [
 
 /** The ranking choices for a sport: its governing body's, or custom points. */
 export function rankingChoices(sport: AnySport | undefined): RankingKey[] {
-  // Kabaddi has no official group-ranking regulation at this level, so only the organiser's own
-  // points are offered rather than a borrowed racket-sport rule.
-  if (!sport || sport === "kabaddi") return ["custom"];
+  // Neither kabaddi nor kho-kho has an official group-ranking regulation at this level, so only the
+  // organiser's own points are offered rather than a borrowed racket-sport rule.
+  if (!sport || !isRallySport(sport)) return ["custom"];
   return [OFFICIAL_RANKING[sport], "custom"];
 }
 
@@ -44,9 +46,10 @@ export function TournamentForm() {
   const user = useUser();
   const [name, setName] = useState("");
   const [sport, setSport] = useState<AnySport>("badminton");
-  // Kabaddi keeps its own rules; the rally `rules` above are unused for it.
+  // Kabaddi and kho-kho each keep their own rules; the rally `rules` below are unused for them.
   // Every fixture in the tournament is created with these, and a scorer can still change one match.
   const [kabaddiRules, setKabaddiRules] = useState(KABADDI_RULES);
+  const [khoKhoRules, setKhoKhoRules] = useState(KHO_KHO_RULES);
   const [template, setTemplate] = useState<string | null>(null);
   const [format, setFormat] = useState<MatchFormat>("singles");
   const [structure, setStructure] = useState<Structure>("groups_knockout");
@@ -66,7 +69,7 @@ export function TournamentForm() {
   const [step, setStep] = useState(1);
   // Bumped when a template replaces the rules, so the rules editor re-opens on the presets.
   const [rulesKey, setRulesKey] = useState(0);
-  // Rally configuration; kabaddi has none and takes its own rules below.
+  // Rally configuration; kabaddi and kho-kho have none and take their own rules below.
   const config = isRallySport(sport) ? SPORTS[sport] : undefined;
   const ties = usesTies({ sport, format });
 
@@ -129,9 +132,10 @@ export function TournamentForm() {
         city,
         tieMatchCount,
         tieSystem: ties && system ? system : undefined,
-        // Without this the kabaddi rules editor on the last step is decorative: the numbers move on
+        // Without these the rules editor on the last step is decorative: the numbers move on
         // screen, the summary updates, and the tournament is created with the standard rules.
         kabaddiRules: sport === "kabaddi" ? kabaddiRules : undefined,
+        khoKhoRules: sport === "kho_kho" ? khoKhoRules : undefined,
       });
       saveTournament(t);
       router.push(`/tournaments/${t.id}`);
@@ -147,7 +151,9 @@ export function TournamentForm() {
     ties ? (tieSystem(system)?.label ?? `${tieMatchCount}-match ties`) : null,
     config
       ? (matchingPreset(sport as never, rules)?.label ?? describeRules(rules, config.setLabel))
-      : describeKabaddiRules(kabaddiRules),
+      : sport === "kho_kho"
+        ? describeKhoKhoRules(khoKhoRules)
+        : describeKabaddiRules(kabaddiRules),
     structure !== "knockout" ? `${RANKINGS[ranking].label} table` : null,
     structure !== "league" && thirdPlace ? "third-place match" : null,
   ].filter(Boolean);
@@ -308,6 +314,8 @@ export function TournamentForm() {
                 onChange={setRules}
                 sport={sport as never}
               />
+            ) : sport === "kho_kho" ? (
+              <KhoKhoRulesEditor rules={khoKhoRules} onChange={setKhoKhoRules} />
             ) : (
               <KabaddiRulesEditor rules={kabaddiRules} onChange={setKabaddiRules} />
             )}

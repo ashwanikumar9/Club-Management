@@ -55,9 +55,11 @@ export const OFFICIAL_RANKING: Record<AnySport, RankingKey> = {
   badminton: "bwf",
   table_tennis: "ittf",
   volleyball: "fivb",
-  // Kabaddi has no equivalent of a BWF or FIVB group-ranking regulation that applies at this level,
-  // so the organiser's own points decide the table. Inventing one would be worse than asking.
+  // Neither kabaddi nor kho-kho has an equivalent of a BWF or FIVB group-ranking regulation that
+  // applies at this level, so the organiser's own points decide the table. Inventing one would be
+  // worse than asking.
   kabaddi: "custom",
+  kho_kho: "custom",
 };
 
 /** One finished group fixture between entries `a` (side A) and `b` (side B). */

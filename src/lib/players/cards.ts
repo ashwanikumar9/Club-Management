@@ -54,6 +54,10 @@ export const PROFILE_FIELDS: Record<AnySport, { key: string; label: string; opti
     { key: "role", label: "Role", options: ["Raider", "Defender", "All-rounder"] },
     { key: "position", label: "Position", options: ["Corner", "Cover", "In", "Any"] },
   ],
+  kho_kho: [
+    { key: "role", label: "Role", options: ["Attacker", "Defender", "All-rounder"] },
+    { key: "position", label: "Position", options: ["Pole diver", "Sky diver", "Active chaser", "Runner", "Any"] },
+  ],
 };
 
 /** Age this year, from the year of birth. */

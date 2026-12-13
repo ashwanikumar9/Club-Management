@@ -3,6 +3,7 @@ import type { RankingKey } from "./ranking";
 import type { EventLevel } from "../integrity/levels";
 import type { AnySport } from "../sports";
 import type { KabaddiRules } from "../kabaddi/types";
+import type { KhoKhoRules } from "../khokho/types";
 
 export type Structure = "league" | "knockout" | "groups_knockout";
 
@@ -60,6 +61,8 @@ export interface Fixture {
   matchId?: string;
   /** For kabaddi tournaments: the kabaddi match played for this fixture. */
   kabaddiId?: string;
+  /** For kho-kho tournaments: the kho-kho match played for this fixture. */
+  khoKhoId?: string;
   /** For team-tie tournaments: the tie played for this fixture. */
   tieId?: string;
   /** The third-place play-off between the semi-final losers. */
@@ -115,6 +118,8 @@ export interface Tournament {
   rules: RallyRules;
   /** Rules for a kabaddi tournament. `rules` is the rally family's and is unused for kabaddi. */
   kabaddiRules?: KabaddiRules;
+  /** Rules for a kho-kho tournament. `rules` is likewise unused there. */
+  khoKhoRules?: KhoKhoRules;
   points: PointsConfig;
   /** How group tables are ordered. Missing on older tournaments, which use "custom". */
   ranking?: RankingKey;

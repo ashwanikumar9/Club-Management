@@ -34,7 +34,7 @@ import {
   canManageTournament,
 } from "@/lib/tournament/mutations";
 import type { Fixture, Tournament } from "@/lib/tournament/types";
-import { runTournamentAction, updateTournament, useMatches, useTies, useTournament, useUser } from "@/lib/store";
+import { runTournamentAction, updateTournament, useMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournament, useUser } from "@/lib/store";
 import { tieSystem } from "@/lib/tie/systems";
 import { suggestedGroups, suggestedSeeds } from "@/lib/tournament/presets";
 import { RANKINGS, type RankingKey } from "@/lib/tournament/ranking";
@@ -51,7 +51,14 @@ export function TournamentView({ params }: { params: Promise<{ id: string }> }) 
   const matches = useMatches();
   useEffect(() => rememberVisit("tournament", id), [id]);
   const ties = useTies();
-  if (t === undefined || matches === null || ties === null) return <p className="py-10 text-center text-muted">Loading…</p>;
+  // Kabaddi and kho-kho matches live in their own collections, and a tournament in either sport
+  // reads its fixtures from them. Leaving them out is silent: the fixtures still render, but every
+  // one of them reports "no result", so the points table and the bracket stay empty for the whole
+  // event. That is worth loading two more collections on a page that may not need them.
+  const kabaddi = useKabaddiMatches();
+  const khokho = useKhoKhoMatches();
+  if (t === undefined || matches === null || ties === null || kabaddi === null || khokho === null)
+    return <p className="py-10 text-center text-muted">Loading…</p>;
   if (t === null)
     return (
       <div className="py-10 text-center">
@@ -61,7 +68,7 @@ export function TournamentView({ params }: { params: Promise<{ id: string }> }) 
         </Link>
       </div>
     );
-  return <View t={t} data={{ matches, ties }} />;
+  return <View t={t} data={{ matches, ties, kabaddi, khokho }} />;
 }
 
 function View({ t, data }: { t: Tournament; data: Data }) {
@@ -227,7 +234,7 @@ function PhaseBar({
           onClick={() => {
             const err = run((x, all) => {
               const r = generateFixtures(x, user, all);
-              return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi };
+              return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho };
             });
             if (!err) onAdvanced(t.structure === "knockout" ? "knockout" : "groups");
           }}
@@ -254,7 +261,7 @@ function PhaseBar({
               onClick={() => {
                 const err = run((x, all) => {
                   const r = startKnockout(x, user, all);
-                  return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi };
+                  return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho };
                 });
                 if (!err) onAdvanced("knockout");
               }}
@@ -406,7 +413,7 @@ function EntriesTab({
               onSubmit={(key) =>
                 runTournamentAction(t.id, (x, all) => {
                   const r = addTournamentScorer(x, all, user, key);
-                  return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi };
+                  return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho };
                 })
               }
             />

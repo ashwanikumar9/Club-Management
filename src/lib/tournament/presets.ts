@@ -29,8 +29,9 @@ export interface TournamentTemplate {
 }
 
 const rules = (sport: AnySport, key?: string) => {
-  // Kabaddi has no rally rule presets. Its templates still need a rules object on the tournament,
-  // so the badminton default stands in and is ignored: a kabaddi tournament reads kabaddiRules.
+  // Kabaddi and kho-kho have no rally rule presets. Their templates still need a rules object on
+  // the tournament, so the badminton default stands in and is ignored: those tournaments read
+  // kabaddiRules / khoKhoRules instead.
   const fallback: SportKey = isRallySport(sport) ? sport : "badminton";
   return { ...(RULE_PRESETS[fallback].find((p) => p.key === key) ?? RULE_PRESETS[fallback][0]).rules };
 };

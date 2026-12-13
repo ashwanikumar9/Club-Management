@@ -16,6 +16,7 @@ The purpose of this file is to answer one question with evidence instead of inst
 | Table tennis | Full scoring, player cards, tournaments |
 | Volleyball | Full scoring, player cards, tournaments |
 | Kabaddi | Full scoring, commentary, clock, player cards, tournaments |
+| Kho-kho | Full scoring, commentary, turn clock, player cards, tournaments — both the KKFI and Ultimate Kho Kho rulebooks. See [`KHO_KHO.md`](KHO_KHO.md) |
 | Cricket | Discussed, not started |
 
 ---

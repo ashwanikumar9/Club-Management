@@ -9,8 +9,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { closeMatch } from "../../src/lib/rally/mutations";
 import { closedMatch, liveMatch, ORGANISER, score } from "../fixtures";
 
-// The mock is collection-aware: the loader now reads both `matches` and `kabaddi`, and a mock that
-// returned the same rows for every collection would silently double every count.
+// The mock is collection-aware: the loader reads `matches`, `kabaddi` and `khokho`, and a mock that
+// returned the same rows for more than one of them would silently double every count. Each test keys
+// its rows by the exact collection name for that reason — matching "anything that is not matches"
+// was enough to double-count the moment a third collection was added.
 const rowsByCollection = vi.fn<(collection: string) => unknown>();
 const rowsFromDb = vi.fn();
 
@@ -102,7 +104,7 @@ describe("loadClosedMatchRows", () => {
   });
 });
 
-describe("kabaddi in the export", () => {
+describe("the other scoring families in the export", () => {
   it("includes closed kabaddi matches alongside rally ones", async () => {
     const { KABADDI_RULES } = await import("../../src/lib/kabaddi/rules");
     const { closeKabaddiMatch, createKabaddiMatch, recordRaid, setFirstRaider, startKabaddiMatch } = await import(
@@ -126,14 +128,51 @@ describe("kabaddi in the export", () => {
     k = recordRaid(k, ORGANISER, { touches: 2 }).match;
     const kabaddi = closeKabaddiMatch(k, ORGANISER);
 
-    rowsByCollection.mockImplementation((collection: string) =>
-      collection === "matches"
-        ? { data: [row(closedMatch())], error: null }
-        : { data: [row(kabaddi)], error: null },
-    );
+    rowsByCollection.mockImplementation((collection: string) => {
+      if (collection === "matches") return { data: [row(closedMatch())], error: null };
+      if (collection === "kabaddi") return { data: [row(kabaddi)], error: null };
+      return { data: [], error: null };
+    });
 
     const rows = await loadClosedMatchRows();
     expect(rows).toHaveLength(2);
     expect(rows.map((r) => r.match.sport).sort()).toEqual(["badminton", "kabaddi"]);
+  });
+
+  it("includes closed kho-kho matches too, projected into the same rows", async () => {
+    const { KHO_KHO_RULES } = await import("../../src/lib/khokho/rules");
+    const { closeKhoKhoMatch, createKhoKhoMatch, recordOut, setFirstChaser, startKhoKhoMatch } = await import(
+      "../../src/lib/khokho/mutations"
+    );
+    let k = startKhoKhoMatch(
+      setFirstChaser(
+        createKhoKhoMatch({
+          title: "",
+          venue: "",
+          livestreamUrl: "",
+          rules: KHO_KHO_RULES,
+          sides: { A: { name: "Maharashtra", players: [] }, B: { name: "Railways", players: [] } },
+          organiser: ORGANISER,
+        }),
+        ORGANISER,
+        "A",
+      ),
+      ORGANISER,
+    );
+    k = recordOut(k, ORGANISER, {}).match;
+    const khokho = closeKhoKhoMatch(k, ORGANISER);
+
+    rowsByCollection.mockImplementation((collection: string) => {
+      if (collection === "matches") return { data: [row(closedMatch())], error: null };
+      if (collection === "khokho") return { data: [row(khokho)], error: null };
+      return { data: [], error: null };
+    });
+
+    const rows = await loadClosedMatchRows();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.match.sport).sort()).toEqual(["badminton", "kho_kho"]);
+    // Kho-kho's points land in the same column as a rally match's, which is the whole point of the
+    // projection: nothing downstream of it has to know the sport exists.
+    expect(rows.find((r) => r.match.sport === "kho_kho")!.sides[0].pointsFor).toBe(1);
   });
 });

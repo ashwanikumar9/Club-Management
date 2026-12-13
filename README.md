@@ -1,7 +1,8 @@
 # Khelfolio (prototype)
 
 First prototype of the multi-sport event scoring platform described in [`docs/SPEC.md`](docs/SPEC.md).
-It covers the **rally family**: Badminton, Table Tennis and Volleyball.
+It covers three scoring families: the **rally family** (Badminton, Table Tennis, Volleyball), **Kabaddi**
+(raids, see the kabaddi engine), and **Kho-kho** (turns — see [`docs/KHO_KHO.md`](docs/KHO_KHO.md)).
 
 ## What it does
 

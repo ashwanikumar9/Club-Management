@@ -31,6 +31,7 @@ import { createCard, type ContactRow, type PlayerCard } from "./players/cards";
 import { joinTeam, type Team } from "./teams/teams";
 import type { Tie } from "./tie/types";
 import type { KabaddiMatch } from "./kabaddi/types";
+import type { KhoKhoMatch } from "./khokho/types";
 import type { Data } from "./tournament/engine";
 import { syncTournament } from "./tournament/mutations";
 import type { Tournament } from "./tournament/types";
@@ -484,12 +485,14 @@ const ties = collection<Tie>("ties", "cm.ties.v1");
 // Kabaddi lives in its own collection: a raid log is a different document from a point log, and
 // mixing them would make every reader of `matches` discriminate before it could trust the shape.
 const kabaddi = collection<KabaddiMatch>("kabaddi", "cm.kabaddi.v1");
+// Kho-kho likewise: a turn-by-turn log of runners put out is a third document shape again.
+const khokho = collection<KhoKhoMatch>("khokho", "cm.khokho.v1");
 const players = collection<PlayerCard>("players", "cm.players.v1");
 const meets = collection<Meet>("meets", "cm.meets.v1");
 const teams = collection<Team>("teams", "cm.teams.v1");
 // Every synced collection. Leaving one out is silent: it still works on the device that scored the
 // match, because the local copy is written either way, and only fails for everyone else.
-const all = [matches, tournaments, ties, kabaddi, players, meets, teams];
+const all = [matches, tournaments, ties, kabaddi, khokho, players, meets, teams];
 
 let remoteStarted = false;
 
@@ -617,7 +620,12 @@ export function useTie(id: string): Tie | null | undefined {
   return list[id] ?? null;
 }
 
-const readData = (): Data => ({ matches: matches.read(), ties: ties.read(), kabaddi: kabaddi.read() });
+const readData = (): Data => ({
+  matches: matches.read(),
+  ties: ties.read(),
+  kabaddi: kabaddi.read(),
+  khokho: khokho.read(),
+});
 
 export interface ActionResult<T> {
   item: T;
@@ -625,6 +633,8 @@ export interface ActionResult<T> {
   ties?: Tie[];
   /** Kabaddi matches created or changed by the action. */
   kabaddiMatches?: KabaddiMatch[];
+  /** Kho-kho matches created or changed by the action. */
+  khoKhoMatches?: KhoKhoMatch[];
   /** Matches / ties that no longer belong anywhere (e.g. a deleted fixture). */
   deleteMatches?: string[];
   deleteTies?: string[];
@@ -653,6 +663,7 @@ function runAction<T extends Versioned>(
       matches.saveMany(result.matches ?? []);
       ties.saveMany(result.ties ?? []);
       kabaddi.saveMany(result.kabaddiMatches ?? []);
+      khokho.saveMany(result.khoKhoMatches ?? []);
       for (const id of result.deleteMatches ?? []) matches.remove(id);
       for (const id of result.deleteTies ?? []) ties.remove(id);
       afterSaved?.();
@@ -698,6 +709,31 @@ export function updateKabaddiMatch(id: string, mutation: (m: KabaddiMatch) => Ka
   // the points table, by whoever was sent the link. If anything is still unsent, this is the last
   // good moment to catch it, while the scorer is still standing there.
   if (!message && kabaddi.read()[id]?.status === "closed") flushPending();
+  return message;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Kho-kho
+
+export function useKhoKhoMatches(): Collection<KhoKhoMatch> | null {
+  return useSyncExternalStore(subscribe, khokho.get, () => null);
+}
+
+export function useKhoKhoMatch(id: string): KhoKhoMatch | null | undefined {
+  const all = useKhoKhoMatches();
+  if (!all) return undefined;
+  return all[id] ?? null;
+}
+
+export const saveKhoKhoMatch = (match: KhoKhoMatch) => void khokho.saveMany([match]);
+
+/** Applies a change to a kho-kho match; returns an error message instead of throwing. */
+export function updateKhoKhoMatch(id: string, mutation: (m: KhoKhoMatch) => KhoKhoMatch): string | null {
+  if (!khokho.read()[id]) return "Match not found.";
+  const message = runAction(khokho, id, (m) => ({ item: mutation(m) }));
+  // As with kabaddi: closing is the moment the record stops changing and starts being read, so this
+  // is the last good moment to send anything still owed, while the scorer is still standing there.
+  if (!message && khokho.read()[id]?.status === "closed") flushPending();
   return message;
 }
 
