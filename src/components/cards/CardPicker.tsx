@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import type { AnySport } from "@/lib/sports";
 import { IdentityForm } from "@/components/IdentityForm";
 import { Sheet } from "@/components/Sheet";
 import { createCard, maskContact, searchCards } from "@/lib/players/cards";
 import { MutationError } from "@/lib/rally/mutations";
-import type { SportKey } from "@/lib/rally/types";
+
 import { savePlayerCard, usePlayerContacts, usePlayers, useUser } from "@/lib/store";
 
 export interface Picked {
@@ -26,7 +27,7 @@ export function CardPicker({
 }: {
   name: string;
   cardId?: string;
-  sport?: SportKey;
+  sport?: AnySport;
   onPick: (picked: Picked) => void;
   onUnlink: () => void;
 }) {
@@ -70,7 +71,7 @@ function PickerSheet({
   onPick,
 }: {
   initialName: string;
-  sport?: SportKey;
+  sport?: AnySport;
   onClose: () => void;
   onPick: (picked: Picked) => void;
 }) {

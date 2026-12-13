@@ -10,13 +10,16 @@ import { MutationError } from "@/lib/rally/mutations";
 import { matchingPreset } from "@/lib/rally/presets";
 import { describeRules } from "@/lib/rally/rules";
 import { FORMAT_LABELS, SPORTS } from "@/lib/rally/sports";
-import type { MatchFormat, RallyRules, SportKey } from "@/lib/rally/types";
+import type { MatchFormat, RallyRules } from "@/lib/rally/types";
 import { tieSystem } from "@/lib/tie/systems";
 import { createTournament, sportFormats, usesTies } from "@/lib/tournament/mutations";
 import { TEMPLATES, type TournamentTemplate } from "@/lib/tournament/presets";
 import { OFFICIAL_RANKING, RANKINGS, type RankingKey } from "@/lib/tournament/ranking";
 import type { Structure } from "@/lib/tournament/types";
 import { saveTournament, useUser } from "@/lib/store";
+import { isRallySport, type AnySport } from "@/lib/sports";
+import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
+import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
 
 export const STRUCTURES: { key: Structure; title: string; text: string }[] = [
   { key: "league", title: "League", text: "Everyone plays everyone. The points table decides the winner." },
@@ -29,7 +32,10 @@ export const STRUCTURES: { key: Structure; title: string; text: string }[] = [
 ];
 
 /** The ranking choices for a sport: its governing body's, or custom points. */
-export function rankingChoices(sport: SportKey): RankingKey[] {
+export function rankingChoices(sport: AnySport | undefined): RankingKey[] {
+  // Kabaddi has no official group-ranking regulation at this level, so only the organiser's own
+  // points are offered rather than a borrowed racket-sport rule.
+  if (!sport || sport === "kabaddi") return ["custom"];
   return [OFFICIAL_RANKING[sport], "custom"];
 }
 
@@ -37,7 +43,10 @@ export function TournamentForm() {
   const router = useRouter();
   const user = useUser();
   const [name, setName] = useState("");
-  const [sport, setSport] = useState<SportKey>("badminton");
+  const [sport, setSport] = useState<AnySport>("badminton");
+  // Kabaddi keeps its own rules; the rally `rules` above are unused for it.
+  // Every fixture in the tournament is created with these, and a scorer can still change one match.
+  const [kabaddiRules, setKabaddiRules] = useState(KABADDI_RULES);
   const [template, setTemplate] = useState<string | null>(null);
   const [format, setFormat] = useState<MatchFormat>("singles");
   const [structure, setStructure] = useState<Structure>("groups_knockout");
@@ -57,7 +66,8 @@ export function TournamentForm() {
   const [step, setStep] = useState(1);
   // Bumped when a template replaces the rules, so the rules editor re-opens on the presets.
   const [rulesKey, setRulesKey] = useState(0);
-  const config = SPORTS[sport];
+  // Rally configuration; kabaddi has none and takes its own rules below.
+  const config = isRallySport(sport) ? SPORTS[sport] : undefined;
   const ties = usesTies({ sport, format });
 
   if (!user) {
@@ -69,9 +79,9 @@ export function TournamentForm() {
     );
   }
 
-  function chooseSport(next: SportKey) {
+  function chooseSport(next: AnySport) {
     setSport(next);
-    setRules(SPORTS[next].rules);
+    if (isRallySport(next)) setRules(SPORTS[next].rules);
     setRanking(OFFICIAL_RANKING[next]);
     setSystem("");
     setTemplate(null);
@@ -119,6 +129,9 @@ export function TournamentForm() {
         city,
         tieMatchCount,
         tieSystem: ties && system ? system : undefined,
+        // Without this the kabaddi rules editor on the last step is decorative: the numbers move on
+        // screen, the summary updates, and the tournament is created with the standard rules.
+        kabaddiRules: sport === "kabaddi" ? kabaddiRules : undefined,
       });
       saveTournament(t);
       router.push(`/tournaments/${t.id}`);
@@ -132,7 +145,9 @@ export function TournamentForm() {
     STRUCTURES.find((s) => s.key === structure)!.title + (structure !== "knockout" && legs === 2 ? " (home and away)" : ""),
     FORMAT_LABELS[format],
     ties ? (tieSystem(system)?.label ?? `${tieMatchCount}-match ties`) : null,
-    matchingPreset(sport, rules)?.label ?? describeRules(rules, config.setLabel),
+    config
+      ? (matchingPreset(sport as never, rules)?.label ?? describeRules(rules, config.setLabel))
+      : describeKabaddiRules(kabaddiRules),
     structure !== "knockout" ? `${RANKINGS[ranking].label} table` : null,
     structure !== "league" && thirdPlace ? "third-place match" : null,
   ].filter(Boolean);
@@ -285,7 +300,17 @@ export function TournamentForm() {
         <>
           <section className="space-y-2">
             <h2 className="text-sm font-semibold">Match rules</h2>
-            <RulesFields key={`${sport}-${rulesKey}`} rules={rules} setLabel={config.setLabel} onChange={setRules} sport={sport} />
+            {config ? (
+              <RulesFields
+                key={`${sport}-${rulesKey}`}
+                rules={rules}
+                setLabel={config.setLabel}
+                onChange={setRules}
+                sport={sport as never}
+              />
+            ) : (
+              <KabaddiRulesEditor rules={kabaddiRules} onChange={setKabaddiRules} />
+            )}
           </section>
           {structure !== "knockout" && (
             <section className="space-y-2">

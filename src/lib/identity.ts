@@ -77,3 +77,31 @@ export function identityKind(key: string): IdentityKind {
 }
 
 export const IDENTITY_ICON: Record<IdentityKind, string> = { phone: "📱", email: "✉️", username: "👤" };
+
+/**
+ * How an identity should be shown on a page other people can open.
+ *
+ * Tournament, meet, tie and team pages are public links, so the organiser's and scorers' mobile
+ * numbers were being published to anyone with the URL. Player contacts have always been masked; this
+ * applies the same rule to the people running the event, who did not consent to anything different.
+ *
+ * The viewer sees their own identity as "you", because masking someone's number back at them is noise.
+ * A username is not a contact and is shown as it is.
+ */
+export function displayIdentity(identity: string, viewer?: string | null, mask: (c: string) => string = defaultMask): string {
+  if (!identity) return "";
+  if (viewer && identity === viewer) return "you";
+  if (identityKind(identity) === "username") return identity;
+  return mask(identity);
+}
+
+/** Kept here so identity.ts has no import cycle with players/cards.ts, which also exports a mask. */
+function defaultMask(contact: string): string {
+  if (identityKind(contact) === "email") {
+    const [local, domain] = contact.split("@");
+    return `${local.slice(0, 1)}•••@${domain}`;
+  }
+  const digits = contact.replace(/^\+/, "");
+  const country = digits.length > 10 ? digits.slice(0, digits.length - 10) : "";
+  return `+${country}${country ? " " : ""}••••• ${digits.slice(-5)}`;
+}

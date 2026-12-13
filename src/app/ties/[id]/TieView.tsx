@@ -14,6 +14,7 @@ import { tieSystem } from "@/lib/tie/systems";
 import { addTieScorer, createSlotMatch, hasTieAccess, playerLabel, setLetters, setLineup, setPlayAll, tieState, type SlotView } from "@/lib/tie/tie";
 import type { Tie } from "@/lib/tie/types";
 import { runTieAction, useMatches, useTie, useUser } from "@/lib/store";
+import { displayIdentity } from "@/lib/identity";
 
 export function TieView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -135,7 +136,7 @@ function View({ tie, matches }: { tie: Tie; matches: ReturnType<typeof useMatche
       {access ? (
         <section className="rounded-2xl border border-border bg-surface p-4">
           <h2 className="font-semibold">Scoring access</h2>
-          <p className="mt-0.5 text-xs text-muted">Organiser {tie.organiser}{tie.scorers.length ? ` · ${tie.scorers.join(", ")}` : ""}</p>
+          <p className="mt-0.5 text-xs text-muted">Organiser {displayIdentity(tie.organiser, user)}{tie.scorers.length ? ` · ${tie.scorers.map((s) => displayIdentity(s, user)).join(", ")}` : ""}</p>
           <p className="mt-2 text-sm font-medium">Give someone access to every match of this tie</p>
           <div className="mt-1.5">
             <IdentityForm

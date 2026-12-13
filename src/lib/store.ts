@@ -1,8 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { AnySport } from "./sports";
 import { MutationError } from "./rally/mutations";
-import type { Match, SportKey } from "./rally/types";
+import type { Match } from "./rally/types";
 import {
   deleteRow,
   fetchRow,
@@ -29,6 +30,7 @@ import type { Meet, Registration } from "./meet/types";
 import { createCard, type ContactRow, type PlayerCard } from "./players/cards";
 import { joinTeam, type Team } from "./teams/teams";
 import type { Tie } from "./tie/types";
+import type { KabaddiMatch } from "./kabaddi/types";
 import type { Data } from "./tournament/engine";
 import { syncTournament } from "./tournament/mutations";
 import type { Tournament } from "./tournament/types";
@@ -66,12 +68,95 @@ export function onSyncError(listener: (message: string) => void) {
   };
 }
 
+/**
+ * Waits before retrying a write that failed on the network, or until the connection comes back.
+ *
+ * Backing off avoids hammering a dead connection; waking on `online` means a scorer who walks back
+ * into signal does not wait out the rest of the delay.
+ */
+function waitToRetry(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      window.removeEventListener("online", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    window.addEventListener("online", finish);
+  });
+}
+
+/** Roughly a minute of retries, spread out: 1s, 2s, 4s, 8s, 16s, 30s. */
+const RETRY_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
+
+/**
+ * Whether a failed write is worth retrying.
+ *
+ * Only transport failures are. Retrying anything else is not merely useless: writes to one document
+ * are queued, so a minute of pointless retries holds up every change made after it. A match whose
+ * first write hit a real error would sit there with its toss and its opening raids stuck behind a
+ * request that was never going to succeed.
+ */
+export function worthRetrying(error: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  // fetch() rejects with a TypeError when it cannot reach the host at all; a server that answered,
+  // even to refuse, gives a structured error instead.
+  return error instanceof TypeError || (error instanceof Error && /fetch|network|timeout/i.test(error.message));
+}
+
 type Collection<T> = Record<string, T>;
 type Versioned = { id: string; version: number };
 
 function collection<T extends Versioned>(name: CollectionName, localKey: string) {
   let cache: Collection<T> | null = null;
   let loading: Promise<void> | null = null;
+  // Whether the database has been read yet. This cannot be inferred from `cache`: the first render
+  // calls read(), which fills the cache from browser storage, and if load() treated that as "already
+  // loaded" it would never fetch anything. A device that had not scored the match itself would then
+  // show an empty app, with no error, for as long as the page stayed open.
+  let loaded = false;
+
+  /**
+   * The version we last saw the database holding, per document, kept in storage.
+   *
+   * Without this, a reload cannot tell a document that is fully saved from one carrying points that
+   * never left the phone — both look like "a local copy with a version number". That is what made
+   * scoring through an outage lose points for good: after a reload there was nothing to say which
+   * matches still owed the database anything, so nothing was ever sent.
+   */
+  const syncedKey = `${localKey}.synced`;
+  let syncedCache: Record<string, number> | null = null;
+
+  const synced = (): Record<string, number> => {
+    if (syncedCache) return syncedCache;
+    try {
+      syncedCache = JSON.parse(localStorage.getItem(syncedKey) ?? "{}") as Record<string, number>;
+    } catch {
+      syncedCache = {};
+    }
+    return syncedCache;
+  };
+
+  const markSynced = (id: string, version: number) => {
+    const next = { ...synced(), [id]: version };
+    syncedCache = next;
+    try {
+      localStorage.setItem(syncedKey, JSON.stringify(next));
+    } catch {
+      // Keep the in-memory note; the worst case is re-sending a document that was already saved,
+      // which the version check makes harmless.
+    }
+  };
+
+  /** Documents holding changes the database has not acknowledged. */
+  const unsent = (): T[] => {
+    const now = read();
+    const known = synced();
+    return Object.values(now).filter((item) => item.version > (known[item.id] ?? -1));
+  };
 
   const readLocal = (): Collection<T> => {
     try {
@@ -83,12 +168,12 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
 
   const setCache = (next: Collection<T>) => {
     cache = next;
-    if (!remoteEnabled) {
-      try {
-        localStorage.setItem(localKey, JSON.stringify(next));
-      } catch {
-        // Storage full or blocked: keep the in-memory copy so scoring continues in this tab.
-      }
+    // A1: written in both modes. In prototype mode this *is* the storage; in remote mode it is a
+    // durable local copy, so a reload with no network still shows the match instead of an empty page.
+    try {
+      localStorage.setItem(localKey, JSON.stringify(next));
+    } catch {
+      // Storage full or blocked: keep the in-memory copy so scoring continues in this tab.
     }
     emit();
   };
@@ -99,16 +184,33 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
   /** Latest copy: from storage in prototype mode (other tabs may have written), else the live cache. */
   function read(): Collection<T> {
     if (!remoteEnabled) return readLocal();
-    return cache ?? {};
+    return cache ?? (cache = readLocal());
   }
 
   /** Loads the collection from the database once; resolves when it is available. */
   function load(): Promise<void> {
-    if (!remoteEnabled || cache) return Promise.resolve();
+    if (!remoteEnabled || loaded) return Promise.resolve();
     loading ??= loadCollection<T>(name)
-      .then((rows) => setCache(Object.fromEntries(rows.map((r) => [r.id, { ...r.data, version: r.version }]))))
+      .then((rows) => {
+        const local = readLocal();
+        const merged: Collection<T> = { ...local };
+        for (const row of rows) {
+          const server = { ...row.data, version: row.version } as T;
+          const mine = local[row.id];
+          // The server wins ties. Local only wins when it holds a strictly newer version, which means
+          // it was scored on this device and has not been pushed yet.
+          if (!mine || row.version >= mine.version) merged[row.id] = server;
+          markSynced(row.id, row.version);
+        }
+        loaded = true;
+        setCache(merged);
+      })
       .catch((e: Error) => {
         loading = null;
+        // Treat a failed load as "we looked": otherwise a page with nothing cached would sit on
+        // "Loading…" for ever, which is worse than showing what little is known.
+        loaded = true;
+        emit();
         reportSyncError(`Couldn't load data: ${e.message}`);
       });
     return loading;
@@ -124,18 +226,58 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       return;
     }
     const mine = cache[row.id];
+    markSynced(row.id, row.version);
     if (!mine || row.version >= mine.version) setOne({ ...(row.data as T), version: row.version });
   }
 
-  async function push(id: string, expected: number, item: T, mutate: (item: T) => T, after?: () => void, attempt = 0): Promise<void> {
+  /**
+   * One push at a time per document.
+   *
+   * Two taps in quick succession used to start two overlapping pushes. Each had read the version
+   * before the other wrote, so whichever landed second was rejected, re-fetched, and rebased onto a
+   * server state that did not yet include the first — and a raid quietly vanished. The scoreboard on
+   * the scorer's phone still showed it, because the local copy was already updated, so nobody found
+   * out until the match was re-read on another device. Queueing per id makes each push see the
+   * result of the one before it, which is what the version check assumed all along.
+   */
+  const queues = new Map<string, Promise<void>>();
+
+  function enqueue(id: string, run: () => Promise<void>): void {
+    const next = (queues.get(id) ?? Promise.resolve()).then(run, run);
+    queues.set(id, next);
+    // Keep the map from growing forever: drop the entry once this is the last push for that id.
+    void next.then(() => {
+      if (queues.get(id) === next) queues.delete(id);
+    });
+  }
+
+  async function push(
+    id: string,
+    expected: number,
+    item: T,
+    mutate: (item: T) => T,
+    after?: () => void,
+    attempt = 0,
+    netAttempt = 0,
+  ): Promise<void> {
     try {
       if (await updateRow(name, id, expected, item, item.version)) {
+        markSynced(id, item.version);
         after?.();
         return;
       }
       const latest = await fetchRow<T>(name, id);
       if (!latest) {
-        reportSyncError("This record no longer exists.");
+        // No row yet. Nearly always this is a change made moments after creating the match — the
+        // insert is still in flight, and the toss or the first raid has overtaken it. Reporting
+        // "this record no longer exists" and dropping the change lost the start of a match for no
+        // reason the scorer could see. Writing the document whole both creates it and carries the
+        // change. If it was instead deleted deliberately, this brings it back, which is the lesser
+        // harm: a match that reappears can be deleted again, a match that silently loses its first
+        // minutes cannot be recovered.
+        await insertRows(name, [{ id, version: item.version, data: item }]);
+        markSynced(id, item.version);
+        after?.();
         return;
       }
       const server = { ...latest.data, version: latest.version };
@@ -160,10 +302,79 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       }
       const rebased = { ...next, version: latest.version + 1 };
       setOne(rebased);
-      await push(id, latest.version, rebased, mutate, after, attempt + 1);
+      await push(id, latest.version, rebased, mutate, after, attempt + 1, netAttempt);
     } catch (e) {
+      // The request itself failed, which on a phone at a sports hall nearly always means the signal
+      // went rather than that the change was refused. Dropping it here lost the point silently: the
+      // scoreboard kept showing it, so the scorer finished the match believing it was recorded,
+      // while the database held a shorter match and every other device agreed with the database.
+      // Retrying keeps the point, and because pushes are queued per document the order is kept too.
+      if (netAttempt < RETRY_DELAYS.length && worthRetrying(e)) {
+        await waitToRetry(RETRY_DELAYS[netAttempt]);
+        await push(id, expected, item, mutate, after, attempt, netAttempt + 1);
+        return;
+      }
       reportSyncError(`Couldn't save: ${e instanceof Error ? e.message : String(e)}. Check your connection.`);
     }
+  }
+
+
+  /**
+   * Sends anything the database has not acknowledged.
+   *
+   * Called when the app opens, when the connection returns, every few minutes, and when a match is
+   * closed — the moments when a phone that has been out of signal is most likely to be back in it.
+   * Each document goes through the same per-document queue as ordinary scoring, so a flush can
+   * never overtake a write that is already in flight.
+   */
+  async function flush(): Promise<void> {
+    if (!remoteEnabled) return;
+    for (const item of unsent()) {
+      await new Promise<void>((resolve) => {
+        enqueue(item.id, async () => {
+          try {
+            await sendUnsent(item.id);
+          } finally {
+            resolve();
+          }
+        });
+      });
+    }
+  }
+
+  async function sendUnsent(id: string): Promise<void> {
+    const local = read()[id];
+    if (!local) return;
+    const base = synced()[id];
+    if (local.version <= (base ?? -1)) return;
+
+    const latest = await fetchRow<T>(name, id);
+
+    // The document never reached the database at all — created while offline. Insert it whole.
+    if (!latest) {
+      await insertRows(name, [{ id, version: local.version, data: local }]);
+      markSynced(id, local.version);
+      emit();
+      return;
+    }
+
+    // The database is where we left it, so our changes simply continue from there.
+    if (latest.version === (base ?? latest.version)) {
+      if (await updateRow(name, id, latest.version, local, local.version)) {
+        markSynced(id, local.version);
+        emit();
+      }
+      return;
+    }
+
+    // It moved while we were away: another device scored the same match. The individual changes are
+    // long gone — only the finished local document survives a reload — so there is nothing honest to
+    // rebase. Overwriting would delete the other device's points and keeping the server's would
+    // delete this device's, both without telling anyone, so say so and leave both copies alone.
+    markSynced(id, latest.version);
+    reportSyncError(
+      "This was also changed on another device while this one was offline. Your offline changes are still on this device but could not be merged.",
+    );
   }
 
   return {
@@ -171,6 +382,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     localKey,
     read,
     load,
+    flush,
     receive,
     refreshLocal: () => {
       if (!remoteEnabled) cache = readLocal();
@@ -183,7 +395,15 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     get: (): Collection<T> | null => {
       if (!remoteEnabled) return (cache ??= readLocal());
       void load();
-      return cache;
+      // A1: the persisted copy is shown while the first load is in flight, so a cold start offline
+      // renders the last known state rather than nothing.
+      const local = (cache ??= readLocal());
+      // Except when there is no persisted copy at all. An empty collection is indistinguishable
+      // from a loaded one, so pages concluded the record was missing and said so — a visitor who
+      // had just opened a shared link was told the match or meet did not exist, and anyone who
+      // believed it would close the tab. Report "not known yet" until the database has answered.
+      if (!loaded && Object.keys(local).length === 0) return null;
+      return local;
     },
     /** Creates or replaces records. Resolves once they are stored in the database (at once in prototype mode). */
     saveMany: async (items: T[]): Promise<void> => {
@@ -193,11 +413,37 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       const next = { ...current };
       for (const item of stamped) next[item.id] = item;
       setCache(next);
-      if (remoteEnabled) {
-        await insertRows(name, stamped.map((i) => ({ id: i.id, version: i.version, data: i }))).catch((e: Error) =>
-          reportSyncError(`Couldn't save: ${e.message}`),
-        );
-      }
+      if (!remoteEnabled) return;
+
+      // One request for the batch, but registered on each document's own queue.
+      //
+      // Creating a match and immediately recording the toss used to be a race. The toss arrived
+      // first, found no row, created one carrying the toss — and then the original insert landed
+      // and overwrote it, putting the match back to "not started" with no error anywhere. Queueing
+      // the insert means the toss simply waits for the row to exist, which is what it always
+      // assumed.
+      const request = insertRows(name, stamped.map((i) => ({ id: i.id, version: i.version, data: i })));
+      await Promise.all(
+        stamped.map(
+          (item) =>
+            new Promise<void>((resolve) => {
+              enqueue(item.id, async () => {
+                try {
+                  await request;
+                  // Record the acknowledgement, or every document ever created in this browser
+                  // stays "unsent" for good and the outbox re-uploads all of them on every page
+                  // load, every reconnect and every five minutes.
+                  markSynced(item.id, item.version);
+                } catch (e) {
+                  // Deliberately not marked: the outbox sends it when there is a connection again.
+                  reportSyncError(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
+                } finally {
+                  resolve();
+                }
+              });
+            }),
+        ),
+      );
     },
     remove: (id: string) => {
       const next = { ...read() };
@@ -225,7 +471,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       }
       const saved = { ...next, version: current.version + 1 };
       setOne(saved);
-      if (remoteEnabled) void push(id, current.version, saved, mutate, after);
+      if (remoteEnabled) enqueue(id, () => push(id, current.version, saved, mutate, after));
       else after?.();
       return null;
     },
@@ -235,10 +481,15 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
 const matches = collection<Match>("matches", "cm.matches.v2");
 const tournaments = collection<Tournament>("tournaments", "cm.tournaments.v2");
 const ties = collection<Tie>("ties", "cm.ties.v1");
+// Kabaddi lives in its own collection: a raid log is a different document from a point log, and
+// mixing them would make every reader of `matches` discriminate before it could trust the shape.
+const kabaddi = collection<KabaddiMatch>("kabaddi", "cm.kabaddi.v1");
 const players = collection<PlayerCard>("players", "cm.players.v1");
 const meets = collection<Meet>("meets", "cm.meets.v1");
 const teams = collection<Team>("teams", "cm.teams.v1");
-const all = [matches, tournaments, ties, players, meets, teams];
+// Every synced collection. Leaving one out is silent: it still works on the device that scored the
+// match, because the local copy is written either way, and only fails for everyone else.
+const all = [matches, tournaments, ties, kabaddi, players, meets, teams];
 
 let remoteStarted = false;
 
@@ -253,9 +504,49 @@ function startRemote() {
   subscribeRemote((event, row) => {
     for (const c of all) c.receive(event, row);
   });
+  startFlushing();
+
   const auth = supabase().auth;
-  auth.getSession().then(({ data }) => setUserCache(identityOf(data.session?.user)));
-  auth.onAuthStateChange((_event, session) => setUserCache(identityOf(session?.user)));
+  // Restoring the sign-in is a round trip of its own, and sending before it finishes means sending
+  // as nobody: row-level security refuses the write, a refusal is deliberately not retried, and the
+  // work then waits for the next flush five minutes later. Opening the app is a phone's first
+  // chance to finish saving a match it scored out of signal, so it must not be wasted on a race.
+  const signedIn = auth
+    .getSession()
+    .then(({ data }) => setUserCache(identityOf(data.session?.user)))
+    .catch(() => undefined);
+  void signedIn.then(() => flushPending());
+
+  auth.onAuthStateChange((_event, session) => {
+    setUserCache(identityOf(session?.user));
+    // Signing in is the moment work that was refused can finally be accepted.
+    if (session) flushPending();
+  });
+}
+
+
+/** How often to retry unsent changes. Long enough to be quiet, short enough to catch a half-time break. */
+const FLUSH_INTERVAL_MS = 5 * 60 * 1000;
+
+export function flushPending(): void {
+  if (!remoteEnabled) return;
+  for (const c of all) void c.flush();
+}
+
+/**
+ * Keeps trying to save what the database has not acknowledged.
+ *
+ * Three triggers, because they catch different situations: the connection returning covers a short
+ * dropout, a timer covers a long one that ends while the app sits open on a bench, and the tab
+ * becoming visible again covers a phone that was locked in a pocket for an hour. None of them is
+ * reliable on its own on a mobile browser, which throttles timers in the background.
+ */
+function startFlushing() {
+  window.addEventListener("online", flushPending);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") flushPending();
+  });
+  setInterval(flushPending, FLUSH_INTERVAL_MS);
 }
 
 function subscribe(listener: () => void) {
@@ -296,7 +587,11 @@ export const deleteMatch = matches.remove;
 export function updateMatch(id: string, mutate: (match: Match) => Match): string | null {
   const before = matches.read()[id];
   const tournamentId = before?.tournament?.id ?? (before?.tie ? ties.read()[before.tie.id]?.tournament?.id : undefined);
-  return matches.update(id, mutate, tournamentId ? () => syncTournamentById(tournamentId) : undefined);
+  const message = matches.update(id, mutate, tournamentId ? () => syncTournamentById(tournamentId) : undefined);
+  // As with kabaddi: a finished match is about to be read by everyone else, so make a point of
+  // sending anything still owed before the scorer walks away.
+  if (!message && matches.read()[id]?.status === "closed") flushPending();
+  return message;
 }
 
 export function useTournaments(): Collection<Tournament> | null {
@@ -322,12 +617,14 @@ export function useTie(id: string): Tie | null | undefined {
   return list[id] ?? null;
 }
 
-const readData = (): Data => ({ matches: matches.read(), ties: ties.read() });
+const readData = (): Data => ({ matches: matches.read(), ties: ties.read(), kabaddi: kabaddi.read() });
 
 export interface ActionResult<T> {
   item: T;
   matches?: Match[];
   ties?: Tie[];
+  /** Kabaddi matches created or changed by the action. */
+  kabaddiMatches?: KabaddiMatch[];
   /** Matches / ties that no longer belong anywhere (e.g. a deleted fixture). */
   deleteMatches?: string[];
   deleteTies?: string[];
@@ -355,6 +652,7 @@ function runAction<T extends Versioned>(
       if (!result) return;
       matches.saveMany(result.matches ?? []);
       ties.saveMany(result.ties ?? []);
+      kabaddi.saveMany(result.kabaddiMatches ?? []);
       for (const id of result.deleteMatches ?? []) matches.remove(id);
       for (const id of result.deleteTies ?? []) ties.remove(id);
       afterSaved?.();
@@ -376,6 +674,32 @@ export function runTieAction(id: string, action: (t: Tie, data: Data) => ActionR
 }
 
 export const saveTie = (tie: Tie) => void ties.saveMany([tie]);
+
+// ---------------------------------------------------------------------------------------------------------
+// Kabaddi
+
+export function useKabaddiMatches(): Collection<KabaddiMatch> | null {
+  return useSyncExternalStore(subscribe, kabaddi.get, () => null);
+}
+
+export function useKabaddiMatch(id: string): KabaddiMatch | null | undefined {
+  const all = useKabaddiMatches();
+  if (!all) return undefined;
+  return all[id] ?? null;
+}
+
+export const saveKabaddiMatch = (match: KabaddiMatch) => void kabaddi.saveMany([match]);
+
+/** Applies a change to a kabaddi match; returns an error message instead of throwing. */
+export function updateKabaddiMatch(id: string, mutation: (m: KabaddiMatch) => KabaddiMatch): string | null {
+  if (!kabaddi.read()[id]) return "Match not found.";
+  const message = runAction(kabaddi, id, (m) => ({ item: mutation(m) }));
+  // Closing is the moment the record stops changing and starts being read — by player cards, by
+  // the points table, by whoever was sent the link. If anything is still unsent, this is the last
+  // good moment to catch it, while the scorer is still standing there.
+  if (!message && kabaddi.read()[id]?.status === "closed") flushPending();
+  return message;
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Player cards and their private contacts
@@ -463,7 +787,7 @@ export function savePlayerCard(card: PlayerCard, rows: ContactRow[]): Promise<vo
 export async function ensureCards(
   rows: { name: string; contact: string; jersey?: string }[],
   by: string,
-  sport?: SportKey,
+  sport?: AnySport,
 ): Promise<{ cardId: string; name: string; jersey?: string }[]> {
   const out: { cardId: string; name: string; jersey?: string }[] = [];
   const seen = new Map<string, string>();

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { SideNav } from "@/components/SideNav";
 import { SyncNotice, UserMenu } from "@/components/UserMenu";
 import "./globals.css";
+import { ErrorCapture } from "@/components/ErrorCapture";
 
 /** The database settings are built into the app, so this reflects the deployed version. */
 const DATABASE =
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
+        <ErrorCapture />
         <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur">
           <div aria-hidden className="btn-grad h-0.5 w-full" />
           <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-2.5">

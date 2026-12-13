@@ -4,6 +4,7 @@ import type { Tie } from "../tie/types";
 import { canManageTournament } from "./access";
 import { fixtureOutcome, isByeFixture, resolveSides, type Data } from "./engine";
 import type { Entry, EntryPlayer, Fixture, Schedule, Tournament } from "./types";
+import type { KabaddiMatch } from "../kabaddi/types";
 
 // ---------------------------------------------------------------------------------------------------------
 // Times
@@ -176,10 +177,11 @@ export function applySchedules(
   t: Tournament,
   data: Data,
   schedules: Map<string, Schedule | undefined>,
-): { tournament: Tournament; matches: Match[]; ties: Tie[] } {
+): { tournament: Tournament; matches: Match[]; ties: Tie[]; kabaddi: KabaddiMatch[] } {
   const fixtures = t.fixtures.map((f) => (schedules.has(f.id) ? { ...f, schedule: schedules.get(f.id) } : f));
   const matches: Match[] = [];
   const ties: Tie[] = [];
+  const kabaddi: KabaddiMatch[] = [];
   for (const f of fixtures) {
     if (!schedules.has(f.id)) continue;
     if (f.matchId) {
@@ -190,8 +192,12 @@ export function applySchedules(
       const x = data.ties[f.tieId];
       if (x) ties.push({ ...x, schedule: f.schedule });
     }
+    if (f.kabaddiId) {
+      const k = data.kabaddi?.[f.kabaddiId];
+      if (k && k.status !== "closed") kabaddi.push({ ...k, schedule: f.schedule });
+    }
   }
-  return { tournament: { ...t, fixtures }, matches, ties };
+  return { tournament: { ...t, fixtures }, matches, ties, kabaddi };
 }
 
 function requireOrganiser(t: Tournament, by: string) {

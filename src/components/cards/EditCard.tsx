@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL, type AnySport } from "@/lib/sports";
 import { IdentityForm } from "@/components/IdentityForm";
 import { Sheet } from "@/components/Sheet";
 import { addContact, PROFILE_FIELDS, updateCard, type PlayerCard, type SportProfile } from "@/lib/players/cards";
 import { MutationError } from "@/lib/rally/mutations";
-import { SPORT_ICON, SPORT_LIST, SPORTS } from "@/lib/rally/sports";
-import type { SportKey } from "@/lib/rally/types";
+import { SPORT_ICON, SPORT_LIST } from "@/lib/rally/sports";
+
 import { addPlayerContact, updatePlayerCard, usePlayerContacts, useUser } from "@/lib/store";
 
 /**
@@ -19,8 +20,8 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
   const [name, setName] = useState(card.name);
   const [birthYear, setBirthYear] = useState(card.birthYear ? String(card.birthYear) : "");
   const [club, setClub] = useState(card.club ?? "");
-  const [sports, setSports] = useState<SportKey[]>(card.sports);
-  const [profiles, setProfiles] = useState<Partial<Record<SportKey, SportProfile>>>(() => {
+  const [sports, setSports] = useState<AnySport[]>(card.sports);
+  const [profiles, setProfiles] = useState<Partial<Record<AnySport, SportProfile>>>(() => {
     // Older cards have one playing hand for every sport: start each sport from it.
     const start = { ...card.profiles };
     if (card.hand)
@@ -33,7 +34,7 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
   const year = Number(birthYear);
   const age = birthYear.length === 4 && year ? new Date().getFullYear() - year : null;
 
-  function setField(sport: SportKey, key: string, value: string) {
+  function setField(sport: AnySport, key: string, value: string) {
     setProfiles({ ...profiles, [sport]: { ...profiles[sport], [key]: value || undefined } });
   }
 
@@ -94,12 +95,12 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
         {sports.map((sport) => (
           <fieldset key={sport} className={`sport-${sport} sport-soft space-y-2 rounded-xl border p-3`}>
             <legend className="px-1 text-sm font-semibold">
-              {SPORT_ICON[sport]} How you play {SPORTS[sport].name.toLowerCase()}
+              {ANY_SPORT_ICON[sport]} How you play {SPORT_LABEL[sport].toLowerCase()}
             </legend>
             {PROFILE_FIELDS[sport].map((f) => (
               <div key={f.key}>
                 <span className="mb-1 block text-xs font-medium text-muted">{f.label}</span>
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${SPORTS[sport].name} ${f.label.toLowerCase()}`}>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${SPORT_LABEL[sport]} ${f.label.toLowerCase()}`}>
                   {f.options.map((o) => {
                     const on = profiles[sport]?.[f.key] === o;
                     return (

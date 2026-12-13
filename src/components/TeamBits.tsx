@@ -4,22 +4,23 @@ import Link from "next/link";
 import { useState } from "react";
 import { Sheet } from "@/components/Sheet";
 import { initials, myCards } from "@/lib/players/cards";
-import { SPORT_ICON, SPORTS } from "@/lib/rally/sports";
+
 import type { SportKey } from "@/lib/rally/types";
 import { saveTeam, usePlayerContacts, usePlayers, useTeams, useUser } from "@/lib/store";
 import { createTeam, myTeams, searchTeams, type Team } from "@/lib/teams/teams";
+import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
 
 /** Team as a card: sport colour, name, city and squad size. */
 export function TeamCard({ team, href = `/teams/${team.id}`, onClick, note }: { team: Team; href?: string | null; onClick?: () => void; note?: string }) {
   const body = (
     <>
       <span className={`sport-${team.sport} sport-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg font-bold`} aria-hidden>
-        {initials(team.name) || SPORT_ICON[team.sport]}
+        {initials(team.name) || ANY_SPORT_ICON[team.sport]}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{team.name}</span>
         <span className="block truncate text-xs text-muted">
-          {[`${SPORT_ICON[team.sport]} ${SPORTS[team.sport].name}`, team.city, `${team.players.length} player${team.players.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+          {[`${ANY_SPORT_ICON[team.sport]} ${SPORT_LABEL[team.sport]}`, team.city, `${team.players.length} player${team.players.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
         </span>
         {note && <span className="block text-xs font-medium text-accent">{note}</span>}
       </span>
@@ -66,10 +67,10 @@ export function TeamPicker({ sport, onPick, label = "Pick a saved team" }: { spo
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="w-full rounded-xl border border-dashed border-border py-2 text-sm font-medium text-side-a">
-        {SPORT_ICON[sport]} {label}
+        {ANY_SPORT_ICON[sport]} {label}
       </button>
       {open && (
-        <Sheet title={`${SPORTS[sport].name} teams`} onClose={() => setOpen(false)}>
+        <Sheet title={`${SPORT_LABEL[sport]} teams`} onClose={() => setOpen(false)}>
           <div className="space-y-3">
             {mine.length > 0 && (
               <div className="space-y-2">

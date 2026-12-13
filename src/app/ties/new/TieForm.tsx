@@ -168,7 +168,7 @@ export function TieForm() {
             sports={["badminton", "table_tennis"]}
             onChange={(s) => {
               setSport(s as Tie["sport"]);
-              setRules(SPORTS[s].rules);
+              setRules(SPORTS[s as Tie["sport"]].rules);
               setSystem("");
             }}
           />

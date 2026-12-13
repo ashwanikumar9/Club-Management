@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { IDENTITY_ICON, identityKind } from "@/lib/identity";
-import { addScorer, handOverScoring, isOrganiser, removeScorer } from "@/lib/rally/mutations";
+import { addScorer, handOverScoring, isOrganiser, newScorerCode, removeScorer } from "@/lib/rally/mutations";
 import type { Match } from "@/lib/rally/types";
 import { updateMatch } from "@/lib/store";
 import { IdentityForm } from "./IdentityForm";
@@ -25,6 +25,10 @@ export function ScorersPanel({ match, user }: { match: Match; user: string }) {
     <section className="rounded-2xl border border-border bg-surface p-4">
       <h2 className="font-semibold">Scoring access</h2>
       <p className="mt-0.5 text-xs text-muted">One person scores at a time. Anyone listed can take over from the current score.</p>
+
+      {match.scorerCode && (
+        <ScorerLink match={match} organiser={organiser} onRotate={() => run((m) => newScorerCode(m, user))} />
+      )}
 
       <ul className="mt-3 divide-y divide-border">
         {people.map((p) => {
@@ -74,5 +78,48 @@ export function ScorersPanel({ match, user }: { match: Match; user: string }) {
       )}
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}
     </section>
+  );
+}
+
+/**
+ * The one link that onboards a scorer (A5). Copying it is the common case at an event, so the button
+ * is a copy rather than a QR code or an invitation flow: it has to work from a phone, in a hall, into
+ * WhatsApp, in one tap.
+ */
+function ScorerLink({ match, organiser, onRotate }: { match: Match; organiser: boolean; onRotate: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const url = typeof window === "undefined" ? "" : `${window.location.origin}/matches/${match.id}/join/${match.scorerCode}`;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard access is refused in some mobile browsers, so the link stays visible to copy by hand.
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 rounded-xl border border-border bg-surface-2 p-3">
+      <p className="text-sm font-semibold">Scoring link</p>
+      <p className="mt-0.5 text-xs text-muted">
+        Anyone who opens this signed in can score this match. They do not take over until they choose to.
+      </p>
+      <p data-testid="scorer-link" className="mt-2 break-all rounded-lg bg-surface p-2 text-xs text-muted">
+        {url}
+      </p>
+      <div className="mt-2 flex gap-2">
+        <button type="button" onClick={() => void copy()} className="btn-grad rounded-lg px-3 py-1.5 text-xs font-semibold text-white">
+          {copied ? "Copied" : "Copy link"}
+        </button>
+        {organiser && (
+          <button type="button" onClick={onRotate} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold">
+            New link
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

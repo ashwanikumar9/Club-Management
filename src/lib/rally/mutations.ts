@@ -65,6 +65,7 @@ export function createMatch(input: NewMatchInput): Match {
     settings: { askHow: true, askWho: input.format === "team" },
     sides: { A: toSide("A"), B: toSide("B") },
     organiser: input.organiser,
+    scorerCode: inviteCode(),
     scorers: [...new Set(input.scorers ?? [])]
       .filter((user) => user !== input.organiser)
       .map((user) => ({ user, addedBy: input.organiser, addedAt: now() })),
@@ -153,6 +154,44 @@ export function setDecidingToss(match: Match, by: string, firstServer: SideKey, 
 }
 
 /** Gives another person scoring access. Any scorer can do this, e.g. before their battery runs out. */
+/**
+ * Secret for the scorer invite link. Two random chunks rather than one, so the code is long enough
+ * that guessing it is not worth anyone's time, and short enough to survive being pasted into
+ * WhatsApp.
+ */
+export function inviteCode(): string {
+  return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+}
+
+/**
+ * Joining through the scorer link (A5).
+ *
+ * At an event with several courts and volunteer scorers, adding each one by identity and then
+ * telling them where to find the match is the real bottleneck. One link does both.
+ *
+ * Joining grants access, not control: the person still has to take over scoring, which keeps the
+ * single-active-scorer rule intact and stops a late arrival silently hijacking a live match.
+ */
+export function joinAsScorer(match: Match, codeGiven: string, user: string): Match {
+  if (!match.scorerCode || codeGiven !== match.scorerCode) {
+    throw new MutationError("This scoring link is no longer valid. Ask the organiser for a new one.");
+  }
+  if (match.status === "closed") throw new MutationError("This match is closed.");
+  if (hasScoringAccess(match, user)) return match;
+  return audit(
+    { ...match, scorers: [...match.scorers, { user, addedBy: match.organiser, addedAt: now() }] },
+    "scorer",
+    user,
+    `${user} joined as a scorer through the link`,
+  );
+}
+
+/** A new scoring link; the old one stops working. */
+export function newScorerCode(match: Match, by: string): Match {
+  if (!isOrganiser(match, by)) throw new MutationError("Only the organiser can change the scoring link.");
+  return audit({ ...match, scorerCode: inviteCode() }, "scorer", by, "New scoring link created");
+}
+
 export function addScorer(match: Match, by: string, user: string): Match {
   requireAccess(match, by);
   if (match.status === "closed") throw new MutationError("Scorers can't be added after the match is closed.");

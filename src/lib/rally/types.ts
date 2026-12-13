@@ -177,6 +177,11 @@ export interface Match {
   organiser: string;
   /** People with scoring access. Only one of them (or the organiser) scores at a time. */
   scorers: ScorerAccess[];
+  /**
+   * Secret part of the scorer invite link (A5). Anyone with the link gets scoring access when they
+   * open it signed in. Regenerating it invalidates the old link.
+   */
+  scorerCode?: string;
   /** The one person currently in control of scoring. */
   activeScorer?: string;
   /** Latest take-over request (kept after it is decided so the requester sees the outcome). */

@@ -1,6 +1,7 @@
 import { MutationError, newId } from "../rally/mutations";
-import { SPORTS } from "../rally/sports";
-import type { SportKey } from "../rally/types";
+
+
+import { ALL_SPORTS, SPORT_LABEL, type AnySport } from "../sports";
 
 /**
  * A team that lasts beyond one event (like a CricHeroes team): one sport, a squad of player cards, admins who
@@ -17,7 +18,7 @@ export interface TeamMember {
 export interface Team {
   id: string;
   name: string;
-  sport: SportKey;
+  sport: AnySport;
   city: string;
   /** Who created the team. */
   organiser: string;
@@ -35,13 +36,13 @@ export interface Team {
 const now = () => new Date().toISOString();
 const code = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
 
-export function createTeam(input: { name: string; sport: SportKey; city: string; by: string }, existing: Team[]): Team {
+export function createTeam(input: { name: string; sport: AnySport; city: string; by: string }, existing: Team[]): Team {
   const name = input.name.trim();
   if (!name) throw new MutationError("Give the team a name.");
-  if (!SPORTS[input.sport]) throw new MutationError("Choose a sport.");
+  if (!ALL_SPORTS.includes(input.sport)) throw new MutationError("Choose a sport.");
   const city = input.city.trim();
   const clash = existing.find((t) => t.sport === input.sport && t.name.toLowerCase() === name.toLowerCase() && t.city.toLowerCase() === city.toLowerCase());
-  if (clash) throw new MutationError(`There is already a ${SPORTS[input.sport].name.toLowerCase()} team called ${clash.name}${city ? ` in ${city}` : ""}. Pick that team or use another name.`);
+  if (clash) throw new MutationError(`There is already a ${SPORT_LABEL[input.sport].toLowerCase()} team called ${clash.name}${city ? ` in ${city}` : ""}. Pick that team or use another name.`);
   return { id: newId(), name, sport: input.sport, city, organiser: input.by, scorers: [], players: [], inviteCode: code(), createdAt: now(), version: 0 };
 }
 
@@ -109,7 +110,7 @@ export function myTeams(teams: Team[], user: string | null, myCardIds: string[])
   return teams.filter((t) => canManageTeam(t, user) || t.players.some((p) => myCardIds.includes(p.cardId)));
 }
 
-export function searchTeams(teams: Team[], query: string, sport?: SportKey): Team[] {
+export function searchTeams(teams: Team[], query: string, sport?: AnySport): Team[] {
   const q = query.trim().toLowerCase();
   return teams
     .filter((t) => (!sport || t.sport === sport) && (!q || t.name.toLowerCase().includes(q) || t.city.toLowerCase().includes(q)))

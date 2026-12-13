@@ -6,6 +6,7 @@ import { canManageMeet, managedEvents } from "../meet/meet";
 import type { Meet, Registration } from "../meet/types";
 import { fixtureOutcome, isByeFixture, podium, type Data } from "../tournament/engine";
 import type { Tournament } from "../tournament/types";
+import { SPORT_LABEL } from "../sports";
 
 /**
  * Report emails, built from the same data the app shows: a player's performance report (optionally for one
@@ -68,7 +69,7 @@ export function playerReport(card: PlayerCard, data: Data, tournaments: Tourname
   const link = `${baseUrl}/players/${card.id}`;
 
   let body = h.title(card.name, who);
-  if (card.sports.length) body += h.section("Sports", h.list(card.sports.map((s) => `${SPORTS[s].name}${profileSummary(card, s) ? `: ${profileSummary(card, s)}` : ""}`)));
+  if (card.sports.length) body += h.section("Sports", h.list(card.sports.map((s) => `${SPORT_LABEL[s]}${profileSummary(card, s) ? `: ${profileSummary(card, s)}` : ""}`)));
   if (month) {
     body += h.section(
       month.label,
@@ -170,7 +171,7 @@ const PHASE: Record<Tournament["phase"], string> = { setup: "Taking entries", gr
 /** For the organiser / admins: where the tournament stands. */
 export function tournamentReport(t: Tournament, data: Data, baseUrl: string): Email {
   const s = summarise(t, data);
-  let body = h.title(t.name, [`${SPORTS[t.sport].name} ${FORMAT_LABELS[t.format]}`, t.venue, t.startDate].filter(Boolean).join(" · "));
+  let body = h.title(t.name, [`${SPORT_LABEL[t.sport]} ${FORMAT_LABELS[t.format]}`, t.venue, t.startDate].filter(Boolean).join(" · "));
   body += h.tiles([
     ["Entries", t.entries.length],
     ["Played", s.played],

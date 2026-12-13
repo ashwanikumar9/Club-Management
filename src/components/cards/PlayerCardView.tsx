@@ -3,14 +3,35 @@
 import Link from "next/link";
 import { ageOf, initials, profileSummary, type PlayerCard } from "@/lib/players/cards";
 import type { PlayerStats } from "@/lib/players/stats";
-import { SPORT_ICON, SPORTS } from "@/lib/rally/sports";
+
+import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
 
 const MEDAL = { 1: "🥇", 2: "🥈", 3: "🥉" } as const;
 
 /** A player's card: who they are, their sports and their record. Used on profiles and in the directory. */
-export function PlayerCardView({ card, stats, href, mine = false }: { card: PlayerCard; stats: PlayerStats; href?: string; mine?: boolean }) {
+export function PlayerCardView({
+  card,
+  stats,
+  href,
+  mine = false,
+  overall,
+}: {
+  card: PlayerCard;
+  stats: PlayerStats;
+  href?: string;
+  mine?: boolean;
+  /**
+   * The full record across every sport, from the projected rows. `stats` covers the rally family
+   * only, so without this the header would say "0 played" while the table underneath it counts a
+   * kabaddi match — two numbers on one card disagreeing, which is worse than either being absent.
+   */
+  overall?: { played: number; won: number; form: ("W" | "L" | "D")[] };
+}) {
   const titles = stats.medals.filter((m) => m.place === 1).length;
-  const rate = stats.played ? Math.round((stats.won / stats.played) * 100) : null;
+  const played = overall?.played ?? stats.played;
+  const won = overall?.won ?? stats.won;
+  const form = overall?.form ?? stats.form;
+  const rate = played ? Math.round((won / played) * 100) : null;
   const body = (
     <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
       <div className="flex items-center gap-3 p-4">
@@ -38,7 +59,7 @@ export function PlayerCardView({ card, stats, href, mine = false }: { card: Play
           {card.sports.map((s) => (
             <li key={s} className="flex min-w-0 items-center gap-2 text-xs">
               <span className={`sport-${s} sport-soft shrink-0 rounded-full border px-2 py-0.5 font-semibold`}>
-                {SPORT_ICON[s]} {SPORTS[s].name}
+                {ANY_SPORT_ICON[s]} {SPORT_LABEL[s]}
               </span>
               <span className="truncate text-muted">{profileSummary(card, s)}</span>
             </li>
@@ -47,8 +68,8 @@ export function PlayerCardView({ card, stats, href, mine = false }: { card: Play
       )}
       <dl className="tabular grid grid-cols-4 divide-x divide-border border-y border-border text-center">
         {[
-          ["Played", stats.played],
-          ["Won", stats.won],
+          ["Played", played],
+          ["Won", won],
           ["Win %", rate === null ? "–" : `${rate}%`],
           ["Titles", titles],
         ].map(([label, value]) => (
@@ -60,9 +81,9 @@ export function PlayerCardView({ card, stats, href, mine = false }: { card: Play
       </dl>
       <div className="flex items-center gap-1.5 px-4 py-2.5 text-xs text-muted">
         <span className="mr-1">Form</span>
-        {stats.form.length === 0 && <span>No results yet</span>}
-        {stats.form.map((r, i) => (
-          <span key={i} className={`grid h-5 w-5 place-items-center rounded text-[10px] font-bold text-white ${r === "W" ? "bg-accent" : "bg-danger"}`}>
+        {form.length === 0 && <span>No results yet</span>}
+        {form.map((r, i) => (
+          <span key={i} className={`grid h-5 w-5 place-items-center rounded text-[10px] font-bold text-white ${r === "W" ? "bg-accent" : r === "D" ? "bg-muted" : "bg-danger"}`}>
             {r}
           </span>
         ))}
