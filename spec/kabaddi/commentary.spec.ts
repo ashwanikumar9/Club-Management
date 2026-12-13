@@ -110,3 +110,82 @@ describe("the feed", () => {
     expect(feed([])).toEqual([]);
   });
 });
+
+/**
+ * Naming the defender who made the tackle.
+ *
+ * The app has always recorded who made a tackle and used it for the High 5 tally, and then never
+ * said the name out loud: every tackle read as "Bengal Warriors hold the raider". These tests pin
+ * the player-oriented line, and the fallback for when the scorer named nobody.
+ */
+describe("naming the defender who made the tackle", () => {
+  /** A match whose squads have ids, so a raid can name a raider and a tackler. */
+  function named(over: { tacklerIds?: string[]; raiderId?: string; touches?: number; raiderOut?: boolean }) {
+    const base = createKabaddiMatch({
+      title: "",
+      venue: "",
+      livestreamUrl: "",
+      rules: KABADDI_RULES,
+      sides: {
+        A: { name: "Patna Pirates", players: [{ name: "Pardeep" }] },
+        B: { name: "Bengal Warriors", players: [{ name: "Fazel" }, { name: "Surjeet" }] },
+      },
+      organiser: "@org",
+    });
+    const pardeep = base.sides.A.players[0].id;
+    const defenders = base.sides.B.players.map((p) => p.id);
+    const event: KabaddiEvent = {
+      kind: "raid",
+      id: "rt1",
+      order: 1,
+      side: "A",
+      touches: over.touches ?? 0,
+      bonus: false,
+      raiderOut: over.raiderOut ?? true,
+      raiderId: over.raiderId === undefined ? pardeep : over.raiderId,
+      tacklerIds: over.tacklerIds?.map((i) => defenders[Number(i)]),
+      half: 1,
+      createdAt: new Date().toISOString(),
+      createdBy: "@scorer",
+    };
+    const match: KabaddiMatch = { ...base, firstRaider: "A", status: "live", events: [event] };
+    return { match, line: buildKabaddiCommentary(match, kabaddiState(match))[0].text };
+  }
+
+  it("credits the tackler by name when the scorer named one", () => {
+    const { line } = named({ tacklerIds: ["0"] });
+    expect(line).toContain("Fazel");
+    expect(line).toContain("Pardeep");
+  });
+
+  it("falls back to the defending side when no tackler was named", () => {
+    const { line } = named({});
+    expect(line).toContain("Bengal Warriors");
+    expect(line).not.toContain("undefined");
+  });
+
+  it("names only the credited tackler, not every defender on a joint tackle", () => {
+    // Matching how the points are credited: the rest are assists, and a line naming them all would
+    // disagree with the stat line underneath it.
+    const { line } = named({ tacklerIds: ["0", "1"] });
+    expect(line).toContain("Fazel");
+    expect(line).not.toContain("Surjeet");
+  });
+
+  it("names the tackler on a super tackle too, since that is the defender's moment", () => {
+    const { line } = named({ tacklerIds: ["0"] });
+    expect(line).toMatch(/Fazel/);
+  });
+
+  it("names the tackler when the raider took points on the way in", () => {
+    const { line } = named({ tacklerIds: ["0"], touches: 2 });
+    expect(line).toContain("Fazel");
+    expect(line).toContain("Pardeep");
+  });
+
+  it("uses a bare apostrophe for a team name ending in s", () => {
+    const { line } = named({ raiderId: "" });
+    expect(line).not.toMatch(/Pirates's|Warriors's/);
+    expect(line).toMatch(/Pirates'/);
+  });
+});

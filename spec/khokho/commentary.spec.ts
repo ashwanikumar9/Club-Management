@@ -68,6 +68,47 @@ describe("the commentary feed", () => {
     expect(texts(sky)[0]).toMatch(/SKY DIVE/i);
   });
 
+  it("is written round the two players when both are named", () => {
+    const base = build();
+    const m = recordOut(base, SCORER, {
+      chaserId: base.sides.A.players[0].id,
+      runnerId: base.sides.B.players[0].id,
+    }).match;
+    // The players are the subject and object of the sentence, and the team names are gone from it:
+    // that is what makes a feed worth reading back after the match.
+    expect(texts(m)[0]).toMatch(/Ramji|Nasir/);
+    expect(texts(m)[0]).toContain("Ramji");
+    expect(texts(m)[0]).toContain("Nasir");
+    expect(texts(m)[0]).not.toContain("chaser");
+    expect(texts(m)[0]).not.toContain("the runner");
+  });
+
+  it("falls back to the teams when nobody is named, with no gap where a name would go", () => {
+    const m = recordOut(build(), SCORER, {}).match;
+    const line = texts(m)[0];
+    expect(line).toMatch(/Maharashtra/);
+    // No dangling punctuation or stranded clause from a name that was never supplied.
+    expect(line).not.toMatch(/\.\s+[a-z]/);
+    expect(line).not.toMatch(/\s{2,}/);
+    expect(line).not.toContain("undefined");
+  });
+
+  it("names only the chaser when only the chaser is named", () => {
+    const base = build();
+    const m = recordOut(base, SCORER, { chaserId: base.sides.A.players[0].id }).match;
+    expect(texts(m)[0]).toContain("Ramji");
+    expect(texts(m)[0]).not.toContain("Nasir");
+  });
+
+  it("uses a bare apostrophe for a team whose name ends in s", () => {
+    // "Railways's chaser" is the kind of thing that makes a feed read as generated.
+    const base = build();
+    const swapped = { ...base, firstChaser: "B" as const };
+    const m = recordOut(swapped, SCORER, {}).match;
+    expect(texts(m)[0]).toContain("Railways'");
+    expect(texts(m)[0]).not.toContain("Railways's");
+  });
+
   it("names the players the scorer recorded", () => {
     const base = build();
     const m = recordOut(base, SCORER, {
@@ -151,7 +192,11 @@ describe("the commentary feed", () => {
   it("carries the score at the time of each line, not the final score", () => {
     let m = recordOut(build(), SCORER, {}).match;
     m = recordOut(m, SCORER, {}).match;
-    const outs = feed(m).filter((l) => /touch|runs|gets/i.test(l.text) && !/Turn 1/.test(l.text));
+    // Matched by event id rather than by wording: a line's identity is its event, and a test that
+    // greps the prose breaks every time the commentary is reworded, which is not a regression.
+    const outIds = new Set(m.events.map((e) => e.id));
+    const outs = feed(m).filter((l) => outIds.has(l.id));
+    expect(outs).toHaveLength(2);
     expect(outs.map((l) => l.scoreAfter.A).sort()).toEqual([1, 2]);
   });
 });

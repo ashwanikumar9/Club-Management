@@ -9,6 +9,7 @@
  * can never describe something that did not happen.
  */
 import { otherSide, type KabaddiState, type RaidResult } from "./engine";
+import { possessive } from "../text";
 import type { KabaddiMatch, KabaddiSide } from "./types";
 
 export interface CommentaryLine {
@@ -32,11 +33,27 @@ function raiderName(match: KabaddiMatch, result: RaidResult): string | null {
   return match.sides[raid.side].players.find((p) => p.id === raid.raiderId)?.name ?? null;
 }
 
+/**
+ * The defender credited with the tackle, when the scorer named one.
+ *
+ * Only the first name counts, matching how the points are credited in stats.ts: the rest are
+ * assists. Commentary that named every defender on a joint tackle would read as though each of them
+ * made it, and would disagree with the stat line underneath it.
+ */
+function tacklerName(match: KabaddiMatch, result: RaidResult): string | null {
+  const { raid } = result;
+  const credited = raid.tacklerIds?.[0];
+  if (!credited) return null;
+  return match.sides[otherSide(raid.side)].players.find((p) => p.id === credited)?.name ?? null;
+}
+
 function describe(match: KabaddiMatch, result: RaidResult): { text: string; big: boolean } {
   const { raid } = result;
   const attacking = match.sides[raid.side].name;
   const defending = match.sides[otherSide(raid.side)].name;
-  const who = raiderName(match, result) ?? `${attacking}'s raider`;
+  const raider = raiderName(match, result);
+  const tackler = tacklerName(match, result);
+  const who = raider ?? `${possessive(attacking)} raider`;
   const seed = raid.id;
 
   if (result.allOut) {
@@ -54,14 +71,24 @@ function describe(match: KabaddiMatch, result: RaidResult): { text: string; big:
   }
 
   if (result.superTackle) {
+    // With a named tackler the line is about them: a super tackle is the defender's moment, and
+    // attributing it to the side rather than the player is the thing a crowd would never do.
     return {
-      text: pick(
-        [
-          `SUPER TACKLE! Only ${result.defendersAtStart} on the mat and ${defending} still bring ${who} down — ${match.rules.superTacklePoints} points.`,
-          `Brilliant from ${defending}: a super tackle with ${result.defendersAtStart} defenders left.`,
-        ],
-        seed,
-      ),
+      text: tackler
+        ? pick(
+            [
+              `SUPER TACKLE! ${tackler} brings ${who} down with only ${result.defendersAtStart} on the mat — ${match.rules.superTacklePoints} points.`,
+              `${tackler} with a super tackle on ${who}! ${result.defendersAtStart} defenders left and ${defending} take ${match.rules.superTacklePoints}.`,
+            ],
+            seed,
+          )
+        : pick(
+            [
+              `SUPER TACKLE! Only ${result.defendersAtStart} on the mat and ${defending} still bring ${who} down — ${match.rules.superTacklePoints} points.`,
+              `Brilliant from ${defending}: a super tackle with ${result.defendersAtStart} defenders left.`,
+            ],
+            seed,
+          ),
       big: true,
     };
   }
@@ -82,16 +109,28 @@ function describe(match: KabaddiMatch, result: RaidResult): { text: string; big:
 
   if (raid.raiderOut && raid.touches === 0 && !raid.bonus) {
     if (result.doOrDie) {
-      return { text: `Do-or-die and ${who} comes up empty. Point to ${defending}.`, big: true };
+      return {
+        text: tackler
+          ? `Do-or-die, and ${tackler} shuts ${who} down. Point to ${defending}.`
+          : `Do-or-die and ${who} comes up empty. Point to ${defending}.`,
+        big: true,
+      };
     }
     return {
-      text: pick([`${defending} hold ${who} — tackled, one point.`, `Caught! ${who} is stopped by ${defending}.`], seed),
+      text: tackler
+        ? pick([`${tackler} holds ${who} — tackled, one point.`, `Caught! ${tackler} stops ${who} in his tracks.`], seed)
+        : pick([`${defending} hold ${who} — tackled, one point.`, `Caught! ${who} is stopped by ${defending}.`], seed),
       big: false,
     };
   }
 
   if (raid.touches > 0 && raid.raiderOut) {
-    return { text: `${who} touches ${raid.touches}, but is caught on the way back. A point each way.`, big: false };
+    return {
+      text: tackler
+        ? `${who} touches ${raid.touches}, but ${tackler} catches him on the way back. A point each way.`
+        : `${who} touches ${raid.touches}, but is caught on the way back. A point each way.`,
+      big: false,
+    };
   }
 
   if (raid.touches > 0) {

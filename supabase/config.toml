@@ -257,11 +257,11 @@ otp_expiry = 3600
 
 # Sign-in emails carry a 6-digit code (easier than a link when signing in on a phone at the venue).
 [auth.email.template.magic_link]
-subject = "Your Rally Scorer sign-in code"
+subject = "Your Khelfolio sign-in code"
 content_path = "./supabase/templates/sign-in-code.html"
 
 [auth.email.template.confirmation]
-subject = "Your Rally Scorer sign-in code"
+subject = "Your Khelfolio sign-in code"
 content_path = "./supabase/templates/sign-in-code.html"
 
 [auth.sms]

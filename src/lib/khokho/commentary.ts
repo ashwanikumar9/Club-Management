@@ -11,6 +11,7 @@
 import { formatElapsed } from "./clock";
 import { otherSide, type KhoKhoState, type OutResult, type TurnState } from "./engine";
 import { inningsOfTurn } from "./rules";
+import { possessive } from "../text";
 import type { KhoKhoMatch, KhoKhoSide } from "./types";
 
 export interface CommentaryLine {
@@ -33,51 +34,77 @@ function playerName(match: KhoKhoMatch, side: KhoKhoSide, id?: string): string |
   return match.sides[side].players.find((p) => p.id === id)?.name ?? null;
 }
 
+/**
+ * One line about one runner going out.
+ *
+ * The shape of the sentence depends on who the scorer named. With a chaser and a runner both named,
+ * the line is about those two people — which is what a kho-kho crowd actually talks about, and what
+ * makes a feed worth reading back afterwards. With nobody named it falls back to the teams, which is
+ * the most that can honestly be said.
+ *
+ * The fallbacks are not a lesser version of the same sentence: a line that says "the runner" where a
+ * name would go reads like a gap. So each case gets wording that is complete on its own terms.
+ */
 function describeOut(match: KhoKhoMatch, turn: TurnState, result: OutResult): { text: string; big: boolean } {
   const { out } = result;
   const chasers = match.sides[turn.chasing].name;
   const runners = match.sides[turn.defending].name;
   const chaser = playerName(match, turn.chasing, out.chaserId);
   const runner = playerName(match, turn.defending, out.runnerId);
-  const who = chaser ?? `${chasers}'s chaser`;
+  const who = chaser ?? `${possessive(chasers)} chaser`;
   const victim = runner ? ` ${runner}` : "";
   const seed = out.id;
 
   if (result.allOut) {
     return {
-      text: pick(
-        [
-          `ALL OUT! ${chasers} clear the field —${victim || " the last runner"} goes and the whole side is out.`,
-          `ALL OUT — that is the lot. ${chasers} have put all ${match.rules.playersOnField} of ${runners} out in this turn.`,
-        ],
-        seed,
-      ),
+      text:
+        chaser && runner
+          ? `ALL OUT! ${chaser} gets ${runner}, the last of them, and ${chasers} have cleared the field.`
+          : pick(
+              [
+                `ALL OUT! ${chasers} clear the field —${victim || " the last runner"} goes and the whole side is out.`,
+                `ALL OUT — that is the lot. ${chasers} have put all ${match.rules.playersOnField} of ${runners} out in this turn.`,
+              ],
+              seed,
+            ),
       big: true,
     };
   }
 
   if (out.how === "pole_dive") {
     return {
-      text: pick(
-        [
-          `POLE DIVE! ${who} swings off the pole and gets${victim || " the runner"}.`,
-          `POLE DIVE from ${who} — a hand on the pole and${victim || " the runner"} is out.`,
-        ],
-        seed,
-      ),
+      text:
+        chaser && runner
+          ? pick(
+              [`POLE DIVE! ${chaser} swings off the pole and gets ${runner}.`, `POLE DIVE — ${chaser} takes ${runner} at the post.`],
+              seed,
+            )
+          : pick(
+              [
+                `POLE DIVE! ${who} swings off the pole and gets${victim || " the runner"}.`,
+                `POLE DIVE from ${who} — a hand on the pole and${victim || " the runner"} is out.`,
+              ],
+              seed,
+            ),
       big: true,
     };
   }
 
   if (out.how === "sky_dive") {
     return {
-      text: pick(
-        [
-          `SKY DIVE! ${who} full-stretch in the air to touch${victim || " the runner"}.`,
-          `SKY DIVE — ${who} airborne, and${victim || " the runner"} is caught.`,
-        ],
-        seed,
-      ),
+      text:
+        chaser && runner
+          ? pick(
+              [`SKY DIVE! ${chaser} full-stretch in the air to touch ${runner}.`, `SKY DIVE — ${chaser} flies, and ${runner} is gone.`],
+              seed,
+            )
+          : pick(
+              [
+                `SKY DIVE! ${who} full-stretch in the air to touch${victim || " the runner"}.`,
+                `SKY DIVE — ${who} airborne, and${victim || " the runner"} is caught.`,
+              ],
+              seed,
+            ),
       big: true,
     };
   }
@@ -90,12 +117,43 @@ function describeOut(match: KhoKhoMatch, turn: TurnState, result: OutResult): { 
     return { text: `${runner ?? "The runner"} gives it up and walks. ${chasers} take the point.`, big: false };
   }
 
+  // An ordinary touch with both named is the commonest line in the feed, so it gets the most
+  // variants: a feed that repeats one sentence twenty times stops being read.
+  if (chaser && runner) {
+    if (result.endedBatch) {
+      return {
+        text: pick(
+          [
+            `${chaser} runs ${runner} down — that batch is done, next three come on.`,
+            `${chaser} gets ${runner}, the last of batch ${result.batch}. New batch in.`,
+          ],
+          seed,
+        ),
+        big: false,
+      };
+    }
+    return {
+      text: pick(
+        [
+          `${chaser} runs ${runner} down.`,
+          `Touch! ${chaser} gets ${runner}.`,
+          `${runner} is caught by ${chaser}.`,
+          `${chaser} chases ${runner} onto the pole and touches him.`,
+        ],
+        seed,
+      ),
+      big: false,
+    };
+  }
+
   if (result.endedBatch) {
     return {
       text: pick(
         [
           `${who} gets${victim || " the last of the batch"} — that batch is done, next three come on.`,
-          `Batch ${result.batch} is out.${victim ? ` ${runner} is the last of them,` : ""} taken by ${who}.`,
+          // Written without the runner's name rather than around a gap where it would have gone: the
+          // earlier version spliced a clause in mid-sentence and read as a broken line without it.
+          `Batch ${result.batch} is out, taken by ${who}. Next three come on.`,
         ],
         seed,
       ),
@@ -105,7 +163,13 @@ function describeOut(match: KhoKhoMatch, turn: TurnState, result: OutResult): { 
 
   return {
     text: pick(
-      [`${who} runs${victim || " the runner"} down.`, `Touch! ${who} gets${victim || " one"} for ${chasers}.`],
+      [
+        `${who} runs${victim || " the runner"} down.`,
+        // No trailing "for <team>": with an unnamed chaser the team is already the subject, and
+        // naming it twice in one short line reads like a template rather than a person talking.
+        `Touch! ${who} gets${victim || " one"}.`,
+        `${who} brings${victim || " a runner"} down.`,
+      ],
       seed,
     ),
     big: false,
@@ -149,7 +213,7 @@ export function buildKhoKhoCommentary(match: KhoKhoMatch, state: KhoKhoState): C
       lines.push({
         id: event.id,
         order: event.order,
-        text: `DREAM RUN! ${named.length > 0 ? named.join(" and ") : `${match.sides[turn.defending].name}'s batch ${event.batch}`} survive${survived} — ${event.points} point${event.points === 1 ? "" : "s"} to ${match.sides[turn.defending].name}.`,
+        text: `DREAM RUN! ${named.length > 0 ? named.join(" and ") : `${possessive(match.sides[turn.defending].name)} batch ${event.batch}`} survive${survived} — ${event.points} point${event.points === 1 ? "" : "s"} to ${match.sides[turn.defending].name}.`,
         big: true,
         scoreAfter: result.scoreAfter,
       });
