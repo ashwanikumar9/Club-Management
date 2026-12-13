@@ -317,7 +317,13 @@ export function groupResults(group: Group, fixtures: Fixture[], data: Data): Gro
   for (const fixture of fixtures) {
     if (fixture.groupId !== group.id) continue;
     const o = fixtureOutcome(fixture, data);
-    if (!o.winner || !o.entries.A || !o.entries.B) continue; // only confirmed results count
+    if (!o.entries.A || !o.entries.B) continue;
+    // A finished match counts whether or not it produced a winner. Requiring a winner silently
+    // dropped every drawn fixture from the table: both sides lost a "played" and their points, which
+    // was invisible while the only sports here were ones that cannot draw, and is wrong for kabaddi
+    // and kho-kho — and would be wrong for a third of football matches.
+    const finished = o.status === "closed";
+    if (!o.winner && !finished) continue;
     results.push({ a: o.entries.A, b: o.entries.B, winner: o.winner, score: o.score, games: o.games, points: o.points, kind: o.kind, team: o.team, setsToWin: o.setsToWin, setPoints: o.setPoints });
   }
   return results;

@@ -89,6 +89,14 @@ export interface Stage {
 export interface PointsConfig {
   win: number;
   loss: number;
+  /**
+   * Points for a draw.
+   *
+   * Optional because it arrived with football: every tournament created before it has no value
+   * stored, and the rankings read it as 1 when it is missing, which is the conventional figure in
+   * every sport that draws. Sports that cannot draw never consult it.
+   */
+  draw?: number;
 }
 
 export interface Tournament {

@@ -25,6 +25,7 @@ const LINKS: { href: string; label: string; icon: string; hint?: string }[] = [
   { href: "/teams", label: "Teams", icon: "🎽" },
   { href: "/kabaddi/new", label: "Kabaddi match", icon: "🤼" },
   { href: "/khokho/new", label: "Kho-kho match", icon: "🏃" },
+  { href: "/football/new", label: "Football match", icon: "⚽" },
   { href: "/search", label: "Search", icon: "🔍" },
   { href: "/players", label: "Players", icon: "👥" },
   { href: "/me", label: "My card", icon: "🪪" },

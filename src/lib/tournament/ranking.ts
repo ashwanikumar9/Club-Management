@@ -10,9 +10,12 @@ import type { AnySport } from "../sports";
  *   unfinished loss; level entries are separated using only the matches between them
  * - "fivb": FIVB pool ranking — wins, then match points (3-0 / 3-1 → 3:0, 3-2 → 2:1, forfeit → 3:0 with
  *   0-25 sets), sets ratio, points ratio, head-to-head
- * - "custom": the organiser's own points for a win and a loss, then head-to-head, set difference, point difference
+ * - "football": the near-universal football table — points (3 for a win, 1 for a draw by default),
+ *   then goal difference, then goals scored, then head-to-head
+ * - "custom": the organiser's own points for a win, a draw and a loss, then head-to-head, set
+ *   difference, point difference
  */
-export type RankingKey = "bwf" | "ittf" | "fivb" | "custom";
+export type RankingKey = "bwf" | "ittf" | "fivb" | "football" | "custom";
 
 export interface RankingInfo {
   key: RankingKey;
@@ -42,11 +45,17 @@ export const RANKINGS: Record<RankingKey, RankingInfo> = {
     order: "Wins → match points → sets ratio → points ratio → head-to-head",
     points: "3 for a 3-0 or 3-1 win, 2 / 1 for a 3-2 result, 0 for the loser; a forfeit counts 3-0 with 25-0 sets.",
   },
+  football: {
+    key: "football",
+    label: "Football",
+    order: "Points → goal difference → goals scored → head-to-head (2 level)",
+    points: "3 for a win, 1 for a draw, 0 for a loss by default; editable.",
+  },
   custom: {
     key: "custom",
     label: "Custom",
     order: "Points → head-to-head (2 level) → set difference → point difference",
-    points: "Your own points for a win and a loss.",
+    points: "Your own points for a win, a draw and a loss.",
   },
 };
 
@@ -60,13 +69,18 @@ export const OFFICIAL_RANKING: Record<AnySport, RankingKey> = {
   // worse than asking.
   kabaddi: "custom",
   kho_kho: "custom",
+  // Football is the one non-rally sport here that does have a near-universal table convention —
+  // points, goal difference, goals scored — so it gets its own ranking rather than the organiser's
+  // own points. The point values stay editable.
+  football: "football",
 };
 
 /** One finished group fixture between entries `a` (side A) and `b` (side B). */
 export interface GroupResult {
   a: string;
   b: string;
-  winner: "A" | "B";
+  /** The side that won, or null for a draw. Football draws constantly; kabaddi and kho-kho can. */
+  winner: "A" | "B" | null;
   /** Sets won (single matches) or individual matches won (team ties). */
   score: { A: number; B: number };
   /** Games won: the same as sets for single matches, games across all matches for ties. */
@@ -86,6 +100,8 @@ export interface StandingRow {
   entryId: string;
   played: number;
   won: number;
+  /** Drawn. Always 0 in sports that cannot draw. */
+  drawn: number;
   lost: number;
   /** Table points (matches won for BWF). */
   points: number;
@@ -107,8 +123,9 @@ const other = (s: Side): Side => (s === "A" ? "B" : "A");
 
 /** FIVB records a forfeit as straight sets won 25-0 (to the set's points); an incomplete team loses the sets still needed. */
 function fivbAdjusted(r: GroupResult): GroupResult {
-  if (r.team || !r.kind) return r;
-  const w = r.winner;
+  // A drawn volleyball match does not exist, so there is nothing to adjust and no winner to read.
+  if (r.team || !r.kind || r.winner === null) return r;
+  const w: Side = r.winner;
   const l = other(w);
   if (r.kind === "walkover") {
     return {
@@ -124,19 +141,27 @@ function fivbAdjusted(r: GroupResult): GroupResult {
 
 function tablePoints(ranking: RankingKey, r: GroupResult, side: Side, config: PointsConfig): number {
   const won = r.winner === side;
+  const drew = r.winner === null;
   switch (ranking) {
     case "bwf":
       return won ? 1 : 0;
     case "ittf":
       return won ? 2 : r.kind ? 0 : 1;
     case "fivb": {
+      // Badminton, table tennis and volleyball cannot be drawn, so a null winner here would be a bug
+      // upstream rather than a result to score. Guarding keeps it from reading as a win.
+      if (drew) return 0;
       if (r.team) return won ? 3 : 0;
-      const close = !r.kind && r.score[other(r.winner)] === r.setsToWin - 1 && r.setsToWin > 1;
+      const close = !r.kind && r.score[other(r.winner as Side)] === r.setsToWin - 1 && r.setsToWin > 1;
       if (won) return close ? 2 : 3;
       return close ? 1 : 0;
     }
+    case "football":
+      // Football's 3-1-0 is near-universal but still the organiser's to set, so it comes from the
+      // config with the conventional values as the default.
+      return won ? (config.win ?? 3) : drew ? (config.draw ?? 1) : (config.loss ?? 0);
     default:
-      return won ? config.win : config.loss;
+      return won ? config.win : drew ? (config.draw ?? 1) : config.loss;
   }
 }
 
@@ -145,6 +170,7 @@ function emptyRow(entryId: string): StandingRow {
     entryId,
     played: 0,
     won: 0,
+    drawn: 0,
     lost: 0,
     points: 0,
     setsFor: 0,
@@ -164,9 +190,13 @@ function tally(ids: string[], results: GroupResult[], ranking: RankingKey, confi
       if (!row) continue;
       const o = other(side);
       const won = r.winner === side;
+      const drew = r.winner === null;
       row.played += 1;
       row.won += won ? 1 : 0;
-      row.lost += won ? 0 : 1;
+      row.drawn += drew ? 1 : 0;
+      // A draw is not a loss. Counting it as one was invisible while no sport in the table could
+      // draw, and would understate every football side's record by the width of its draw column.
+      row.lost += !won && !drew ? 1 : 0;
       row.points += tablePoints(ranking, r, side, config);
       row.setsFor += r.score[side];
       row.setsAgainst += r.score[o];
@@ -204,6 +234,7 @@ function headToHead(results: GroupResult[], p: string, q: string): string | unde
   let wins = 0;
   for (const r of results) {
     if (!((r.a === p && r.b === q) || (r.a === q && r.b === p))) continue;
+    if (r.winner === null) continue; // a draw separates nobody
     wins += (r.winner === "A" ? r.a : r.b) === p ? 1 : -1;
   }
   return wins > 0 ? p : wins < 0 ? q : undefined;
@@ -264,7 +295,7 @@ export function rankGroup(ids: string[], allResults: GroupResult[], config: Poin
   // BWF 16.2.5: retiring or not turning up deletes every group result of that player / pair.
   const withdrawn = new Set<string>();
   if (ranking === "bwf") {
-    for (const r of results) if (!r.team && r.kind) withdrawn.add(r.winner === "A" ? r.b : r.a);
+    for (const r of results) if (!r.team && r.kind && r.winner) withdrawn.add(r.winner === "A" ? r.b : r.a);
     results = results.filter((r) => !withdrawn.has(r.a) && !withdrawn.has(r.b));
   }
   if (ranking === "fivb") results = results.map(fivbAdjusted);
@@ -295,6 +326,12 @@ export function rankGroup(ids: string[], allResults: GroupResult[], config: Poin
         results,
         false,
       );
+      break;
+    case "football":
+      // Points, goal difference, goals scored, then the match between two level sides. `pointsFor`
+      // carries goals for football (see the fixture outcome), so goal difference is pointDiff and
+      // goals scored is pointsFor.
+      ordered = rankBy(active, [(r) => r.points, pointDiff, (r) => r.pointsFor], results, true);
       break;
     default:
       ordered = rankBy(active, [(r) => r.points, setDiff, pointDiff], results, true);

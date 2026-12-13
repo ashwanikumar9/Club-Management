@@ -38,6 +38,15 @@ export function PointsTable({
   const showPoints = ranking.key !== "bwf"; // BWF ranks on wins alone
   const ties = !!t.tieMatchCount;
   const setLabel = ties ? "Match" : isRallySport(t.sport) ? SPORTS[t.sport].setLabel : "Match";
+  // A D column only where a draw is possible: in badminton or table tennis it would be a column of
+  // zeroes. Football draws about a quarter of its matches, so there it is one of the main columns.
+  const canDraw = !isRallySport(t.sport);
+  // Football's difference column is goal difference, which rides in pointsFor / pointsAgainst — the
+  // set difference the other sports show would be "matches won minus lost", which is not a thing
+  // any football table prints.
+  const football = t.sport === "football";
+  const diffLabel = football ? "GD" : ties ? "MD" : `${setLabel.slice(0, 1)}D`;
+  const diffTitle = football ? "Goal difference" : ties ? "Matches won – lost" : `${setLabel}s won – lost`;
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-surface">
       <div className="flex items-center justify-between bg-surface-2 px-4 py-2">
@@ -51,9 +60,14 @@ export function PointsTable({
             <th className="py-2 text-left font-medium">Team</th>
             <th className="w-8 font-medium" title="Played">P</th>
             <th className="w-8 font-medium" title="Won">W</th>
+            {canDraw && (
+              <th className="w-8 font-medium" title="Drawn">
+                D
+              </th>
+            )}
             <th className="w-8 font-medium" title="Lost">L</th>
-            <th className="w-12 font-medium" title={ties ? "Matches won – lost" : `${setLabel}s won – lost`}>
-              {ties ? "MD" : `${setLabel.slice(0, 1)}D`}
+            <th className="w-12 font-medium" title={diffTitle}>
+              {diffLabel}
             </th>
             {showPoints && (
               <th className="w-12 pr-4 text-right font-medium" title="Points">
@@ -72,8 +86,9 @@ export function PointsTable({
               </td>
               <td className="text-center">{r.played}</td>
               <td className="text-center">{r.won}</td>
+              {canDraw && <td className="text-center">{r.drawn}</td>}
               <td className="text-center">{r.lost}</td>
-              <td className="text-center">{signed(r.setsFor - r.setsAgainst)}</td>
+              <td className="text-center">{signed(football ? r.pointsFor - r.pointsAgainst : r.setsFor - r.setsAgainst)}</td>
               {showPoints && <td className="pr-4 text-right font-bold">{r.points}</td>}
             </tr>
           ))}

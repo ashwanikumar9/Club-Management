@@ -29,6 +29,7 @@ const SPORTS: { key: AnySport | null; label: string }[] = [
   { key: "volleyball", label: "🏐 Volleyball" },
   { key: "kabaddi", label: "🤼 Kabaddi" },
   { key: "kho_kho", label: "🏃 Kho-kho" },
+  { key: "football", label: "⚽ Football" },
 ];
 
 const ICON: Record<ResultKind, string> = {

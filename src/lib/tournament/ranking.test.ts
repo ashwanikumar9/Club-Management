@@ -96,3 +96,101 @@ describe("Custom ranking", () => {
     expect(rows.every((r) => r.points === 4)).toBe(true);
   });
 });
+
+/**
+ * Draws, and the football table.
+ *
+ * Until football arrived, nothing in a group table could be drawn, so a draw was counted as a loss
+ * by `tally` and — worse — dropped from the table entirely by `groupResults`. Kabaddi and kho-kho
+ * could already draw, so both were live bugs rather than theoretical ones. These tests pin the
+ * behaviour down.
+ */
+function football(a: string, b: string, goals: string): GroupResult {
+  const [x, y] = goals.split("-").map(Number);
+  const winner = x === y ? null : x > y ? "A" : "B";
+  return {
+    a,
+    b,
+    winner,
+    // Football has no sets: score and games are 1 for a winner, so the column reads as matches won.
+    score: { A: winner === "A" ? 1 : 0, B: winner === "B" ? 1 : 0 },
+    games: { A: winner === "A" ? 1 : 0, B: winner === "B" ? 1 : 0 },
+    // Goals ride in `points`, which is what makes goal difference available to the ranking.
+    points: { A: x, B: y },
+    team: false,
+    setsToWin: 1,
+    setPoints: 0,
+  };
+}
+
+const FOOTBALL_POINTS = { win: 3, draw: 1, loss: 0 };
+
+describe("draws in a group table", () => {
+  it("counts a draw as drawn, not as a loss", () => {
+    const rows = rankGroup(["A", "B"], [football("A", "B", "1-1")], FOOTBALL_POINTS, "football");
+    const a = rows.find((r) => r.entryId === "A")!;
+    expect(a).toMatchObject({ played: 1, won: 0, drawn: 1, lost: 0, points: 1 });
+  });
+
+  it("gives both sides a point for a draw and three for a win", () => {
+    const results = [football("A", "B", "1-1"), football("A", "C", "2-0")];
+    const rows = rankGroup(["A", "B", "C"], results, FOOTBALL_POINTS, "football");
+    expect(rows.find((r) => r.entryId === "A")!.points).toBe(4);
+    expect(rows.find((r) => r.entryId === "B")!.points).toBe(1);
+    expect(rows.find((r) => r.entryId === "C")!.points).toBe(0);
+  });
+
+  it("defaults a draw to one point when the tournament stored no value for it", () => {
+    // Every tournament created before football existed has no `draw` in its points config.
+    const rows = rankGroup(["A", "B"], [football("A", "B", "0-0")], { win: 3, loss: 0 }, "football");
+    expect(rows.find((r) => r.entryId === "A")!.points).toBe(1);
+  });
+
+  it("honours an organiser who scores a draw differently", () => {
+    const rows = rankGroup(["A", "B"], [football("A", "B", "0-0")], { win: 3, draw: 2, loss: 0 }, "football");
+    expect(rows.find((r) => r.entryId === "A")!.points).toBe(2);
+  });
+
+  it("counts a draw under custom points too, which kabaddi and kho-kho use", () => {
+    const rows = rankGroup(["A", "B"], [football("A", "B", "1-1")], { win: 2, draw: 1, loss: 0 }, "custom");
+    expect(rows.find((r) => r.entryId === "A")!).toMatchObject({ drawn: 1, lost: 0, points: 1 });
+  });
+
+  it("leaves drawn at zero for a sport that cannot draw", () => {
+    const rows = rankGroup(["A", "B"], [res("A", "B", "2-0")], POINTS, "bwf");
+    expect(rows.every((r) => r.drawn === 0)).toBe(true);
+  });
+});
+
+describe("football ranking", () => {
+  it("separates level sides on goal difference", () => {
+    // A and B each win one and draw one, so both have four points; A won its by more.
+    const results = [football("A", "B", "1-1"), football("A", "C", "4-0"), football("B", "C", "1-0")];
+    const rows = rankGroup(["A", "B", "C"], results, FOOTBALL_POINTS, "football");
+    const a = rows.find((r) => r.entryId === "A")!;
+    const b = rows.find((r) => r.entryId === "B")!;
+    expect([a.points, b.points]).toEqual([4, 4]);
+    expect(a.pointsFor - a.pointsAgainst).toBe(4);
+    expect(b.pointsFor - b.pointsAgainst).toBe(1);
+    expect(order(rows)).toBe("ABC");
+  });
+
+  it("separates equal goal difference on goals scored", () => {
+    const results = [football("A", "C", "3-1"), football("B", "C", "2-0")];
+    const rows = rankGroup(["A", "B", "C"], results, FOOTBALL_POINTS, "football");
+    // A and B both +2 on three points; A scored more.
+    expect(order(rows)).toBe("ABC");
+  });
+
+  it("falls to the match between them when two sides are level on everything", () => {
+    const results = [football("A", "B", "2-1"), football("A", "C", "1-1"), football("B", "C", "1-1")];
+    const rows = rankGroup(["A", "B", "C"], results, FOOTBALL_POINTS, "football");
+    expect(rows[0].entryId).toBe("A");
+  });
+
+  it("puts a winless side with draws above a side with none", () => {
+    const results = [football("A", "B", "0-0"), football("A", "C", "0-0"), football("B", "C", "0-0")];
+    const rows = rankGroup(["A", "B", "C"], results, FOOTBALL_POINTS, "football");
+    expect(rows.every((r) => r.points === 2 && r.drawn === 2 && r.lost === 0)).toBe(true);
+  });
+});

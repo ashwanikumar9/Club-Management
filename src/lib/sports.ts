@@ -8,10 +8,11 @@ import type { SportKey } from "./rally/types";
  * the engines — the ledger, player records, search, export — where a match is a match whatever
  * produced it.
  *
- * There are three scoring families now: rallies, kabaddi raids, and kho-kho turns. Each non-rally
- * sport keeps its own collection, engine and document type; this union is where they meet again.
+ * There are four scoring families now: rallies, kabaddi raids, kho-kho turns, and football's goals
+ * over periods. Each non-rally sport keeps its own collection, engine and document type; this union
+ * is where they meet again.
  */
-export type AnySport = SportKey | "kabaddi" | "kho_kho";
+export type AnySport = SportKey | "kabaddi" | "kho_kho" | "football";
 
 export const SPORT_LABEL: Record<AnySport, string> = {
   badminton: "Badminton",
@@ -19,6 +20,7 @@ export const SPORT_LABEL: Record<AnySport, string> = {
   volleyball: "Volleyball",
   kabaddi: "Kabaddi",
   kho_kho: "Kho-kho",
+  football: "Football",
 };
 
 export const SPORT_ICON: Record<AnySport, string> = {
@@ -27,15 +29,18 @@ export const SPORT_ICON: Record<AnySport, string> = {
   volleyball: "🏐",
   kabaddi: "🤼",
   kho_kho: "🏃",
+  football: "⚽",
 };
 
-export const ALL_SPORTS: AnySport[] = ["badminton", "table_tennis", "volleyball", "kabaddi", "kho_kho"];
+export const ALL_SPORTS: AnySport[] = ["badminton", "table_tennis", "volleyball", "kabaddi", "kho_kho", "football"];
 
-/** Kabaddi and kho-kho are not scored rally by rally, and each has its own collection and engine. */
-export const isRallySport = (sport: AnySport): sport is SportKey => sport !== "kabaddi" && sport !== "kho_kho";
+const NON_RALLY = new Set<AnySport>(["kabaddi", "kho_kho", "football"]);
+
+/** The non-rally sports are not scored rally by rally, and each has its own collection and engine. */
+export const isRallySport = (sport: AnySport): sport is SportKey => !NON_RALLY.has(sport);
 
 /**
- * The rally sport key, or undefined for kabaddi and kho-kho.
+ * The rally sport key, or undefined for the non-rally sports.
  *
  * For the handful of places that genuinely need rally configuration — the SPORTS table, rally rule
  * presets, the player-card resolver's sport argument — rather than widening those to pretend they
