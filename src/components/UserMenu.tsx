@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { isRemote, onSyncError, sendSignInCode, setUser, useUser, verifySignInCode } from "@/lib/store";
+import type { CodeChannel } from "@/lib/store";
 import { IdentityForm } from "./IdentityForm";
 import { Sheet } from "./Sheet";
 
@@ -81,6 +82,9 @@ export function UserMenu() {
 function CodeSignIn({ onDone }: { onDone: () => void }) {
   const [identity, setIdentity] = useState<string | null>(null);
   const [byEmail, setByEmail] = useState(false);
+  // WhatsApp first for phone numbers: sending an SMS to an Indian number needs DLT registration,
+  // so for most clubs here WhatsApp is the channel that actually works.
+  const [channel, setChannel] = useState<CodeChannel>("whatsapp");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,8 +93,33 @@ function CodeSignIn({ onDone }: { onDone: () => void }) {
     return (
       <>
         <p className="mb-3 text-sm text-muted">
-          {byEmail ? "We’ll email you a one-time code." : "Your mobile number is your player ID. We’ll text you a one-time code."}
+          {byEmail
+            ? "We’ll email you a one-time code."
+            : channel === "whatsapp"
+              ? "Your mobile number is your player ID. We’ll send a one-time code on WhatsApp."
+              : "Your mobile number is your player ID. We’ll text you a one-time code."}
         </p>
+        {!byEmail && (
+          <div className="mb-3 flex gap-2" data-testid="channel-picker">
+            {(["whatsapp", "sms"] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => {
+                  setChannel(c);
+                  setError(null);
+                }}
+                data-testid={`channel-${c}`}
+                aria-pressed={channel === c}
+                className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium ${
+                  channel === c ? "border-accent bg-accent/10 text-accent" : "border-border bg-surface text-muted"
+                }`}
+              >
+                {c === "whatsapp" ? "WhatsApp" : "SMS"}
+              </button>
+            ))}
+          </div>
+        )}
         <IdentityForm
           key={byEmail ? "email" : "phone"}
           submitLabel="Send code"
@@ -100,7 +129,7 @@ function CodeSignIn({ onDone }: { onDone: () => void }) {
           onSubmit={(key) => {
             setBusy(true);
             setError(null);
-            void sendSignInCode(key).then((err) => {
+            void sendSignInCode(key, channel).then((err) => {
               setBusy(false);
               if (err) setError(err);
               else setIdentity(key);
@@ -137,7 +166,8 @@ function CodeSignIn({ onDone }: { onDone: () => void }) {
       }}
     >
       <p className="mb-2 text-sm">
-        Enter the code sent to <strong>{identity}</strong>.
+        Enter the code sent to <strong>{identity}</strong>
+        {!identity.includes("@") && channel === "whatsapp" ? " on WhatsApp" : ""}.
       </p>
       <div className="flex gap-2">
         <input

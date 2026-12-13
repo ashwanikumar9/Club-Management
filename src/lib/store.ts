@@ -889,16 +889,37 @@ export function setUser(user: string | null) {
 }
 
 /** Sends a one-time sign-in code to an email address or mobile number (identity key form). */
-export async function sendSignInCode(identity: string): Promise<string | null> {
+/** How a one-time code reaches a phone. Email ignores this. */
+export type CodeChannel = "sms" | "whatsapp";
+
+/**
+ * Sends a one-time sign-in code.
+ *
+ * WhatsApp exists here because of Indian telecom rules rather than preference: sending an SMS to an
+ * Indian number needs DLT registration with TRAI — an entity, a sender ID and every message
+ * template approved in advance — which is weeks of paperwork and a registered business. WhatsApp is
+ * not SMS, so none of that applies, and at a club in India every player already has it. The channel
+ * only reaches Supabase for a phone number; an email code has one route.
+ */
+export async function sendSignInCode(identity: string, channel: CodeChannel = "sms"): Promise<string | null> {
   const auth = supabase().auth;
-  const { error } = identity.includes("@")
+  const byEmail = identity.includes("@");
+  const { error } = byEmail
     ? await auth.signInWithOtp({ email: identity, options: { shouldCreateUser: true } })
-    : await auth.signInWithOtp({ phone: identity, options: { shouldCreateUser: true } });
+    : await auth.signInWithOtp({ phone: identity, options: { shouldCreateUser: true, channel } });
   if (!error) return null;
   if (error.status === 429) return "Too many codes requested. Wait a minute and try again.";
   if (error.status === 504 || error.status === 500) {
-    // The database's auth service couldn't hand the message to the email / SMS sender (SMTP settings).
-    return `The code couldn't be sent: the ${identity.includes("@") ? "email" : "SMS"} sender didn't accept it (error ${error.status}). Please try again later or tell the organiser.`;
+    // The auth service couldn't hand the message to the sender (SMTP or the SMS / WhatsApp provider).
+    const sender = byEmail ? "email" : channel === "whatsapp" ? "WhatsApp" : "SMS";
+    return `The code couldn't be sent: the ${sender} sender didn't accept it (error ${error.status}). Please try again later or tell the organiser.`;
+  }
+  // Supabase says "Unsupported phone provider" when no SMS or WhatsApp provider is configured, which
+  // reads to a player as though their number were wrong. Say what it actually means.
+  if (/unsupported phone provider/i.test(error.message)) {
+    return channel === "whatsapp"
+      ? "WhatsApp codes aren't switched on for this app yet. Use email instead."
+      : "SMS codes aren't switched on for this app yet. Try WhatsApp, or use email instead.";
   }
   return error.message;
 }
