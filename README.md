@@ -1,4 +1,4 @@
-# Rally Scorer (prototype)
+# Khelfolio (prototype)
 
 First prototype of the multi-sport event scoring platform described in [`docs/SPEC.md`](docs/SPEC.md).
 It covers the **rally family**: Badminton, Table Tennis and Volleyball.

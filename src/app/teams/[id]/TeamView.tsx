@@ -154,7 +154,7 @@ function InviteLink({ team, user, setError }: { team: Team; user: string; setErr
   const [copied, setCopied] = useState(false);
   const origin = useSyncExternalStore(noop, () => location.origin, () => "");
   const link = `${origin}/teams/${team.id}/join/${team.inviteCode}`;
-  const message = `Join ${team.name} (${SPORT_LABEL[team.sport]}) on Rally Scorer: ${link}`;
+  const message = `Join ${team.name} (${SPORT_LABEL[team.sport]}) on Khelfolio: ${link}`;
   return (
     <div className="rounded-2xl border border-border bg-surface p-3">
       <p className="text-sm font-semibold">Invite link</p>

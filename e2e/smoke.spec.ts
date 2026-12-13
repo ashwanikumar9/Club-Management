@@ -5,7 +5,7 @@ const shot = shotter("smoke");
 
 test("home page renders in prototype mode", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText(/rally scorer/i).first()).toBeVisible();
+  await expect(page.getByText(/khelfolio/i).first()).toBeVisible();
   await shot(page, "home");
 });
 

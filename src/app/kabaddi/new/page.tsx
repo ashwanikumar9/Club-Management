@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { NewKabaddiForm } from "./NewKabaddiForm";
 
-export const metadata = { title: "New kabaddi match · Rally Scorer" };
+export const metadata = { title: "New kabaddi match · Khelfolio" };
 
 export default function NewKabaddiPage() {
   return (

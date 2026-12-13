@@ -68,7 +68,7 @@ export function SideNav() {
             <button type="button" aria-label="Close menu" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
             <nav className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-surface p-3 shadow-xl">
               <div className="mb-2 flex items-center justify-between px-2 py-1">
-                <span className="font-semibold">Rally Scorer</span>
+                <span className="font-semibold">Khelfolio</span>
                 <button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-surface-2">
                   ✕
                 </button>

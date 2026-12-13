@@ -11,8 +11,8 @@ const DATABASE =
   !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 
 export const metadata: Metadata = {
-  title: "Rally Scorer",
-  description: "Live point-by-point scoring for badminton, table tennis and volleyball.",
+  title: "Khelfolio",
+  description: "Live scoring and lasting player records for kabaddi, badminton, table tennis and volleyball.",
 };
 
 export const viewport: Viewport = {
@@ -40,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <span aria-hidden className="btn-grad grid h-7 w-7 shrink-0 place-items-center rounded-lg text-sm">
                 ◉
               </span>
-              <span className="brand-text truncate">Rally Scorer</span>
+              <span className="brand-text truncate">Khelfolio</span>
               {DATABASE ? (
                 <span className="ml-1 shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent" title="Connected to the database">
                   ● live

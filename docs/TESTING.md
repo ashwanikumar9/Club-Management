@@ -1,6 +1,6 @@
 # Testing the live app
 
-Site: <https://club-management-flax.vercel.app> (the badge next to "Rally Scorer" must read **● live**).
+Site: <https://club-management-flax.vercel.app> (the badge next to "Khelfolio" must read **● live**).
 
 Use two devices (or one phone plus a private browser window), signed in as two different people:
 **Organiser** (your email) and **Scorer** (a second email or mobile number). Tick each line as it works;

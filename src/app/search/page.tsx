@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { SearchPanel } from "./SearchPanel";
 
 export const metadata = {
-  title: "Search · Rally Scorer",
+  title: "Search · Khelfolio",
   description: "Find a player, team, tournament, sports meet or match.",
 };
 

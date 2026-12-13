@@ -81,7 +81,7 @@ All of these are under **Authentication** in the left sidebar.
 3. **Code instead of link**: Authentication → **Emails** → **Templates** (address `…/auth/templates`). Open
    **Magic Link**, replace the message body with the contents of
    [`supabase/templates/sign-in-code.html`](../supabase/templates/sign-in-code.html), set the subject to
-   "Your Rally Scorer sign-in code" and **Save**. Do the same for **Confirm signup** (a person's first
+   "Your Khelfolio sign-in code" and **Save**. Do the same for **Confirm signup** (a person's first
    sign-in uses that one). The body must contain `{{ .Token }}`, which becomes the 6-digit code.
    If the editor is greyed out, finish the SMTP step first.
 4. **Site address**: Authentication → **URL Configuration** (address `…/auth/url-configuration`) → set
@@ -95,7 +95,7 @@ All of these are under **Authentication** in the left sidebar.
 1. Sign up at <https://www.brevo.com> (free plan). Confirm your email and fill in the short profile it asks for;
    Brevo may review a new account before it sends anything, which can take a few hours.
 2. **Add the "from" address**: top-right menu → **Senders, Domains & Dedicated IPs** → **Senders** →
-   **Add a sender**. Use an address you can open (Gmail, Rediffmail or your club's), name it "Rally Scorer",
+   **Add a sender**. Use an address you can open (Gmail, Rediffmail or your club's), name it "Khelfolio",
    and click the link in the confirmation email Brevo sends to it.
 3. **Get the SMTP details**: top-right menu → **SMTP & API** → **SMTP** tab. Note the **SMTP server**
    (`smtp-relay.brevo.com`), **port** (`587`) and **login** (looks like `…@smtp-brevo.com`), then click
@@ -105,7 +105,7 @@ All of these are under **Authentication** in the left sidebar.
    | Supabase field | Value |
    |---|---|
    | Sender email | the address verified in step 2 |
-   | Sender name | Rally Scorer |
+   | Sender name | Khelfolio |
    | Host | `smtp-relay.brevo.com` |
    | Port number | `587` |
    | Username | the SMTP login from step 3 |
@@ -125,7 +125,7 @@ Dedicated IPs → Domains** and follow its DNS steps; then send from an address 
    **Textlocal**. Expect roughly ₹0.25–₹1 per code.
 2. For Indian numbers, SMS needs **DLT registration** (TRAI rules): register your business / club as a sender
    on a DLT portal (e.g. Jio, Vodafone Idea or Airtel), get a 6-letter sender ID and approve a message template
-   like `Your Rally Scorer code is {#var#}`. The provider's India guide walks through it; it can take a few days.
+   like `Your Khelfolio code is {#var#}`. The provider's India guide walks through it; it can take a few days.
 3. Supabase → Authentication → **Sign In / Providers** → **Phone**: enable it, choose the provider, paste its
    account details, and set the message to the approved template with `{{ .Code }}` in place of the code.
    **Save**.
@@ -146,7 +146,7 @@ The app's server sends these through **Brevo's API** (same Brevo account as abov
 1. Run the reports SQL (step 2.6). Then, in a new SQL query, run `select private.report_secret();` and copy
    the long value it shows.
 2. Brevo → top-right menu → **SMTP & API** → **API Keys** tab → **Generate a new API key**, name it
-   "Rally Scorer reports", copy it.
+   "Khelfolio reports", copy it.
 3. Vercel → your project → **Settings** → **Environment Variables**. Add three, for **Production**:
 
    | Name | Value |
@@ -173,7 +173,7 @@ Left sidebar → **Project Settings** (gear icon at the bottom) → **API** or *
     (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` also works, which is the name Supabase's Vercel integration uses)
 
   Tick **Production** (and Preview) for both, then **Deployments → ⋯ → Redeploy**: the settings are built into
-  the app, so they only take effect after a new build. The badge next to "Rally Scorer" then reads
+  the app, so they only take effect after a new build. The badge next to "Khelfolio" then reads
   **● live** instead of **prototype**.
 - **Your computer**: create a file `.env.local` in the project folder with the same two lines
   (`NAME=value`), then restart `npm run dev`.

@@ -131,7 +131,7 @@ export function playerReport(card: PlayerCard, data: Data, tournaments: Tourname
   ]
     .filter(Boolean)
     .join("\n");
-  return { subject, html: wrap(body, "Rally Scorer · Your record comes from scored matches and can't be edited."), text };
+  return { subject, html: wrap(body, "Khelfolio · Your record comes from scored matches and can't be edited."), text };
 }
 
 interface TournamentSummary {
@@ -185,7 +185,7 @@ export function tournamentReport(t: Tournament, data: Data, baseUrl: string): Em
   body += h.button("Open the tournament", `${baseUrl}/tournaments/${t.id}`);
   const subject = `${t.name}: tournament report`;
   const text = [subject, `Entries ${t.entries.length}, played ${s.played} of ${s.total}, ${PHASE[t.phase]}`, ...s.podium, ...s.results.slice(0, 25).map((r) => `${r[0]} beat ${r[1]} ${r[2]}`), `${baseUrl}/tournaments/${t.id}`].join("\n");
-  return { subject, html: wrap(body, "Rally Scorer · Organiser report"), text };
+  return { subject, html: wrap(body, "Khelfolio · Organiser report"), text };
 }
 
 /** For the organiser (all events) or an event admin (their events): entries, registrations and results. */
@@ -214,7 +214,7 @@ export function meetReport(meet: Meet, tournaments: Record<string, Tournament>, 
   if (events.length === 0) body += h.p("You don't run any event of this meet.");
   body += h.button("Open the sports meet", `${baseUrl}/meets/${meet.id}`);
   const subject = `${meet.name}: sports meet report`;
-  return { subject, html: wrap(body, "Rally Scorer · Organiser report"), text: [subject, ...lines, `${baseUrl}/meets/${meet.id}`].join("\n") };
+  return { subject, html: wrap(body, "Khelfolio · Organiser report"), text: [subject, ...lines, `${baseUrl}/meets/${meet.id}`].join("\n") };
 }
 
 /** The calendar month before `now` (the monthly email runs on the 1st). */

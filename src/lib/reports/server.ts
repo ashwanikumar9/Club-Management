@@ -51,7 +51,7 @@ export async function sendEmail(to: string, email: Email): Promise<void> {
     method: "POST",
     headers: { "api-key": process.env.BREVO_API_KEY!, "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({
-      sender: { email: process.env.REPORT_FROM_EMAIL, name: "Rally Scorer" },
+      sender: { email: process.env.REPORT_FROM_EMAIL, name: "Khelfolio" },
       to: [{ email: to }],
       subject: email.subject,
       htmlContent: email.html,

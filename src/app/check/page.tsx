@@ -1,7 +1,7 @@
 import CheckPanel from "./CheckPanel";
 
 export const metadata = {
-  title: "Pre-event check · Rally Scorer",
+  title: "Pre-event check · Khelfolio",
   description: "Check sign-in, the database and this device before an event starts.",
 };
 
