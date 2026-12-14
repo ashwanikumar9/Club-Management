@@ -41,6 +41,17 @@ export interface FootballPlayerStats {
   /** Shootout kicks taken and scored. Kept apart from goals, because a shootout is not a goal. */
   shootoutTaken: number;
   shootoutScored: number;
+  /** Shots that did not score. A goal is a shot too: `shots` below counts both. */
+  shotsOnTarget: number;
+  shotsOffTarget: number;
+  saves: number;
+  dribbles: number;
+  keyPasses: number;
+  fouls: number;
+  corners: number;
+  offsides: number;
+  /** Every shot, goals included, which is how a shot count is normally quoted. */
+  shots: number;
   /** Goalkeeper who was on the pitch for the whole match and conceded nothing. */
   cleanSheet: boolean;
 }
@@ -68,6 +79,15 @@ function blank(
     cameOff: false,
     shootoutTaken: 0,
     shootoutScored: 0,
+    shotsOnTarget: 0,
+    shotsOffTarget: 0,
+    saves: 0,
+    dribbles: 0,
+    keyPasses: 0,
+    fouls: 0,
+    corners: 0,
+    offsides: 0,
+    shots: 0,
     cleanSheet: false,
   };
 }
@@ -175,12 +195,50 @@ export function matchPlayerStats(match: FootballMatch): FootballPlayerStats[] {
       continue;
     }
 
+    if (event.kind === "action") {
+      const s = event.playerId ? byId.get(event.playerId) : undefined;
+      if (!s) continue;
+      switch (event.how) {
+        case "shot_on":
+          s.shotsOnTarget += 1;
+          s.shots += 1;
+          break;
+        case "shot_off":
+          s.shotsOffTarget += 1;
+          s.shots += 1;
+          break;
+        case "save":
+          s.saves += 1;
+          break;
+        case "dribble":
+          s.dribbles += 1;
+          break;
+        case "key_pass":
+          s.keyPasses += 1;
+          break;
+        case "foul":
+          s.fouls += 1;
+          break;
+        case "corner":
+          s.corners += 1;
+          break;
+        case "offside":
+          s.offsides += 1;
+          break;
+      }
+      continue;
+    }
+
     const s = event.playerId ? byId.get(event.playerId) : undefined;
     if (s) {
       s.shootoutTaken += 1;
       if (event.scored) s.shootoutScored += 1;
     }
   }
+
+  // A goal is a shot on target as well. Counted here rather than at entry so the scorer never has to
+  // record a shot and a goal for the same kick, which is the commonest way a shot count goes wrong.
+  for (const s of byId.values()) s.shots += s.goals;
 
   // A clean sheet belongs to a goalkeeper who was there for all of it. A keeper substituted at 80
   // minutes into a 0–0 did keep a clean sheet; one who came on at 80 did not keep the whole one, and
@@ -201,6 +259,19 @@ export function matchPlayerStats(match: FootballMatch): FootballPlayerStats[] {
 /** Players who did something worth listing, best first: the match's stat line. */
 export function notableStats(match: FootballMatch): FootballPlayerStats[] {
   return matchPlayerStats(match)
-    .filter((s) => s.goals > 0 || s.assists > 0 || s.ownGoals > 0 || s.yellows > 0 || s.reds > 0 || s.shootoutTaken > 0)
+    .filter(
+      (s) =>
+        s.goals > 0 ||
+        s.assists > 0 ||
+        s.ownGoals > 0 ||
+        s.yellows > 0 ||
+        s.reds > 0 ||
+        s.shootoutTaken > 0 ||
+        s.shots > 0 ||
+        s.saves > 0 ||
+        s.dribbles > 0 ||
+        s.keyPasses > 0 ||
+        s.fouls > 0,
+    )
     .sort((a, b) => b.goals * 3 + b.assists * 2 - (a.goals * 3 + a.assists * 2));
 }

@@ -105,3 +105,24 @@ describe("clearing", () => {
     expect(listErrors(storage)).toEqual([]);
   });
 });
+
+/**
+ * Every sport's refusal has to be a MutationError, or the store rethrows it and the scorer's tap is
+ * swallowed with nothing on screen. This is the regression that cost a scorer a duplicate shirt
+ * number: the check fired, the throw escaped, and the error line never appeared.
+ */
+describe("sport refusals reach the screen", () => {
+  it("each sport's error is a MutationError", async () => {
+    const { MutationError } = await import("../../src/lib/errors/mutation");
+    const [rally, football, kabaddi, khokho] = await Promise.all([
+      import("../../src/lib/rally/mutations"),
+      import("../../src/lib/football/mutations"),
+      import("../../src/lib/kabaddi/mutations"),
+      import("../../src/lib/khokho/mutations"),
+    ]);
+    expect(new rally.MutationError("x")).toBeInstanceOf(MutationError);
+    expect(new football.FootballError("x")).toBeInstanceOf(MutationError);
+    expect(new kabaddi.KabaddiError("x")).toBeInstanceOf(MutationError);
+    expect(new khokho.KhoKhoError("x")).toBeInstanceOf(MutationError);
+  });
+});

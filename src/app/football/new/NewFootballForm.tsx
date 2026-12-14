@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { SquadDraftNumbers } from "@/components/players/SquadDraftNumbers";
 import { parseSquad } from "@/lib/players/squad";
 import { FootballRulesEditor } from "@/components/football/RulesEditor";
 import { FOOTBALL_PRESETS } from "@/lib/football/rules";
@@ -124,6 +125,8 @@ export function NewFootballForm() {
           placeholder={`${a || "Home"} squad`}
           className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm"
         />
+
+        <SquadDraftNumbers text={squadA} onChange={setSquadA} side="a" label={a || "Home"} testid="squad-a-numbers" />
         <textarea
           value={squadB}
           onChange={(e) => setSquadB(e.target.value)}
@@ -132,6 +135,8 @@ export function NewFootballForm() {
           placeholder={`${b || "Away"} squad`}
           className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm"
         />
+
+        <SquadDraftNumbers text={squadB} onChange={setSquadB} side="b" label={b || "Away"} testid="squad-b-numbers" />
       </div>
 
       <div className="space-y-2">

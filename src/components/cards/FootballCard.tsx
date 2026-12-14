@@ -60,6 +60,38 @@ export function FootballCard({ career }: { career: FootballCareer }) {
             </dl>
           </div>
 
+          {(career.shots > 0 || career.saves > 0 || career.dribbles > 0 || career.keyPasses > 0) && (
+            <div className="p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">In open play</p>
+              <dl className="mt-1.5 space-y-1 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-muted">Shots (on target)</dt>
+                  <dd className="tabular-nums">
+                    {career.shots ? `${career.shots} (${career.shotsOnTarget})` : "—"}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted">Key passes</dt>
+                  <dd className="tabular-nums">{career.keyPasses || "—"}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted">Dribbles</dt>
+                  <dd className="tabular-nums">{career.dribbles || "—"}</dd>
+                </div>
+                {career.saves > 0 && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Saves</dt>
+                    <dd className="tabular-nums">{career.saves}</dd>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <dt className="text-muted">Fouls</dt>
+                  <dd className="tabular-nums">{career.fouls || "—"}</dd>
+                </div>
+              </dl>
+            </div>
+          )}
+
           <div className="p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Discipline & shootouts</p>
             <dl className="mt-1.5 space-y-1 text-sm">

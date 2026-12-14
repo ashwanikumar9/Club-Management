@@ -9,6 +9,8 @@ import { FootballRulesEditor } from "@/components/football/RulesEditor";
 import { describeFootballRules, lastPlayingPeriod, periodKind, periodLabel, periodsInMatch } from "@/lib/football/rules";
 import { footballResult } from "@/lib/football/result";
 import { notableStats } from "@/lib/football/stats";
+import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import {
   addExtraTime,
   addPenaltyShootout,
@@ -17,16 +19,18 @@ import {
   goToPenalties,
   hasFootballAccess,
   nextPeriod,
+  recordAction,
   recordCard,
   recordGoal,
   recordShootoutKick,
   recordSubstitution,
   setKickOff,
+  setPlayerJersey,
   startFootballMatch,
   toggleFootballClock,
   undoLastFootball,
 } from "@/lib/football/mutations";
-import { GOAL_LABEL, type FootballMatch, type FootballSide, type GoalKind } from "@/lib/football/types";
+import { ACTION_KINDS, ACTION_SHORT, GOAL_LABEL, type FootballMatch, type FootballSide, type GoalKind } from "@/lib/football/types";
 import { updateFootballMatch, useFootballMatch, useUser } from "@/lib/store";
 
 /**
@@ -45,7 +49,7 @@ export function FootballScorer({ params }: { params: Promise<{ id: string }> }) 
   return <Scorer match={match} />;
 }
 
-type Panel = "goal" | "card" | "sub";
+type Panel = "goal" | "card" | "sub" | "action";
 
 function Scorer({ match }: { match: FootballMatch }) {
   const user = useUser();
@@ -56,6 +60,7 @@ function Scorer({ match }: { match: FootballMatch }) {
   const [assistId, setAssistId] = useState<string | undefined>();
   const [how, setHow] = useState<GoalKind>("open_play");
   const [cardPlayer, setCardPlayer] = useState<string | undefined>();
+  const [actionPlayer, setActionPlayer] = useState<string | undefined>();
   const [offId, setOffId] = useState<string | undefined>();
   const [onId, setOnId] = useState<string | undefined>();
   const [editingRules, setEditingRules] = useState(false);
@@ -80,6 +85,7 @@ function Scorer({ match }: { match: FootballMatch }) {
       setScorerId(undefined);
       setAssistId(undefined);
       setCardPlayer(undefined);
+      setActionPlayer(undefined);
       setOffId(undefined);
       setOnId(undefined);
       setHow("open_play");
@@ -155,6 +161,21 @@ function Scorer({ match }: { match: FootballMatch }) {
             canScore={!!canScore}
             onToggle={() => run((m) => toggleFootballClock(m, user!))}
           />
+        )}
+
+        {canScore && (
+          <div className="mt-3 border-t border-border pt-3">
+            <SquadNumbersPanel
+              sides={(["A", "B"] as FootballSide[]).map((s) => ({
+                key: s,
+                name: match.sides[s].name,
+                players: match.sides[s].players,
+              }))}
+              onAssign={(sideKey, playerId, jersey) =>
+                run((m) => setPlayerJersey(m, user!, sideKey as FootballSide, playerId, jersey))
+              }
+            />
+          </div>
         )}
 
         {!editingRules && (
@@ -237,11 +258,12 @@ function Scorer({ match }: { match: FootballMatch }) {
           {!state.shootoutWinner && (
             <>
               <SidePicker match={match} side={side} onPick={setSide} />
-              <PlayerPicker
+              <JerseyPicker
                 players={match.sides[side].players}
                 selected={scorerId}
                 onPick={setScorerId}
                 testid="kick-taker"
+                side={side === "A" ? "a" : "b"}
                 label="Taker"
               />
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -270,7 +292,7 @@ function Scorer({ match }: { match: FootballMatch }) {
       {canScore && match.status === "live" && !inShootout && (
         <div className="rounded-2xl border border-border bg-surface p-4">
           <div className="flex gap-2">
-            {(["goal", "card", "sub"] as const).map((p) => (
+            {(["goal", "action", "card", "sub"] as const).map((p) => (
               <button
                 key={p}
                 type="button"
@@ -282,7 +304,7 @@ function Scorer({ match }: { match: FootballMatch }) {
                   panel === p ? "btn-grad text-white" : "border border-border bg-surface-2"
                 }`}
               >
-                {p === "goal" ? "Goal" : p === "card" ? "Card" : "Sub"}
+                {p === "goal" ? "Goal" : p === "action" ? "Action" : p === "card" ? "Card" : "Sub"}
               </button>
             ))}
           </div>
@@ -312,20 +334,22 @@ function Scorer({ match }: { match: FootballMatch }) {
                 ))}
               </div>
 
-              <PlayerPicker
+              <JerseyPicker
                 players={match.sides[scoringSquad].players}
                 selected={scorerId}
                 onPick={setScorerId}
                 testid="scorer-picker"
+                side={scoringSquad === "A" ? "a" : "b"}
                 label={how === "own_goal" ? `Own goal by (${match.sides[scoringSquad].name})` : "Scorer"}
               />
 
               {how !== "own_goal" && how !== "penalty" && (
-                <PlayerPicker
+                <JerseyPicker
                   players={match.sides[side].players.filter((p) => p.id !== scorerId)}
                   selected={assistId}
                   onPick={setAssistId}
                   testid="assist-picker"
+                  side={side === "A" ? "a" : "b"}
                   label="Assist (optional)"
                 />
               )}
@@ -341,13 +365,45 @@ function Scorer({ match }: { match: FootballMatch }) {
             </>
           )}
 
+          {panel === "action" && (
+            <>
+              <JerseyPicker
+                players={match.sides[side].players}
+                selected={actionPlayer}
+                onPick={setActionPlayer}
+                testid="action-picker"
+                side={side === "A" ? "a" : "b"}
+                label="Player"
+              />
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">What happened</p>
+              <div className="mt-1 grid grid-cols-3 gap-1.5">
+                {ACTION_KINDS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => run((m) => recordAction(m, user!, { side, how: k, playerId: actionPlayer }))}
+                    data-testid={`action-${k}`}
+                    className="rounded-lg border border-border bg-surface-2 px-2 py-2 text-xs font-semibold"
+                  >
+                    {ACTION_SHORT[k]}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-muted">
+                None of these change the score. There is no pass button: a match has hundreds, and a
+                scorer counting them would miss the goals — a key pass is the one that set up a shot.
+              </p>
+            </>
+          )}
+
           {panel === "card" && (
             <>
-              <PlayerPicker
+              <JerseyPicker
                 players={match.sides[side].players}
                 selected={cardPlayer}
                 onPick={setCardPlayer}
                 testid="card-picker"
+                side={side === "A" ? "a" : "b"}
                 label="Player"
               />
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -376,19 +432,22 @@ function Scorer({ match }: { match: FootballMatch }) {
 
           {panel === "sub" && (
             <>
-              <PlayerPicker
+              <JerseyPicker
                 players={match.sides[side].players.filter((p) => state.sides[side].onPitch.includes(p.id))}
                 selected={offId}
                 onPick={setOffId}
                 testid="sub-off"
+                side={side === "A" ? "a" : "b"}
                 label="Off"
               />
-              <PlayerPicker
+              <JerseyPicker
                 players={match.sides[side].players.filter((p) => bench(state, side, match.sides[side].players).includes(p.id))}
                 selected={onId}
                 onPick={setOnId}
                 testid="sub-on"
+                side={side === "A" ? "a" : "b"}
                 label="On"
+                emptyNote="Nobody on the bench."
               />
               <button
                 type="button"
@@ -526,42 +585,6 @@ function SidePicker({ match, side, onPick }: { match: FootballMatch; side: Footb
         </button>
       ))}
     </div>
-  );
-}
-
-function PlayerPicker({
-  players,
-  selected,
-  onPick,
-  testid,
-  label,
-}: {
-  players: { id: string; name: string; jersey?: string }[];
-  selected?: string;
-  onPick: (id: string | undefined) => void;
-  testid: string;
-  label: string;
-}) {
-  if (players.length === 0) return null;
-  return (
-    <>
-      <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <div className="mt-1 flex flex-wrap gap-1.5" data-testid={testid}>
-        {players.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => onPick(selected === p.id ? undefined : p.id)}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-              selected === p.id ? "btn-grad text-white" : "border border-border bg-surface-2"
-            }`}
-          >
-            {p.jersey ? `#${p.jersey} ` : ""}
-            {p.name}
-          </button>
-        ))}
-      </div>
-    </>
   );
 }
 

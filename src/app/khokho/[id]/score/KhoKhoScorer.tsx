@@ -5,6 +5,8 @@ import { use, useEffect, useState } from "react";
 import { buildKhoKhoCommentary } from "@/lib/khokho/commentary";
 import { formatClock, formatElapsed, matchClock } from "@/lib/khokho/clock";
 import { batchSurvivedMs, canDeclare, dreamRunsOwed, khoKhoState, runnersOnField } from "@/lib/khokho/engine";
+import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import { KhoKhoRulesEditor } from "@/components/khokho/RulesEditor";
 import { describeKhoKhoRules, inningsOfTurn, turnsInMatch } from "@/lib/khokho/rules";
 import { notableStats } from "@/lib/khokho/stats";
@@ -18,6 +20,7 @@ import {
   recordKhoKhoTechnical,
   recordOut,
   setFirstChaser,
+  setPlayerJersey,
   startKhoKhoMatch,
   toggleKhoKhoClock,
   undoLastKhoKho,
@@ -141,6 +144,21 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
           onToggle={() => run((m) => toggleKhoKhoClock(m, user!))}
         />
 
+        {canScore && (
+          <div className="mt-3 border-t border-border pt-3">
+            <SquadNumbersPanel
+              sides={(["A", "B"] as KhoKhoSide[]).map((s) => ({
+                key: s,
+                name: match.sides[s].name,
+                players: match.sides[s].players,
+              }))}
+              onAssign={(sideKey, playerId, jersey) =>
+                run((m) => setPlayerJersey(m, user!, sideKey as KhoKhoSide, playerId, jersey))
+              }
+            />
+          </div>
+        )}
+
         {!editingRules && (
           <div className="mt-2 flex items-baseline justify-between gap-2">
             <p className="text-xs text-muted">{describeKhoKhoRules(match.rules)}</p>
@@ -224,47 +242,23 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
             {match.rules.dreamRunEnabled ? ` · batch on for ${formatElapsed(survived)}` : ""}
           </p>
 
-          {match.sides[turn.chasing].players.length > 0 && (
-            <>
-              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Chaser</p>
-              <div className="mt-1 flex flex-wrap gap-1.5" data-testid="chaser-picker">
-                {match.sides[turn.chasing].players.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setChaserId(chaserId === p.id ? undefined : p.id)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                      chaserId === p.id ? "btn-grad text-white" : "border border-border bg-surface-2"
-                    }`}
-                  >
-                    {p.jersey ? `#${p.jersey} ` : ""}
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          <JerseyPicker
+            players={match.sides[turn.chasing].players}
+            selected={chaserId}
+            onPick={setChaserId}
+            testid="chaser-picker"
+            side={turn.chasing === "A" ? "a" : "b"}
+            label="Chaser"
+          />
 
-          {match.sides[turn.defending].players.length > 0 && (
-            <>
-              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Runner out</p>
-              <div className="mt-1 flex flex-wrap gap-1.5" data-testid="runner-picker">
-                {match.sides[turn.defending].players.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setRunnerId(runnerId === p.id ? undefined : p.id)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                      runnerId === p.id ? "btn-grad text-white" : "border border-border bg-surface-2"
-                    }`}
-                  >
-                    {p.jersey ? `#${p.jersey} ` : ""}
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          <JerseyPicker
+            players={match.sides[turn.defending].players}
+            selected={runnerId}
+            onPick={setRunnerId}
+            testid="runner-picker"
+            side={turn.defending === "A" ? "a" : "b"}
+            label="Runner out"
+          />
 
           <button
             type="button"

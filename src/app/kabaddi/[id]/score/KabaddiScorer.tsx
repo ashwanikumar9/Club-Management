@@ -5,6 +5,8 @@ import { use, useEffect, useState } from "react";
 import { buildKabaddiCommentary } from "@/lib/kabaddi/commentary";
 import { formatClock, matchClock } from "@/lib/kabaddi/clock";
 import { bonusAvailable, kabaddiState, otherSide } from "@/lib/kabaddi/engine";
+import { JerseyMultiPicker, JerseyPicker } from "@/components/players/JerseyPicker";
+import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { describeKabaddiRules } from "@/lib/kabaddi/rules";
 import { notableStats } from "@/lib/kabaddi/stats";
@@ -15,6 +17,7 @@ import {
   recordRaid,
   recordTechnical,
   setFirstRaider,
+  setPlayerJersey,
   changeKabaddiRules,
   toggleKabaddiClock,
   startKabaddiMatch,
@@ -101,6 +104,21 @@ function Scorer({ match }: { match: KabaddiMatch }) {
           </div>
         ))}
         <MatchClock match={match} canScore={!!canScore} onToggle={() => run((m) => toggleKabaddiClock(m, user!))} />
+
+        {canScore && (
+          <div className="mt-3 border-t border-border pt-3">
+            <SquadNumbersPanel
+              sides={(["A", "B"] as KabaddiSide[]).map((s) => ({
+                key: s,
+                name: match.sides[s].name,
+                players: match.sides[s].players,
+              }))}
+              onAssign={(sideKey, playerId, jersey) =>
+                run((m) => setPlayerJersey(m, user!, sideKey as KabaddiSide, playerId, jersey))
+              }
+            />
+          </div>
+        )}
 
         {!editingRules && (
           <div className="mt-2 flex items-baseline justify-between gap-2">
@@ -199,55 +217,26 @@ function Scorer({ match }: { match: KabaddiMatch }) {
             ))}
           </div>
 
-          {match.sides[raiding].players.length > 0 && (
-            <>
-              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Raider</p>
-              <div className="mt-1 flex flex-wrap gap-1.5" data-testid="raider-picker">
-                {match.sides[raiding].players.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setRaiderId(raiderId === p.id ? undefined : p.id)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                      raiderId === p.id ? "btn-grad text-white" : "border border-border bg-surface-2"
-                    }`}
-                  >
-                    {p.jersey ? `#${p.jersey} ` : ""}
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          <JerseyPicker
+            players={match.sides[raiding].players}
+            selected={raiderId}
+            onPick={setRaiderId}
+            testid="raider-picker"
+            side={raiding === "A" ? "a" : "b"}
+            label="Raider"
+          />
 
-          {match.sides[otherSide(raiding)].players.length > 0 && (
-            <>
-              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">
-                Tackled by <span className="font-normal normal-case">(first name gets the point)</span>
-              </p>
-              <div className="mt-1 flex flex-wrap gap-1.5" data-testid="tackler-picker">
-                {match.sides[otherSide(raiding)].players.map((p) => {
-                  const at = tacklerIds.indexOf(p.id);
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() =>
-                        setTacklerIds(at >= 0 ? tacklerIds.filter((id) => id !== p.id) : [...tacklerIds, p.id])
-                      }
-                      className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                        at >= 0 ? "btn-grad text-white" : "border border-border bg-surface-2"
-                      }`}
-                    >
-                      {at === 0 ? "★ " : at > 0 ? `${at + 1}. ` : ""}
-                      {p.jersey ? `#${p.jersey} ` : ""}
-                      {p.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
+          <JerseyMultiPicker
+            players={match.sides[otherSide(raiding)].players}
+            selected={tacklerIds}
+            onToggle={(id) =>
+              setTacklerIds(tacklerIds.includes(id) ? tacklerIds.filter((x) => x !== id) : [...tacklerIds, id])
+            }
+            testid="tackler-picker"
+            side={otherSide(raiding) === "A" ? "a" : "b"}
+            label="Tackled by"
+            note="The first tapped gets the point; the rest are assists."
+          />
 
           {bonusAvailable(state, match.rules, raiding) && (
             <button

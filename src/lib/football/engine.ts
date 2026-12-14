@@ -146,6 +146,11 @@ export function computeFootballState(
       continue;
     }
 
+    // Player actions change nothing the engine tracks: they are per-player detail, counted in
+    // stats.ts. Skipped explicitly rather than by falling through, so adding another event kind
+    // later cannot be mistaken for a shootout kick.
+    if (event.kind === "action") continue;
+
     const kick: ShootoutKick = event;
     shootout[kick.side].taken += 1;
     if (kick.scored) shootout[kick.side].scored += 1;

@@ -30,6 +30,13 @@ export interface FootballCareer {
   scoringMatches: number;
   /** Hat-tricks: three or more goals in one match, which is the one named milestone football has. */
   hatTricks: number;
+  /** Every shot, goals included. */
+  shots: number;
+  shotsOnTarget: number;
+  saves: number;
+  dribbles: number;
+  keyPasses: number;
+  fouls: number;
 }
 
 export function footballCareer(rowsList: LedgerRows[], cardId: string): FootballCareer {
@@ -47,6 +54,12 @@ export function footballCareer(rowsList: LedgerRows[], cardId: string): Football
     bestMatch: 0,
     scoringMatches: 0,
     hatTricks: 0,
+    shots: 0,
+    shotsOnTarget: 0,
+    saves: 0,
+    dribbles: 0,
+    keyPasses: 0,
+    fouls: 0,
   };
 
   for (const rows of rowsList) {
@@ -74,10 +87,26 @@ export function footballCareer(rowsList: LedgerRows[], cardId: string): Football
         career.shootoutScored += 1;
       } else if (key === "shootout_missed") {
         career.shootoutTaken += 1;
+      } else if (key === "shot_on") {
+        career.shots += 1;
+        career.shotsOnTarget += 1;
+      } else if (key === "shot_off") {
+        career.shots += 1;
+      } else if (key === "save") {
+        career.saves += 1;
+      } else if (key === "dribble") {
+        career.dribbles += 1;
+      } else if (key === "key_pass") {
+        career.keyPasses += 1;
+      } else if (key === "foul") {
+        career.fouls += 1;
       }
     }
 
     career.goals += goalsThisMatch;
+    // A goal is a shot on target too, counted here so the scorer never records both for one kick.
+    career.shots += goalsThisMatch;
+    career.shotsOnTarget += goalsThisMatch;
     career.bestMatch = Math.max(career.bestMatch, goalsThisMatch);
     if (goalsThisMatch > 0) career.scoringMatches += 1;
     // Three in a match. Counted per match from the match's own total rather than from a career

@@ -244,7 +244,7 @@ export function NewMatchForm() {
                           onChange={(next) => updatePlayer(side, i, next)}
                           label={`Side ${side} player ${i + 1}`}
                           sport={sport}
-                          jersey={format === "team"}
+                          jersey
                         />
                       ))}
                       {format === "team" && (

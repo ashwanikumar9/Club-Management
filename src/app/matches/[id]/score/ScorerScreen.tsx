@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { use, useState } from "react";
 import { CommentaryFeed, MatchGate, Scoreboard, matchSubtitle, sideBg, useMatchView } from "@/components/match-ui";
+import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import { Sheet } from "@/components/Sheet";
-import { describePoint, playerName } from "@/lib/rally/commentary";
+import { describePoint } from "@/lib/rally/commentary";
 import { decidingTossDue, intervalDue, other, type MatchState } from "@/lib/rally/engine";
 import { OutcomePicker } from "@/components/OutcomePicker";
 import { MatchSummary } from "@/components/cards/MatchSummary";
@@ -23,6 +25,7 @@ import {
   startMatch,
   undoLast,
   updateSettings,
+  setPlayerJersey,
 } from "@/lib/rally/mutations";
 import { describeRules } from "@/lib/rally/rules";
 import { SPORTS } from "@/lib/rally/sports";
@@ -124,6 +127,18 @@ function Scorer({
       <div className="space-y-4">
         <Header match={match} />
         <Scoreboard match={match} state={state} />
+
+      <SquadNumbersPanel
+        sides={(["A", "B"] as SideKey[]).map((key) => ({
+          key,
+          name: match.sides[key].name,
+          players: match.sides[key].players,
+        }))}
+        onAssign={(sideKey, playerId, jersey) =>
+          setError(updateMatch(match.id, (m) => setPlayerJersey(m, by, sideKey as SideKey, playerId, jersey)))
+        }
+      />
+
         <RulesPanel match={match} state={state} by={by} />
         <TossPanel match={match} by={by} />
         {error && <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
@@ -329,18 +344,13 @@ function Scorer({
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {match.sides[pendingSide].players.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => choosePlayer(p.id)}
-                  className="rounded-xl border border-border bg-surface-2 px-3 py-3 text-left text-sm font-medium"
-                >
-                  {playerName(match, pendingSide, p.id)}
-                </button>
-              ))}
-            </div>
+            <JerseyPicker
+              players={match.sides[pendingSide].players}
+              onPick={(id) => id && choosePlayer(id)}
+              testid="who-picker"
+              side={pendingSide === "A" ? "a" : "b"}
+              label="Who"
+            />
           )}
           <button type="button" onClick={() => setPending(null)} className="btn-grad mt-4 w-full rounded-xl py-3 font-semibold">
             Skip · keep as plain point

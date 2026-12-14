@@ -6,9 +6,12 @@ import { matchClock } from "./clock";
 import type { FootballClockEvent } from "./clock";
 import { footballState, nextShootoutSide, otherSide } from "./engine";
 import { FOOTBALL_RULES, lastPlayingPeriod, periodKind, periodsInMatch } from "./rules";
-import type { FootballEvent, FootballMatch, FootballRules, FootballSide, FootballTeam, GoalKind } from "./types";
+import type { ActionKind, FootballEvent, FootballMatch, FootballRules, FootballSide, FootballTeam, GoalKind } from "./types";
 
-export class FootballError extends Error {}
+import { MutationError } from "../errors/mutation";
+
+/** Refusals the scorer is shown: FootballError is a MutationError so the store surfaces it rather than throwing. */
+export class FootballError extends MutationError {}
 
 const now = () => new Date().toISOString();
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -171,6 +174,48 @@ export function recordGoal(match: FootballMatch, by: string, input: GoalInput): 
   };
 
   return { match: { ...match, events: [...match.events, goal] }, goal };
+}
+
+/**
+ * A player action: a shot, a save, a dribble, a foul.
+ *
+ * None of these change the score, so they are recorded freely and undone freely. They exist so a
+ * player card says something about a player who did not score, which in football is almost everyone
+ * in almost every match.
+ *
+ * There is deliberately no "pass": see the ActionKind comment in ./types.ts.
+ */
+export function recordAction(
+  match: FootballMatch,
+  by: string,
+  input: { side: FootballSide; how: ActionKind; playerId?: string; atMs?: number },
+): FootballMatch {
+  requireLive(match);
+  requireActiveScorer(match, by);
+  if (periodKind(match.rules, match.period) === "shootout") {
+    throw new FootballError("The shootout is on: record kicks rather than actions.");
+  }
+  if (input.playerId && !match.sides[input.side].players.some((p) => p.id === input.playerId)) {
+    throw new FootballError("That player is not in this side's squad.");
+  }
+  return {
+    ...match,
+    events: [
+      ...match.events,
+      {
+        kind: "action",
+        id: newId(),
+        order: nextOrder(match),
+        side: input.side,
+        how: input.how,
+        playerId: input.playerId,
+        period: match.period,
+        atMs: input.atMs ?? clockNow(match),
+        createdAt: now(),
+        createdBy: by,
+      },
+    ],
+  };
 }
 
 /** A booking. A second yellow becomes a sending-off on its own; see the engine. */
@@ -470,3 +515,46 @@ export function toggleFootballClock(match: FootballMatch, by: string): FootballM
 }
 
 export const DEFAULT_FOOTBALL_RULES = FOOTBALL_RULES;
+
+/**
+ * Assigns or clears a player's shirt number.
+ *
+ * The scorer is the person standing at the ground who can see the actual shirts, so they can correct
+ * a number at any point — including after the match, since a scoresheet with the wrong numbers is
+ * worth fixing.
+ *
+ * A number is a label on a player and nothing else: every event already recorded points at the
+ * player's id, so changing a shirt at half time leaves the first half's events exactly where they
+ * were. Passing an empty string clears it, which is how a wrongly entered number is removed.
+ */
+export function setPlayerJersey(
+  match: FootballMatch,
+  by: string,
+  side: FootballSide,
+  playerId: string,
+  jersey: string,
+): FootballMatch {
+  if (!hasFootballAccess(match, by)) throw new FootballError("You don't have scoring access to this match.");
+  const clean = jersey.trim();
+  if (clean && !/^[0-9]{1,3}$/.test(clean)) throw new FootballError("A shirt number is up to three digits.");
+  if (!match.sides[side].players.some((p) => p.id === playerId)) {
+    throw new FootballError("That player is not in this side's squad.");
+  }
+  // Two players in the same shirt is a scoresheet nobody can read, so it is refused rather than
+  // silently allowed and discovered later from the match report.
+  const clash = match.sides[side].players.find((p) => p.id !== playerId && (p.jersey ?? "") === clean);
+  if (clean && clash) throw new FootballError(`${clash.name} already has shirt ${clean}.`);
+
+  return {
+    ...match,
+    sides: {
+      ...match.sides,
+      [side]: {
+        ...match.sides[side],
+        players: match.sides[side].players.map((p) =>
+          p.id === playerId ? { ...p, jersey: clean || undefined } : p,
+        ),
+      },
+    },
+  };
+}

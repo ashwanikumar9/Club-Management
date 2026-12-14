@@ -12,7 +12,7 @@
 import { otherSide, type FootballState, type GoalResult } from "./engine";
 import { footballFullTime } from "./result";
 import { matchMinute, periodLabel, periodKind } from "./rules";
-import type { FootballMatch, FootballSide } from "./types";
+import type { ActionKind, FootballMatch, FootballSide } from "./types";
 
 export interface CommentaryLine {
   id: string;
@@ -87,6 +87,28 @@ function describeGoal(match: FootballMatch, result: GoalResult): { text: string;
   return { text: `${at} GOAL for ${scoring}.`, big: true };
 }
 
+/** One line for a player action. */
+function describeAction(how: ActionKind, subject: string, at: string): string {
+  switch (how) {
+    case "shot_on":
+      return `${at} ${subject} tests the keeper.`;
+    case "shot_off":
+      return `${at} ${subject} shoots wide.`;
+    case "save":
+      return `${at} Saved by ${subject}.`;
+    case "dribble":
+      return `${at} ${subject} beats his man.`;
+    case "key_pass":
+      return `${at} ${subject} carves one open — a chance from it.`;
+    case "foul":
+      return `${at} Foul by ${subject}.`;
+    case "corner":
+      return `${at} Corner won by ${subject}.`;
+    case "offside":
+      return `${at} ${subject} is caught offside.`;
+  }
+}
+
 /**
  * The feed.
  *
@@ -155,6 +177,18 @@ export function buildFootballCommentary(match: FootballMatch, state: FootballSta
             : offPlayer
               ? `${at} ${offPlayer} comes off for ${team}.`
               : `${at} Substitution for ${team}.`;
+      lines.push({ id: event.id, order: event.order, text, big: false, scoreAfter: running });
+      continue;
+    }
+
+    if (event.kind === "action") {
+      const who = playerName(match, event.side, event.playerId);
+      const at = minute(match, event.period, event.atMs);
+      const team = match.sides[event.side].name;
+      const subject = who ?? team;
+      const text = describeAction(event.how, subject, at);
+      // Only the notable ones are highlighted: a feed where every throw-in is bold is a feed nobody
+      // scans. A save and a missed big chance are what people scroll back for.
       lines.push({ id: event.id, order: event.order, text, big: false, scoreAfter: running });
       continue;
     }

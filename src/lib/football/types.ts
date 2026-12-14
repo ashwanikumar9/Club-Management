@@ -39,6 +39,71 @@ export const GOAL_LABEL: Record<GoalKind, string> = {
 export type CardColour = "yellow" | "red";
 
 /**
+ * A player action that is not a goal, a card or a substitution.
+ *
+ * What is here and what is not was decided by what one person can actually count while watching. A
+ * football match contains eight hundred or more passes: a scorer who tried to tally them would miss
+ * the goals, so there is no "pass" action. What there is instead is the **key pass** — the pass that
+ * set up a shot — which is the statistic the professional game publishes for exactly this reason:
+ * there are a handful a match and each one is a moment somebody noticed.
+ *
+ * The rest are the countable ones: shots and whether they were on target, saves, dribbles past an
+ * opponent, fouls, corners and offsides. All optional — a scorer recording only goals still gets a
+ * complete scoresheet, and these add detail rather than being required for one.
+ */
+export type ActionKind =
+  /** A shot on target that did not score. A shot that scored is a goal. */
+  | "shot_on"
+  /** A shot off target or blocked. */
+  | "shot_off"
+  /** A goalkeeper save. */
+  | "save"
+  /** Beat an opponent with the ball. */
+  | "dribble"
+  /** The pass that set up a shot. Football's answer to counting passes. */
+  | "key_pass"
+  /** Conceded a foul. */
+  | "foul"
+  /** Won a corner. */
+  | "corner"
+  /** Caught offside. */
+  | "offside";
+
+export const ACTION_KINDS: ActionKind[] = [
+  "shot_on",
+  "shot_off",
+  "save",
+  "dribble",
+  "key_pass",
+  "foul",
+  "corner",
+  "offside",
+];
+
+export const ACTION_LABEL: Record<ActionKind, string> = {
+  shot_on: "Shot on target",
+  shot_off: "Shot off target",
+  save: "Save",
+  dribble: "Dribble",
+  key_pass: "Key pass",
+  foul: "Foul",
+  corner: "Corner",
+  offside: "Offside",
+};
+
+/** Short label for a crowded button grid. */
+export const ACTION_SHORT: Record<ActionKind, string> = {
+  shot_on: "Shot ✓",
+  shot_off: "Shot ✗",
+  save: "Save",
+  dribble: "Dribble",
+  key_pass: "Key pass",
+  foul: "Foul",
+  corner: "Corner",
+  offside: "Offside",
+};
+
+/**
  * A period of play, 1-based across the match.
  *
  * Periods are numbered rather than named so the clock, the events and the commentary can all key off
@@ -132,6 +197,22 @@ export interface Substitution {
   deletedAt?: string;
 }
 
+/** A player action that does not change the score. */
+export interface PlayerAction {
+  id: string;
+  order: number;
+  side: FootballSide;
+  how: ActionKind;
+  playerId?: string;
+  period: number;
+  atMs?: number;
+  createdAt: string;
+  createdBy: string;
+  undoneAt?: string;
+  undoneBy?: string;
+  deletedAt?: string;
+}
+
 /** One kick of a penalty shootout. */
 export interface ShootoutKick {
   id: string;
@@ -150,6 +231,7 @@ export type FootballEvent =
   | ({ kind: "goal" } & Goal)
   | ({ kind: "card" } & Card)
   | ({ kind: "substitution" } & Substitution)
+  | ({ kind: "action" } & PlayerAction)
   | ({ kind: "shootout" } & ShootoutKick);
 
 export interface FootballPlayer {

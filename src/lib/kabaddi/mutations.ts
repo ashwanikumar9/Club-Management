@@ -8,7 +8,10 @@ import { bonusAvailable, computeKabaddiState, kabaddiState, otherSide } from "./
 import { KABADDI_RULES } from "./rules";
 import type { KabaddiEvent, KabaddiMatch, KabaddiRules, KabaddiSide, KabaddiTeam } from "./types";
 
-export class KabaddiError extends Error {}
+import { MutationError } from "../errors/mutation";
+
+/** Refusals the scorer is shown: KabaddiError is a MutationError so the store surfaces it rather than throwing. */
+export class KabaddiError extends MutationError {}
 
 const now = () => new Date().toISOString();
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -273,3 +276,46 @@ export function toggleKabaddiClock(match: KabaddiMatch, by: string): KabaddiMatc
 }
 
 export const DEFAULT_KABADDI_RULES = KABADDI_RULES;
+
+/**
+ * Assigns or clears a player's shirt number.
+ *
+ * The scorer is the person standing at the ground who can see the actual shirts, so they can correct
+ * a number at any point — including after the match, since a scoresheet with the wrong numbers is
+ * worth fixing.
+ *
+ * A number is a label on a player and nothing else: every event already recorded points at the
+ * player's id, so changing a shirt at half time leaves the first half's events exactly where they
+ * were. Passing an empty string clears it, which is how a wrongly entered number is removed.
+ */
+export function setPlayerJersey(
+  match: KabaddiMatch,
+  by: string,
+  side: KabaddiSide,
+  playerId: string,
+  jersey: string,
+): KabaddiMatch {
+  if (!hasKabaddiAccess(match, by)) throw new KabaddiError("You don't have scoring access to this match.");
+  const clean = jersey.trim();
+  if (clean && !/^[0-9]{1,3}$/.test(clean)) throw new KabaddiError("A shirt number is up to three digits.");
+  if (!match.sides[side].players.some((p) => p.id === playerId)) {
+    throw new KabaddiError("That player is not in this side's squad.");
+  }
+  // Two players in the same shirt is a scoresheet nobody can read, so it is refused rather than
+  // silently allowed and discovered later from the match report.
+  const clash = match.sides[side].players.find((p) => p.id !== playerId && (p.jersey ?? "") === clean);
+  if (clean && clash) throw new KabaddiError(`${clash.name} already has shirt ${clean}.`);
+
+  return {
+    ...match,
+    sides: {
+      ...match.sides,
+      [side]: {
+        ...match.sides[side],
+        players: match.sides[side].players.map((p) =>
+          p.id === playerId ? { ...p, jersey: clean || undefined } : p,
+        ),
+      },
+    },
+  };
+}

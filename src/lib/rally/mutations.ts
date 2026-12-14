@@ -21,7 +21,8 @@ import type {
 } from "./types";
 
 /** Mutations are pure: they take a match and return a new one, or throw a MutationError. */
-export class MutationError extends Error {}
+export { MutationError } from "../errors/mutation";
+import { MutationError } from "../errors/mutation";
 
 export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -540,4 +541,44 @@ export function updateActions(match: Match, by: string, actions: ActionDef[]): M
 
 export function isCorrected(match: Match): boolean {
   return match.history.some((h) => h.kind === "edit" || h.kind === "insert" || h.kind === "delete");
+}
+
+/**
+ * Assigns or clears a player's shirt number in a rally match.
+ *
+ * Volleyball squads wear numbers and a scorer reads them off backs exactly as in football; badminton
+ * and table tennis mostly do not, but a club tournament often pins a number on anyway, and offering
+ * the field costs nothing where it goes unused.
+ *
+ * The same guarantee as the other sports: a number is a label on a player, and every point already
+ * recorded points at the player's id, so correcting a shirt mid-match moves nothing.
+ */
+export function setPlayerJersey(
+  match: Match,
+  by: string,
+  side: SideKey,
+  playerId: string,
+  jersey: string,
+): Match {
+  if (!hasScoringAccess(match, by)) throw new MutationError("You don't have scoring access to this match.");
+  const clean = jersey.trim();
+  if (clean && !/^[0-9]{1,3}$/.test(clean)) throw new MutationError("A shirt number is up to three digits.");
+  if (!match.sides[side].players.some((p) => p.id === playerId)) {
+    throw new MutationError("That player is not in this side's squad.");
+  }
+  const clash = match.sides[side].players.find((p) => p.id !== playerId && (p.jersey ?? "") === clean);
+  if (clean && clash) throw new MutationError(`${clash.name} already has shirt ${clean}.`);
+
+  return {
+    ...match,
+    sides: {
+      ...match.sides,
+      [side]: {
+        ...match.sides[side],
+        players: match.sides[side].players.map((p) =>
+          p.id === playerId ? { ...p, jersey: clean || undefined } : p,
+        ),
+      },
+    },
+  };
 }

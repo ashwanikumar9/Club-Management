@@ -143,6 +143,29 @@ export function projectFootballMatch(match: FootballMatch): LedgerRows {
     });
   }
 
+  // Player actions, so a card can say something about a player who did not score — which in football
+  // is almost everyone in almost every match. Worth zero points: they do not touch the score.
+  for (const event of match.events) {
+    if (event.kind !== "action" || event.undoneAt || event.deletedAt) continue;
+    const player = event.playerId ? match.sides[event.side].players.find((p) => p.id === event.playerId) : undefined;
+    points.push({
+      matchId: match.id,
+      eventId: event.id,
+      ordinal: points.length + 1,
+      setIndex: event.period - 1,
+      side: event.side,
+      points: 0,
+      scoreA: state.score.A,
+      scoreB: state.score.B,
+      actionKey: event.how,
+      actionCredit: event.how === "foul" || event.how === "offside" || event.how === "shot_off" ? "error" : "winner",
+      actorCardId: player?.cardId ?? null,
+      actorName: player?.name ?? null,
+      createdAt: event.createdAt,
+      createdBy: event.createdBy,
+    });
+  }
+
   // Cards, so a disciplinary record exists at all.
   for (const event of match.events) {
     if (event.kind !== "card" || event.undoneAt || event.deletedAt) continue;

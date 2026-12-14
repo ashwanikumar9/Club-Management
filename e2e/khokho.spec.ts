@@ -68,7 +68,7 @@ test("a pole dive and a sky dive are recorded by name", async ({ page }) => {
   await newMatch(page);
   await start(page);
 
-  await page.getByRole("button", { name: /#7 Ramji/ }).click({ force: true });
+  await page.getByRole("button", { name: /Ramji, shirt 7/ }).click({ force: true });
   await out(page, "pole_dive");
   await expect(page.getByTestId("khokho-feed")).toContainText(/POLE DIVE/i);
   await out(page, "sky_dive");

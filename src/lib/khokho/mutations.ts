@@ -8,7 +8,10 @@ import { canDeclare, chasingIn, khoKhoState, otherSide } from "./engine";
 import { KHO_KHO_RULES, turnsInMatch } from "./rules";
 import type { KhoKhoEvent, KhoKhoMatch, KhoKhoRules, KhoKhoSide, KhoKhoTeam, OutKind } from "./types";
 
-export class KhoKhoError extends Error {}
+import { MutationError } from "../errors/mutation";
+
+/** Refusals the scorer is shown: KhoKhoError is a MutationError so the store surfaces it rather than throwing. */
+export class KhoKhoError extends MutationError {}
 
 const now = () => new Date().toISOString();
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -350,3 +353,46 @@ export function toggleKhoKhoClock(match: KhoKhoMatch, by: string): KhoKhoMatch {
 
 export const DEFAULT_KHO_KHO_RULES = KHO_KHO_RULES;
 export { turnLengthMs };
+
+/**
+ * Assigns or clears a player's shirt number.
+ *
+ * The scorer is the person standing at the ground who can see the actual shirts, so they can correct
+ * a number at any point — including after the match, since a scoresheet with the wrong numbers is
+ * worth fixing.
+ *
+ * A number is a label on a player and nothing else: every event already recorded points at the
+ * player's id, so changing a shirt at half time leaves the first half's events exactly where they
+ * were. Passing an empty string clears it, which is how a wrongly entered number is removed.
+ */
+export function setPlayerJersey(
+  match: KhoKhoMatch,
+  by: string,
+  side: KhoKhoSide,
+  playerId: string,
+  jersey: string,
+): KhoKhoMatch {
+  if (!hasKhoKhoAccess(match, by)) throw new KhoKhoError("You don't have scoring access to this match.");
+  const clean = jersey.trim();
+  if (clean && !/^[0-9]{1,3}$/.test(clean)) throw new KhoKhoError("A shirt number is up to three digits.");
+  if (!match.sides[side].players.some((p) => p.id === playerId)) {
+    throw new KhoKhoError("That player is not in this side's squad.");
+  }
+  // Two players in the same shirt is a scoresheet nobody can read, so it is refused rather than
+  // silently allowed and discovered later from the match report.
+  const clash = match.sides[side].players.find((p) => p.id !== playerId && (p.jersey ?? "") === clean);
+  if (clean && clash) throw new KhoKhoError(`${clash.name} already has shirt ${clean}.`);
+
+  return {
+    ...match,
+    sides: {
+      ...match.sides,
+      [side]: {
+        ...match.sides[side],
+        players: match.sides[side].players.map((p) =>
+          p.id === playerId ? { ...p, jersey: clean || undefined } : p,
+        ),
+      },
+    },
+  };
+}

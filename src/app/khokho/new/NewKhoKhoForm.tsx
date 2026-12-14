@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { SquadDraftNumbers } from "@/components/players/SquadDraftNumbers";
 import { parseSquad } from "@/lib/players/squad";
 import { KhoKhoRulesEditor } from "@/components/khokho/RulesEditor";
 import { KHO_KHO_PRESETS } from "@/lib/khokho/rules";
@@ -116,6 +117,8 @@ export function NewKhoKhoForm() {
           placeholder={`${a || "Team A"} squad`}
           className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm"
         />
+
+        <SquadDraftNumbers text={squadA} onChange={setSquadA} side="a" label={a || "Home"} testid="squad-a-numbers" />
         <textarea
           value={squadB}
           onChange={(e) => setSquadB(e.target.value)}
@@ -124,6 +127,8 @@ export function NewKhoKhoForm() {
           placeholder={`${b || "Team B"} squad`}
           className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm"
         />
+
+        <SquadDraftNumbers text={squadB} onChange={setSquadB} side="b" label={b || "Away"} testid="squad-b-numbers" />
       </div>
 
       <div className="space-y-2">
