@@ -9,17 +9,20 @@ import { ScoreCard } from "@/components/cards/ScoreCard";
 import { canEditCard, ownsCard } from "@/lib/players/cards";
 import { playerStats, type Appearance } from "@/lib/players/stats";
 
-import { useMatches, usePlayer, usePlayerContacts, useKabaddiMatches, useKhoKhoMatches, useTies, useTournaments, useUser } from "@/lib/store";
+import { useMatches, usePlayer, usePlayerContacts, useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournaments, useUser } from "@/lib/store";
 import { KabaddiCard } from "@/components/cards/KabaddiCard";
 import { KhoKhoCard } from "@/components/cards/KhoKhoCard";
+import { FootballCard } from "@/components/cards/FootballCard";
 import { RecordTable } from "@/components/cards/RecordTable";
 import { effectiveLevel } from "@/lib/integrity/levels";
 import { ORGANISER_VERIFICATIONS } from "@/lib/integrity/verified";
 import { projectMatch } from "@/lib/ledger/projection";
 import { projectKabaddiMatch } from "@/lib/ledger/kabaddi-projection";
 import { projectKhoKhoMatch } from "@/lib/ledger/khokho-projection";
+import { projectFootballMatch } from "@/lib/ledger/football-projection";
 import { kabaddiCareer } from "@/lib/ledger/kabaddi-career";
 import { khoKhoCareer } from "@/lib/ledger/khokho-career";
+import { footballCareer } from "@/lib/ledger/football-career";
 import { playerRecord } from "@/lib/ledger/record";
 import { SPORT_LABEL } from "@/lib/sports";
 
@@ -33,6 +36,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   const tournaments = useTournaments();
   const kabaddiMatches = useKabaddiMatches();
   const khoKhoMatches = useKhoKhoMatches();
+  const footballMatches = useFootballMatches();
   const contacts = usePlayerContacts();
   const user = useUser();
   const [editing, setEditing] = useState(false);
@@ -68,6 +72,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
     ...safely(Object.values(matches).filter((m) => m.status === "closed"), projectMatch),
     ...safely(Object.values(kabaddiMatches ?? {}).filter((m) => m.status === "closed"), projectKabaddiMatch),
     ...safely(Object.values(khoKhoMatches ?? {}).filter((m) => m.status === "closed"), projectKhoKhoMatch),
+    ...safely(Object.values(footballMatches ?? {}).filter((m) => m.status === "closed"), projectFootballMatch),
   ];
   const record = playerRecord(projected, card.id, (rows) => {
     const tournament = rows.match.tournamentId ? byId[rows.match.tournamentId] : undefined;
@@ -101,6 +106,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       <RecordTable rows={record.byLevel} caption="Record by level" kind="level" />
       <KabaddiCard career={kabaddiCareer(projected, card.id)} />
       <KhoKhoCard career={khoKhoCareer(projected, card.id)} />
+      <FootballCard career={footballCareer(projected, card.id)} />
       {record.bySport.length > 1 && <RecordTable rows={record.bySport} caption="Record by sport" kind="sport" />}
 
       <Matches title="Playing now" list={stats.live} />

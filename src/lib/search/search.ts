@@ -16,6 +16,9 @@ import { kabaddiState } from "../kabaddi/engine";
 import type { KabaddiMatch } from "../kabaddi/types";
 import { khoKhoState } from "../khokho/engine";
 import type { KhoKhoMatch } from "../khokho/types";
+import { footballState } from "../football/engine";
+import { footballResult } from "../football/result";
+import type { FootballMatch } from "../football/types";
 import { matchState } from "../rally/engine";
 import type { Meet } from "../meet/types";
 import type { PlayerCard } from "../players/cards";
@@ -40,6 +43,7 @@ export interface SearchIndex {
   /** Kabaddi matches live in their own collection, so they arrive separately. */
   kabaddi?: KabaddiMatch[];
   khokho?: KhoKhoMatch[];
+  football?: FootballMatch[];
   tournaments: Tournament[];
   meets: Meet[];
   teams: Team[];
@@ -166,6 +170,38 @@ function khoKhoCandidates(matches: KhoKhoMatch[]): Candidate[] {
   });
 }
 
+function footballCandidates(matches: FootballMatch[]): Candidate[] {
+  return candidatesFrom(matches, (match) => {
+    const state = footballState(match);
+    const live = match.status === "live";
+    // A closed football match shows its full result, penalties and all: "2–2 (Patna won 4–3 on
+    // penalties)" is the thing a searcher is looking for, and "2–2" alone would read as unfinished.
+    const subtitle = live
+      ? `Live · ${state.score.A}–${state.score.B}`
+      : match.status === "closed"
+        ? `Result · ${footballResult(match, state).text}`
+        : "Upcoming";
+    return {
+      id: match.id,
+      kind: "match" as const,
+      title: `${match.sides.A.name} v ${match.sides.B.name}`,
+      subtitle: `Football · ${subtitle}`,
+      href: `/football/${match.id}`,
+      sport: "football" as const,
+      tournamentId: match.tournament?.id ?? null,
+      live,
+      haystack: [
+        match.sides.A.name,
+        match.sides.B.name,
+        match.title,
+        match.venue,
+        ...match.sides.A.players.map((p) => p.name),
+        ...match.sides.B.players.map((p) => p.name),
+      ],
+    };
+  });
+}
+
 /**
  * Builds one candidate per document, dropping any document that cannot be read.
  *
@@ -245,6 +281,7 @@ function buildCandidates(index: SearchIndex): Candidate[] {
     ...matchCandidates(index.matches),
     ...kabaddiCandidates(index.kabaddi ?? []),
     ...khoKhoCandidates(index.khokho ?? []),
+    ...footballCandidates(index.football ?? []),
   ];
 }
 

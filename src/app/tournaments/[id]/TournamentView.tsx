@@ -34,7 +34,7 @@ import {
   canManageTournament,
 } from "@/lib/tournament/mutations";
 import type { Fixture, Tournament } from "@/lib/tournament/types";
-import { runTournamentAction, updateTournament, useMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournament, useUser } from "@/lib/store";
+import { runTournamentAction, updateTournament, useMatches, useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournament, useUser } from "@/lib/store";
 import { tieSystem } from "@/lib/tie/systems";
 import { suggestedGroups, suggestedSeeds } from "@/lib/tournament/presets";
 import { RANKINGS, type RankingKey } from "@/lib/tournament/ranking";
@@ -43,6 +43,7 @@ import { displayIdentity } from "@/lib/identity";
 import { isRallySport, rallySportOf, SPORT_LABEL } from "@/lib/sports";
 import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
 import { KHO_KHO_RULES, describeKhoKhoRules } from "@/lib/khokho/rules";
+import { FOOTBALL_RULES, describeFootballRules } from "@/lib/football/rules";
 
 /**
  * The rules line for a tournament outside the rally family.
@@ -54,6 +55,7 @@ import { KHO_KHO_RULES, describeKhoKhoRules } from "@/lib/khokho/rules";
  */
 function describeNonRallyRules(t: Tournament): string {
   if (t.sport === "kho_kho") return describeKhoKhoRules(t.khoKhoRules ?? KHO_KHO_RULES);
+  if (t.sport === "football") return describeFootballRules(t.footballRules ?? FOOTBALL_RULES);
   return describeKabaddiRules(t.kabaddiRules ?? KABADDI_RULES);
 }
 
@@ -71,7 +73,8 @@ export function TournamentView({ params }: { params: Promise<{ id: string }> }) 
   // event. That is worth loading two more collections on a page that may not need them.
   const kabaddi = useKabaddiMatches();
   const khokho = useKhoKhoMatches();
-  if (t === undefined || matches === null || ties === null || kabaddi === null || khokho === null)
+  const football = useFootballMatches();
+  if (t === undefined || matches === null || ties === null || kabaddi === null || khokho === null || football === null)
     return <p className="py-10 text-center text-muted">Loading…</p>;
   if (t === null)
     return (
@@ -82,7 +85,7 @@ export function TournamentView({ params }: { params: Promise<{ id: string }> }) 
         </Link>
       </div>
     );
-  return <View t={t} data={{ matches, ties, kabaddi, khokho }} />;
+  return <View t={t} data={{ matches, ties, kabaddi, khokho, football }} />;
 }
 
 function View({ t, data }: { t: Tournament; data: Data }) {
@@ -248,7 +251,7 @@ function PhaseBar({
           onClick={() => {
             const err = run((x, all) => {
               const r = generateFixtures(x, user, all);
-              return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho };
+              return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
             });
             if (!err) onAdvanced(t.structure === "knockout" ? "knockout" : "groups");
           }}
@@ -275,7 +278,7 @@ function PhaseBar({
               onClick={() => {
                 const err = run((x, all) => {
                   const r = startKnockout(x, user, all);
-                  return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho };
+                  return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
                 });
                 if (!err) onAdvanced("knockout");
               }}
@@ -427,7 +430,7 @@ function EntriesTab({
               onSubmit={(key) =>
                 runTournamentAction(t.id, (x, all) => {
                   const r = addTournamentScorer(x, all, user, key);
-                  return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho };
+                  return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
                 })
               }
             />

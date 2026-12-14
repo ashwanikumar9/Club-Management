@@ -22,6 +22,8 @@ import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
 import { KhoKhoRulesEditor } from "@/components/khokho/RulesEditor";
 import { KHO_KHO_RULES, describeKhoKhoRules } from "@/lib/khokho/rules";
+import { FootballRulesEditor } from "@/components/football/RulesEditor";
+import { FOOTBALL_RULES, describeFootballRules } from "@/lib/football/rules";
 
 export const STRUCTURES: { key: Structure; title: string; text: string }[] = [
   { key: "league", title: "League", text: "Everyone plays everyone. The points table decides the winner." },
@@ -50,12 +52,14 @@ export function TournamentForm() {
   // Every fixture in the tournament is created with these, and a scorer can still change one match.
   const [kabaddiRules, setKabaddiRules] = useState(KABADDI_RULES);
   const [khoKhoRules, setKhoKhoRules] = useState(KHO_KHO_RULES);
+  const [footballRules, setFootballRules] = useState(FOOTBALL_RULES);
   const [template, setTemplate] = useState<string | null>(null);
   const [format, setFormat] = useState<MatchFormat>("singles");
   const [structure, setStructure] = useState<Structure>("groups_knockout");
   const [rules, setRules] = useState<RallyRules>(SPORTS.badminton.rules);
   const [ranking, setRanking] = useState<RankingKey>(OFFICIAL_RANKING.badminton);
   const [win, setWin] = useState("2");
+  const [draw, setDraw] = useState("1");
   const [loss, setLoss] = useState("0");
   const [legs, setLegs] = useState<1 | 2>(1);
   const [venue, setVenue] = useState("");
@@ -72,6 +76,7 @@ export function TournamentForm() {
   // Rally configuration; kabaddi and kho-kho have none and take their own rules below.
   const config = isRallySport(sport) ? SPORTS[sport] : undefined;
   const ties = usesTies({ sport, format });
+  const canDraw = !isRallySport(sport);
 
   if (!user) {
     return (
@@ -86,6 +91,17 @@ export function TournamentForm() {
     setSport(next);
     if (isRallySport(next)) setRules(SPORTS[next].rules);
     setRanking(OFFICIAL_RANKING[next]);
+    // Football's 3-1-0 is the convention everywhere the sport is played, so picking football sets it
+    // rather than leaving the organiser to notice that a win is worth two. Still editable.
+    if (next === "football") {
+      setWin("3");
+      setDraw("1");
+      setLoss("0");
+    } else {
+      setWin("2");
+      setDraw("1");
+      setLoss("0");
+    }
     setSystem("");
     setTemplate(null);
     setRulesKey((k) => k + 1);
@@ -109,7 +125,11 @@ export function TournamentForm() {
   }
 
   function submit() {
-    const points = { win: Number(win), loss: Number(loss) };
+    // A draw value is stored only for sports that can draw. Writing one for badminton would put a
+    // number in the document that nothing will ever read.
+    const points = canDraw
+      ? { win: Number(win), draw: Number(draw), loss: Number(loss) }
+      : { win: Number(win), loss: Number(loss) };
     if (ranking === "custom" && (!Number.isInteger(points.win) || !Number.isInteger(points.loss) || points.win <= points.loss)) {
       setError("Points for a win must be a whole number higher than points for a loss.");
       return;
@@ -136,6 +156,7 @@ export function TournamentForm() {
         // screen, the summary updates, and the tournament is created with the standard rules.
         kabaddiRules: sport === "kabaddi" ? kabaddiRules : undefined,
         khoKhoRules: sport === "kho_kho" ? khoKhoRules : undefined,
+        footballRules: sport === "football" ? footballRules : undefined,
       });
       saveTournament(t);
       router.push(`/tournaments/${t.id}`);
@@ -153,7 +174,9 @@ export function TournamentForm() {
       ? (matchingPreset(sport as never, rules)?.label ?? describeRules(rules, config.setLabel))
       : sport === "kho_kho"
         ? describeKhoKhoRules(khoKhoRules)
-        : describeKabaddiRules(kabaddiRules),
+        : sport === "football"
+          ? describeFootballRules(footballRules)
+          : describeKabaddiRules(kabaddiRules),
     structure !== "knockout" ? `${RANKINGS[ranking].label} table` : null,
     structure !== "league" && thirdPlace ? "third-place match" : null,
   ].filter(Boolean);
@@ -316,6 +339,8 @@ export function TournamentForm() {
               />
             ) : sport === "kho_kho" ? (
               <KhoKhoRulesEditor rules={khoKhoRules} onChange={setKhoKhoRules} />
+            ) : sport === "football" ? (
+              <FootballRulesEditor rules={footballRules} onChange={setFootballRules} />
             ) : (
               <KabaddiRulesEditor rules={kabaddiRules} onChange={setKabaddiRules} />
             )}
@@ -339,15 +364,21 @@ export function TournamentForm() {
               <p className="text-xs text-muted">
                 {RANKINGS[ranking].points} {RANKINGS[ranking].order}.
               </p>
-              {ranking === "custom" && (
-                <div className="grid grid-cols-2 gap-3">
+              {(ranking === "custom" || ranking === "football") && (
+                <div className={`grid gap-3 ${canDraw ? "grid-cols-3" : "grid-cols-2"}`}>
                   <label className="block">
-                    <span className="mb-1 block text-sm font-medium">Points for a win</span>
-                    <input type="number" inputMode="numeric" value={win} onChange={(e) => setWin(e.target.value)} />
+                    <span className="mb-1 block text-sm font-medium">Win</span>
+                    <input type="number" inputMode="numeric" value={win} onChange={(e) => setWin(e.target.value)} data-testid="points-win" />
                   </label>
+                  {canDraw && (
+                    <label className="block">
+                      <span className="mb-1 block text-sm font-medium">Draw</span>
+                      <input type="number" inputMode="numeric" value={draw} onChange={(e) => setDraw(e.target.value)} data-testid="points-draw" />
+                    </label>
+                  )}
                   <label className="block">
-                    <span className="mb-1 block text-sm font-medium">Points for a loss</span>
-                    <input type="number" inputMode="numeric" value={loss} onChange={(e) => setLoss(e.target.value)} />
+                    <span className="mb-1 block text-sm font-medium">Loss</span>
+                    <input type="number" inputMode="numeric" value={loss} onChange={(e) => setLoss(e.target.value)} data-testid="points-loss" />
                   </label>
                 </div>
               )}

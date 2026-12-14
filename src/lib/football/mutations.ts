@@ -333,6 +333,72 @@ const periodName = (match: FootballMatch): string => {
   return `Period ${match.period}`;
 };
 
+/**
+ * Adds extra time to a level match that was not set up to play it.
+ *
+ * Competitions decide this differently and often late: a league match that turns into a play-off, a
+ * school final nobody expected to be level, an organiser who set the match up as a group game. So
+ * rather than making the scorer re-create the match under different rules, extra time can be added
+ * to the one being played — and because it is added as a rules change, the extra periods are scored
+ * by exactly the same engine and counted in exactly the same totals.
+ *
+ * Refused when the sides are not level, because extra time exists only to separate them.
+ */
+export function addExtraTime(match: FootballMatch, by: string): FootballMatch {
+  if (!hasFootballAccess(match, by)) throw new FootballError("You don't have scoring access to this match.");
+  if (match.status === "closed") throw new FootballError("Re-open the match to add extra time.");
+  if (match.rules.extraTime) throw new FootballError("This match already plays extra time.");
+  if (periodKind(match.rules, match.period) === "shootout") {
+    throw new FootballError("The shootout has started, so extra time can no longer be added.");
+  }
+  const state = footballState(match);
+  if (state.leader !== null) throw new FootballError("The sides are not level, so there is no extra time to play.");
+
+  const rules = { ...match.rules, extraTime: true };
+  return audit({ ...match, rules }, "rules", by, "Extra time added");
+}
+
+/**
+ * Adds a penalty shootout to a level match that was not set up to play one.
+ *
+ * The counterpart to `addExtraTime`, and the one a knockout actually needs: a final that is level
+ * with no shootout in its rules has no way to finish at all.
+ */
+export function addPenaltyShootout(match: FootballMatch, by: string): FootballMatch {
+  if (!hasFootballAccess(match, by)) throw new FootballError("You don't have scoring access to this match.");
+  if (match.status === "closed") throw new FootballError("Re-open the match to add penalties.");
+  if (match.rules.penaltyShootout) throw new FootballError("This match already plays penalties.");
+  const state = footballState(match);
+  if (state.leader !== null) throw new FootballError("The sides are not level, so there are no penalties to take.");
+
+  const rules = { ...match.rules, penaltyShootout: true };
+  return audit({ ...match, rules }, "rules", by, "Penalty shootout added");
+}
+
+/**
+ * Moves a level match straight to penalties, skipping extra time.
+ *
+ * The AIFF sub-junior format does exactly this, and so does most school and district football: there
+ * is no appetite for thirty more minutes on a Sunday afternoon. Separate from `nextPeriod` because
+ * that walks through the periods in order, which is the right behaviour when extra time is being
+ * played and the wrong one when it is being skipped.
+ */
+export function goToPenalties(match: FootballMatch, by: string): FootballMatch {
+  requireLive(match);
+  requireActiveScorer(match, by);
+  const state = footballState(match);
+  if (state.leader !== null) throw new FootballError("The sides are not level, so there are no penalties to take.");
+  if (match.period < Math.max(1, match.rules.halves)) {
+    throw new FootballError("Normal time is not over yet.");
+  }
+  if (periodKind(match.rules, match.period) === "shootout") throw new FootballError("The shootout has already started.");
+
+  const rules = match.rules.penaltyShootout ? match.rules : { ...match.rules, penaltyShootout: true };
+  const stopped = stopClock({ ...match, rules }, by);
+  const next = { ...stopped, period: lastPlayingPeriod(rules) + 1 };
+  return audit(next, "period", by, "Penalty shootout started");
+}
+
 export function closeFootballMatch(match: FootballMatch, by: string, outcome?: FootballMatch["outcome"]): FootballMatch {
   if (!hasFootballAccess(match, by)) throw new FootballError("You don't have scoring access to this match.");
   if (match.status === "closed") throw new FootballError("This match is already closed.");

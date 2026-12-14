@@ -10,6 +10,8 @@ import { projectKabaddiMatch } from "../ledger/kabaddi-projection";
 import type { KabaddiMatch } from "../kabaddi/types";
 import { projectKhoKhoMatch } from "../ledger/khokho-projection";
 import type { KhoKhoMatch } from "../khokho/types";
+import { projectFootballMatch } from "../ledger/football-projection";
+import type { FootballMatch } from "../football/types";
 import { projectMatch, type LedgerRows } from "../ledger/projection";
 import type { Match } from "../rally/types";
 
@@ -64,6 +66,11 @@ export async function loadClosedMatchRows(options: LoadOptions = {}): Promise<Le
   add(
     await load<KhoKhoMatch>("khokho", limit),
     projectKhoKhoMatch,
+    (m) => !options.tournamentId || m.tournament?.id === options.tournamentId,
+  );
+  add(
+    await load<FootballMatch>("football", limit),
+    projectFootballMatch,
     (m) => !options.tournamentId || m.tournament?.id === options.tournamentId,
   );
 

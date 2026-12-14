@@ -126,6 +126,7 @@ export function FixtureCard({
   const tie = fixture.tieId ? data.ties[fixture.tieId] : undefined;
   const kabaddiMatch = fixture.kabaddiId ? data.kabaddi?.[fixture.kabaddiId] : undefined;
   const khoKhoMatch = fixture.khoKhoId ? data.khokho?.[fixture.khoKhoId] : undefined;
+  const footballMatch = fixture.footballId ? data.football?.[fixture.footballId] : undefined;
   const sides = resolveSides(fixture, t.fixtures, data);
   const winner = fixtureWinner(fixture, t.fixtures, data);
   const outcome = fixtureOutcome(fixture, data);
@@ -140,7 +141,9 @@ export function FixtureCard({
         ? `/kabaddi/${kabaddiMatch.id}`
         : khoKhoMatch
           ? `/khokho/${khoKhoMatch.id}`
-          : undefined;
+          : footballMatch
+            ? `/football/${footballMatch.id}`
+            : undefined;
 
   const placeholder = (side: "a" | "b") => {
     const source = fixture[side];

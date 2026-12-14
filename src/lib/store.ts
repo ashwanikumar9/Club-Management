@@ -32,6 +32,7 @@ import { joinTeam, type Team } from "./teams/teams";
 import type { Tie } from "./tie/types";
 import type { KabaddiMatch } from "./kabaddi/types";
 import type { KhoKhoMatch } from "./khokho/types";
+import type { FootballMatch } from "./football/types";
 import type { Data } from "./tournament/engine";
 import { syncTournament } from "./tournament/mutations";
 import type { Tournament } from "./tournament/types";
@@ -487,12 +488,14 @@ const ties = collection<Tie>("ties", "cm.ties.v1");
 const kabaddi = collection<KabaddiMatch>("kabaddi", "cm.kabaddi.v1");
 // Kho-kho likewise: a turn-by-turn log of runners put out is a third document shape again.
 const khokho = collection<KhoKhoMatch>("khokho", "cm.khokho.v1");
+// Football likewise: goals, cards and substitutions over periods is a fourth document shape again.
+const football = collection<FootballMatch>("football", "cm.football.v1");
 const players = collection<PlayerCard>("players", "cm.players.v1");
 const meets = collection<Meet>("meets", "cm.meets.v1");
 const teams = collection<Team>("teams", "cm.teams.v1");
 // Every synced collection. Leaving one out is silent: it still works on the device that scored the
 // match, because the local copy is written either way, and only fails for everyone else.
-const all = [matches, tournaments, ties, kabaddi, khokho, players, meets, teams];
+const all = [matches, tournaments, ties, kabaddi, khokho, football, players, meets, teams];
 
 let remoteStarted = false;
 
@@ -625,6 +628,7 @@ const readData = (): Data => ({
   ties: ties.read(),
   kabaddi: kabaddi.read(),
   khokho: khokho.read(),
+  football: football.read(),
 });
 
 export interface ActionResult<T> {
@@ -635,6 +639,8 @@ export interface ActionResult<T> {
   kabaddiMatches?: KabaddiMatch[];
   /** Kho-kho matches created or changed by the action. */
   khoKhoMatches?: KhoKhoMatch[];
+  /** Football matches created or changed by the action. */
+  footballMatches?: FootballMatch[];
   /** Matches / ties that no longer belong anywhere (e.g. a deleted fixture). */
   deleteMatches?: string[];
   deleteTies?: string[];
@@ -664,6 +670,7 @@ function runAction<T extends Versioned>(
       ties.saveMany(result.ties ?? []);
       kabaddi.saveMany(result.kabaddiMatches ?? []);
       khokho.saveMany(result.khoKhoMatches ?? []);
+      football.saveMany(result.footballMatches ?? []);
       for (const id of result.deleteMatches ?? []) matches.remove(id);
       for (const id of result.deleteTies ?? []) ties.remove(id);
       afterSaved?.();
@@ -734,6 +741,31 @@ export function updateKhoKhoMatch(id: string, mutation: (m: KhoKhoMatch) => KhoK
   // As with kabaddi: closing is the moment the record stops changing and starts being read, so this
   // is the last good moment to send anything still owed, while the scorer is still standing there.
   if (!message && khokho.read()[id]?.status === "closed") flushPending();
+  return message;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Football
+
+export function useFootballMatches(): Collection<FootballMatch> | null {
+  return useSyncExternalStore(subscribe, football.get, () => null);
+}
+
+export function useFootballMatch(id: string): FootballMatch | null | undefined {
+  const all = useFootballMatches();
+  if (!all) return undefined;
+  return all[id] ?? null;
+}
+
+export const saveFootballMatch = (match: FootballMatch) => void football.saveMany([match]);
+
+/** Applies a change to a football match; returns an error message instead of throwing. */
+export function updateFootballMatch(id: string, mutation: (m: FootballMatch) => FootballMatch): string | null {
+  if (!football.read()[id]) return "Match not found.";
+  const message = runAction(football, id, (m) => ({ item: mutation(m) }));
+  // As with the other sports: closing is when the record stops changing and starts being read, so it
+  // is the last good moment to send anything still owed while the scorer is standing there.
+  if (!message && football.read()[id]?.status === "closed") flushPending();
   return message;
 }
 

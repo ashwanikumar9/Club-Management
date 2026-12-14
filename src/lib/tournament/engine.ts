@@ -8,6 +8,8 @@ import { kabaddiState } from "../kabaddi/engine";
 import type { KabaddiMatch } from "../kabaddi/types";
 import { khoKhoState } from "../khokho/engine";
 import type { KhoKhoMatch } from "../khokho/types";
+import { footballState } from "../football/engine";
+import type { FootballMatch } from "../football/types";
 
 export type { StandingRow } from "./ranking";
 
@@ -154,6 +156,8 @@ export interface Data {
   kabaddi?: Record<string, KabaddiMatch>;
   /** Kho-kho matches, likewise. */
   khokho?: Record<string, KhoKhoMatch>;
+  /** Football matches, likewise. */
+  football?: Record<string, FootballMatch>;
 }
 
 /** Result of a fixture, whether it is a single match or a team tie. */
@@ -236,7 +240,36 @@ function khoKhoOutcome(match: KhoKhoMatch): FixtureOutcome {
   };
 }
 
+/**
+ * A football fixture read as a tournament outcome.
+ *
+ * The one that is not like the others: a football match can be DRAWN, so `winner` is genuinely null
+ * much of the time, and a match won on penalties is still a draw here — the shootout decides who
+ * progresses, not who won. `points` carries goals, which is what gives the table its goal
+ * difference.
+ */
+function footballOutcome(match: FootballMatch): FixtureOutcome {
+  const state = footballState(match);
+  const win = (side: "A" | "B") => (state.leader === side ? 1 : 0);
+  return {
+    entries: { A: match.entryIds?.A, B: match.entryIds?.B },
+    status: match.status,
+    winner: state.leader,
+    score: { A: win("A"), B: win("B") },
+    games: { A: win("A"), B: win("B") },
+    points: state.score,
+    kind: match.status === "closed" && match.outcome?.type === "forfeit" ? "walkover" : undefined,
+    team: false,
+    setsToWin: 1,
+    setPoints: 0,
+  };
+}
+
 export function fixtureOutcome(fixture: Fixture, data: Data): FixtureOutcome {
+  if (fixture.footballId) {
+    const match = data.football?.[fixture.footballId];
+    return match ? footballOutcome(match) : NONE;
+  }
   if (fixture.khoKhoId) {
     const match = data.khokho?.[fixture.khoKhoId];
     return match ? khoKhoOutcome(match) : NONE;

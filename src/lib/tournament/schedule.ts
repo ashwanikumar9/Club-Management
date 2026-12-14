@@ -6,6 +6,7 @@ import { fixtureOutcome, isByeFixture, resolveSides, type Data } from "./engine"
 import type { Entry, EntryPlayer, Fixture, Schedule, Tournament } from "./types";
 import type { KabaddiMatch } from "../kabaddi/types";
 import type { KhoKhoMatch } from "../khokho/types";
+import type { FootballMatch } from "../football/types";
 
 // ---------------------------------------------------------------------------------------------------------
 // Times
@@ -178,12 +179,20 @@ export function applySchedules(
   t: Tournament,
   data: Data,
   schedules: Map<string, Schedule | undefined>,
-): { tournament: Tournament; matches: Match[]; ties: Tie[]; kabaddi: KabaddiMatch[]; khokho: KhoKhoMatch[] } {
+): {
+  tournament: Tournament;
+  matches: Match[];
+  ties: Tie[];
+  kabaddi: KabaddiMatch[];
+  khokho: KhoKhoMatch[];
+  football: FootballMatch[];
+} {
   const fixtures = t.fixtures.map((f) => (schedules.has(f.id) ? { ...f, schedule: schedules.get(f.id) } : f));
   const matches: Match[] = [];
   const ties: Tie[] = [];
   const kabaddi: KabaddiMatch[] = [];
   const khokho: KhoKhoMatch[] = [];
+  const football: FootballMatch[] = [];
   for (const f of fixtures) {
     if (!schedules.has(f.id)) continue;
     if (f.matchId) {
@@ -202,8 +211,12 @@ export function applySchedules(
       const k = data.khokho?.[f.khoKhoId];
       if (k && k.status !== "closed") khokho.push({ ...k, schedule: f.schedule });
     }
+    if (f.footballId) {
+      const k = data.football?.[f.footballId];
+      if (k && k.status !== "closed") football.push({ ...k, schedule: f.schedule });
+    }
   }
-  return { tournament: { ...t, fixtures }, matches, ties, kabaddi, khokho };
+  return { tournament: { ...t, fixtures }, matches, ties, kabaddi, khokho, football };
 }
 
 function requireOrganiser(t: Tournament, by: string) {
