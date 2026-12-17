@@ -26,6 +26,7 @@ export interface SummaryEvent {
 
 export function SummaryTab({
   result,
+  insights,
   periods,
   events,
   awards,
@@ -33,6 +34,8 @@ export function SummaryTab({
 }: {
   /** The one-line result, already written by the sport's own result code. */
   result?: string;
+  /** What a commentator would point out — counts, never characterisations. */
+  insights?: { id: string; text: string }[];
   /** Half-time, turn-by-turn, set-by-set: the score at each staging post. */
   periods?: { label: string; score: string }[];
   events: SummaryEvent[];
@@ -46,6 +49,18 @@ export function SummaryTab({
         <p className="mb-4 rounded-xl border-2 border-accent bg-accent/10 p-3 text-sm font-semibold" data-testid="summary-result">
           {result}
         </p>
+      )}
+
+      {insights && insights.length > 0 && (
+        <TabSection title="Worth noting" testid="summary-insights">
+          <ul className="space-y-1.5">
+            {insights.map((i) => (
+              <li key={i.id} className="rounded-xl border border-border bg-surface px-3 py-2 text-sm">
+                {i.text}
+              </li>
+            ))}
+          </ul>
+        </TabSection>
       )}
 
       {periods && periods.length > 0 && (

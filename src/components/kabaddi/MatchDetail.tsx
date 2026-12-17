@@ -20,10 +20,12 @@ import { matchPlayerStats } from "@/lib/kabaddi/stats";
 import {
   kabaddiAwards,
   kabaddiHalfScores,
+  kabaddiInsights,
   kabaddiKeyRaids,
   kabaddiRaidRows,
   kabaddiResultText,
   kabaddiTeamStats,
+  type RaidAward,
   type RaidRow,
 } from "@/lib/kabaddi/summary";
 import type { KabaddiMatch, KabaddiSide } from "@/lib/kabaddi/types";
@@ -44,23 +46,49 @@ const DEFENDING: ScorecardColumn[] = [
   { key: "assists", label: "Ast", title: "tackle assists" },
 ];
 
+/**
+ * One chip per team that scored on the raid.
+ *
+ * The chip carries the team's own colour and names it, so nothing has to be read as "plus" or
+ * "minus" relative to whoever happened to be raiding.
+ */
+function Awards({ awards }: { awards: RaidAward[] }) {
+  if (awards.length === 0) {
+    return <span className="text-xs text-muted">No points</span>;
+  }
+  return (
+    <span className="flex flex-wrap justify-end gap-1">
+      {awards.map((a) => (
+        <span
+          key={`${a.side}-${a.kind}`}
+          data-testid={`award-${a.side}`}
+          className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+            a.side === "A" ? "bg-side-a/10 text-side-a" : "bg-side-b/10 text-side-b"
+          }`}
+        >
+          {a.points} {a.kind} to {a.team}
+          {a.by ? ` (${a.by})` : ""}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function RaidList({ rows, empty }: { rows: RaidRow[]; empty: string }) {
   if (rows.length === 0) return <TabEmpty>{empty}</TabEmpty>;
   return (
     <ul className="space-y-1.5" data-testid="raid-list">
       {rows.map((r) => (
-        <li
-          key={r.id}
-          className={`flex items-start gap-2.5 rounded-xl border border-border bg-surface p-3 text-sm ${r.big ? "font-semibold" : ""}`}
-        >
-          <span className={`mt-0.5 h-5 w-1 shrink-0 rounded ${r.side === "A" ? "bg-side-a" : "bg-side-b"}`} />
-          <span className="w-14 shrink-0 text-xs tabular-nums text-muted">{r.when}</span>
-          <span className="min-w-0 flex-1">
-            <span className="block">
-              {r.raider} — {r.outcome}
-            </span>
+        <li key={r.id} className={`rounded-xl border border-border bg-surface p-3 text-sm ${r.big ? "font-semibold" : ""}`}>
+          <span className="flex items-start gap-2.5">
+            <span className={`mt-0.5 h-5 w-1 shrink-0 rounded ${r.side === "A" ? "bg-side-a" : "bg-side-b"}`} />
+            <span className="w-14 shrink-0 text-xs tabular-nums text-muted">{r.when}</span>
+            <span className="min-w-0 flex-1">{r.summary}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted">{r.score}</span>
+          </span>
+          <span className="mt-1.5 flex flex-wrap items-center justify-between gap-1 pl-[4.75rem]">
             {r.tags.length > 0 && (
-              <span className="mt-0.5 flex flex-wrap gap-1">
+              <span className="flex flex-wrap gap-1">
                 {r.tags.map((t) => (
                   <span key={t} className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
                     {t}
@@ -68,10 +96,7 @@ function RaidList({ rows, empty }: { rows: RaidRow[]; empty: string }) {
                 ))}
               </span>
             )}
-          </span>
-          <span className="shrink-0 text-right text-xs tabular-nums text-muted">
-            <span className="block font-semibold">{r.points}</span>
-            {r.score}
+            <Awards awards={r.awards} />
           </span>
         </li>
       ))}
@@ -150,12 +175,13 @@ export function KabaddiMatchDetail({ match }: { match: KabaddiMatch }) {
           content: (
             <SummaryTab
               result={match.status === "closed" ? kabaddiResultText(match, state) : undefined}
+              insights={kabaddiInsights(match, state)}
               periods={kabaddiHalfScores(match, state)}
               events={kabaddiKeyRaids(match, state).map((r) => ({
                 id: r.id,
                 when: r.when,
                 side: r.side,
-                text: `${r.raider} — ${r.outcome}${r.tags.length ? ` (${r.tags.join(", ")})` : ""}`,
+                text: `${r.summary}${r.tags.length ? ` (${r.tags.join(", ")})` : ""}`,
                 score: r.score,
                 big: true,
               }))}

@@ -58,7 +58,7 @@ describe("naming what happened", () => {
   });
 
   it("calls three touches a super raid", () => {
-    expect(feed([raid("A", { touches: 3 })])[0].text).toMatch(/SUPER RAID|rips through/i);
+    expect(feed([raid("A", { touches: 3 })])[0].text).toMatch(/SUPER RAID|right through/i);
   });
 
   it("names a do-or-die failure as such", () => {
@@ -77,7 +77,11 @@ describe("naming what happened", () => {
   });
 
   it("describes a raid where both sides scored", () => {
-    expect(feed([raid("A", { touches: 1, raiderOut: true })])[0].text).toMatch(/point each way|caught/i);
+    // Both sides score on this one, and the line names both rather than netting them off.
+    const both = feed([raid("A", { touches: 1, raiderOut: true })])[0].text;
+    expect(both).toMatch(/catches him/i);
+    expect(both).toMatch(/to Patna Pirates/);
+    expect(both).toMatch(/to Bengal Warriors/);
   });
 });
 

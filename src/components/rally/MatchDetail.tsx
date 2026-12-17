@@ -18,6 +18,7 @@ import { matchState } from "@/lib/rally/engine";
 import { describeRules } from "@/lib/rally/rules";
 import { SPORTS } from "@/lib/rally/sports";
 import {
+  rallyInsights,
   rallyKeyMoments,
   rallyPlayerLines,
   rallyResultText,
@@ -91,6 +92,7 @@ export function RallyMatchDetail({ match }: { match: Match }) {
           content: (
             <SummaryTab
               result={match.status === "closed" ? rallyResultText(match) : undefined}
+              insights={rallyInsights(match, state)}
               periods={sets.filter((s) => s.points > 0).map((s) => ({ label: s.label, score: s.score }))}
               events={rallyKeyMoments(match, state)}
               emptyHint={`${sport.setLabel}s won, and ${sport.setLabel.toLowerCase()} points saved, appear here as they happen.`}

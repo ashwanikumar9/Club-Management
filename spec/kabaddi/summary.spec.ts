@@ -49,14 +49,19 @@ describe("raid rows", () => {
     const m = recordRaid(base, S, { touches: 2, bonus: true, raiderOut: false, raiderId: idOf(base, "Pardeep") }).match;
     const [row] = kabaddiRaidRows(m, kabaddiState(m));
     expect(row.raider).toBe("Pardeep");
-    expect(row.outcome).toBe("2 touches + bonus");
-    expect(row.points).toBe("+3");
+    expect(row.summary).toBe("Pardeep takes the bonus and 2 touches, and gets home.");
+    // The points are named with the team that earned them, never signed against the raiding side.
+    expect(row.awards).toEqual([
+      { side: "A", team: "Patna", points: 3, kind: "touch + bonus", by: "Pardeep" },
+    ]);
   });
 
   it("calls an empty raid an empty raid rather than leaving the line blank", () => {
     const base = live();
     const m = recordRaid(base, S, { touches: 0, bonus: false, raiderOut: false }).match;
-    expect(kabaddiRaidRows(m, kabaddiState(m))[0].outcome).toBe("empty raid");
+    const [empty] = kabaddiRaidRows(m, kabaddiState(m));
+    expect(empty.summary).toContain("comes back empty");
+    expect(empty.awards).toEqual([]);
   });
 
   it("names the defender who made the tackle", () => {
@@ -69,8 +74,10 @@ describe("raid rows", () => {
       tacklerIds: [idOf(base, "Maninder")],
     }).match;
     const [row] = kabaddiRaidRows(m, kabaddiState(m));
-    expect(row.outcome).toContain("tackled by Maninder");
-    expect(row.points).toBe("−1");
+    expect(row.summary).toBe("Maninder brings Pardeep down.");
+    expect(row.awards).toEqual([
+      { side: "B", team: "Bengal", points: 1, kind: "tackle point", by: "Maninder" },
+    ]);
   });
 
   it("credits an all-out to the side that scored it, not the side emptied", () => {

@@ -21,6 +21,7 @@ import { describeKhoKhoRules, turnsInMatch } from "@/lib/khokho/rules";
 import { matchPlayerStats } from "@/lib/khokho/stats";
 import {
   khoKhoAwards,
+  khoKhoInsights,
   khoKhoResultText,
   khoKhoTeamStats,
   khoKhoTurnScores,
@@ -149,6 +150,7 @@ export function KhoKhoMatchDetail({ match }: { match: KhoKhoMatch }) {
           content: (
             <SummaryTab
               result={match.status === "closed" ? khoKhoResultText(match, state) : undefined}
+              insights={khoKhoInsights(match, state)}
               periods={khoKhoTurnScores(match, state)}
               events={turns.flatMap((t) => t.lines.filter((l) => l.big))}
               awards={khoKhoAwards(match)}

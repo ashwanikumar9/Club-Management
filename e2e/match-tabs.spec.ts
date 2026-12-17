@@ -140,3 +140,46 @@ test("a rally match has Points rather than lineups", async ({ page }) => {
   await page.getByTestId("tab-players").click();
   await expect(page.getByTestId("players-A")).toContainText("Riya");
 });
+
+test("the match reads the same whichever side you support", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page);
+  await page.goto("/kabaddi/new");
+  await page.getByPlaceholder(/Raiding team/).fill("Patna Pirates");
+  await page.getByPlaceholder(/Other team/).fill("Bengal Warriors");
+  await page.getByTestId("squad-a").fill("7 Pardeep\n1 Mohit");
+  await page.getByTestId("squad-b").fill("9 Maninder\n3 Surjeet");
+  await page.getByTestId("create-kabaddi").click();
+  await page.waitForURL(/\/kabaddi\/.+\/score/, { timeout: 15000 });
+  await page.getByTestId("toss-A").click({ force: true });
+  await page.getByTestId("start-kabaddi").click({ force: true });
+
+  const raid = async (raider: string, touches: number, out = false, tackler?: string) => {
+    await page.getByTestId("raider-picker").getByRole("button", { name: new RegExp(raider) }).click({ force: true });
+    if (tackler) {
+      await page.getByTestId("tackler-picker").getByRole("button", { name: new RegExp(tackler) }).click({ force: true });
+    }
+    await page.getByTestId(`touches-${touches}`).click({ force: true });
+    await page.getByTestId(out ? "raider-out" : "raider-safe").click({ force: true });
+    await page.waitForTimeout(150);
+  };
+  await raid("Pardeep", 2);
+  await raid("Maninder", 0, true, "Mohit");
+  await raid("Pardeep", 1);
+
+  await page.getByTestId("tab-raids").click();
+  const raids = page.getByTestId("raid-list");
+  // Every point names the team that earned it, so nothing has to be read as "plus" or "minus".
+  await expect(raids).toContainText("2 raid points to Patna Pirates (Pardeep)");
+  await expect(raids).toContainText("1 tackle point to Patna Pirates (Mohit)");
+  await expect(raids).not.toContainText("+2");
+  await expect(raids).not.toContainText("−1");
+  await shot(page, "neutral-raids");
+
+  // And the observations are counts, not verdicts on either side.
+  await page.getByTestId("tab-summary").click();
+  const insights = page.getByTestId("summary-insights");
+  await expect(insights).toBeVisible();
+  await expect(insights).not.toContainText(/dominant|struggling|poor display|under pressure/i);
+  await shot(page, "insights");
+});

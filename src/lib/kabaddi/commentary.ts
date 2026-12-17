@@ -47,6 +47,38 @@ function tacklerName(match: KabaddiMatch, result: RaidResult): string | null {
   return match.sides[otherSide(raid.side)].players.find((p) => p.id === credited)?.name ?? null;
 }
 
+/**
+ * How many points a raid produced, and for whom, in words rather than a signed number.
+ *
+ * A feed that says "+2" has already chosen a side to count from. Spelling out "2 raid points to
+ * Patna" costs a few characters and reads the same to everyone watching, which is the point.
+ */
+function award(match: KabaddiMatch, result: RaidResult): string {
+  const { raid } = result;
+  const raiding = raid.side;
+  const defending = otherSide(raiding);
+  const gained = result.points[raiding];
+  const conceded = result.points[defending];
+  const parts: string[] = [];
+
+  if (gained > 0) {
+    const what =
+      raid.touches > 0 && raid.bonus
+        ? "touch and bonus points"
+        : raid.bonus && raid.touches === 0
+          ? "bonus point"
+          : gained === 1
+            ? "raid point"
+            : "raid points";
+    parts.push(`${gained} ${what} to ${match.sides[raiding].name}`);
+  }
+  if (conceded > 0) {
+    const what = result.superTackle ? "points for the super tackle" : conceded === 1 ? "tackle point" : "tackle points";
+    parts.push(`${conceded} ${what} to ${match.sides[defending].name}`);
+  }
+  return parts.join(", ");
+}
+
 function describe(match: KabaddiMatch, result: RaidResult): { text: string; big: boolean } {
   const { raid } = result;
   const attacking = match.sides[raid.side].name;
@@ -55,14 +87,16 @@ function describe(match: KabaddiMatch, result: RaidResult): { text: string; big:
   const tackler = tacklerName(match, result);
   const who = raider ?? `${possessive(attacking)} raider`;
   const seed = raid.id;
+  const points = award(match, result);
 
   if (result.allOut) {
     const scorer = match.sides[result.allOut].name;
+    const emptied = match.sides[otherSide(result.allOut)].name;
     return {
       text: pick(
         [
-          `ALL OUT! ${scorer} clear the mat and take ${match.rules.allOutPoints} extra points.`,
-          `Lona! ${scorer} wipe out ${match.sides[otherSide(result.allOut)].name} — all seven return.`,
+          `ALL OUT! ${scorer} clear the mat — ${match.rules.allOutPoints} all-out points to ${scorer}, and ${emptied} all return.`,
+          `Lona! The mat is empty. ${match.rules.allOutPoints} points to ${scorer}, and every ${emptied} player comes back on.`,
         ],
         seed,
       ),
@@ -71,21 +105,19 @@ function describe(match: KabaddiMatch, result: RaidResult): { text: string; big:
   }
 
   if (result.superTackle) {
-    // With a named tackler the line is about them: a super tackle is the defender's moment, and
-    // attributing it to the side rather than the player is the thing a crowd would never do.
     return {
       text: tackler
         ? pick(
             [
-              `SUPER TACKLE! ${tackler} brings ${who} down with only ${result.defendersAtStart} on the mat — ${match.rules.superTacklePoints} points.`,
-              `${tackler} with a super tackle on ${who}! ${result.defendersAtStart} defenders left and ${defending} take ${match.rules.superTacklePoints}.`,
+              `SUPER TACKLE! ${tackler} brings ${who} down with only ${result.defendersAtStart} defenders on the mat — ${points}.`,
+              `${tackler} times it perfectly on ${who}, with ${result.defendersAtStart} left in defence. ${points}.`,
             ],
             seed,
           )
         : pick(
             [
-              `SUPER TACKLE! Only ${result.defendersAtStart} on the mat and ${defending} still bring ${who} down — ${match.rules.superTacklePoints} points.`,
-              `Brilliant from ${defending}: a super tackle with ${result.defendersAtStart} defenders left.`,
+              `SUPER TACKLE! Only ${result.defendersAtStart} defenders left and ${defending} still get him — ${points}.`,
+              `A super tackle with ${result.defendersAtStart} on the mat. ${points}.`,
             ],
             seed,
           ),
@@ -94,12 +126,12 @@ function describe(match: KabaddiMatch, result: RaidResult): { text: string; big:
   }
 
   if (result.superRaid) {
-    const bonus = raid.bonus ? " plus the bonus" : "";
+    const bonus = raid.bonus ? ", and the bonus on top" : "";
     return {
       text: pick(
         [
-          `SUPER RAID! ${who} takes ${raid.touches} defenders${bonus} and gets back.`,
-          `${who} rips through ${defending} — ${raid.touches} out${bonus}.`,
+          `SUPER RAID! ${who} takes ${raid.touches} defenders${bonus} and gets back safely — ${points}.`,
+          `${who} goes right through the ${defending} defence: ${raid.touches} touched${bonus}. ${points}.`,
         ],
         seed,
       ),
@@ -111,35 +143,37 @@ function describe(match: KabaddiMatch, result: RaidResult): { text: string; big:
     if (result.doOrDie) {
       return {
         text: tackler
-          ? `Do-or-die, and ${tackler} shuts ${who} down. Point to ${defending}.`
-          : `Do-or-die and ${who} comes up empty. Point to ${defending}.`,
+          ? `Do-or-die, and ${tackler} shuts the door on ${who}. ${points}.`
+          : `Do-or-die, and ${who} finds no way through. ${points}.`,
         big: true,
       };
     }
     return {
       text: tackler
-        ? pick([`${tackler} holds ${who} — tackled, one point.`, `Caught! ${tackler} stops ${who} in his tracks.`], seed)
-        : pick([`${defending} hold ${who} — tackled, one point.`, `Caught! ${who} is stopped by ${defending}.`], seed),
+        ? pick(
+            [`${tackler} gets hold of ${who} and holds on — ${points}.`, `Caught. ${tackler} stops ${who}: ${points}.`],
+            seed,
+          )
+        : pick([`The ${defending} defence holds ${who} — ${points}.`, `${who} is caught. ${points}.`], seed),
       big: false,
     };
   }
 
   if (raid.touches > 0 && raid.raiderOut) {
+    const caught = tackler ? `${tackler} catches him` : `the ${defending} defence catches him`;
     return {
-      text: tackler
-        ? `${who} touches ${raid.touches}, but ${tackler} catches him on the way back. A point each way.`
-        : `${who} touches ${raid.touches}, but is caught on the way back. A point each way.`,
+      text: `${who} gets ${raid.touches === 1 ? "a touch" : `${raid.touches} touches`}, but ${caught} on the way back — ${points}.`,
       big: false,
     };
   }
 
   if (raid.touches > 0) {
-    const bonus = raid.bonus ? ` and the bonus` : "";
+    const bonus = raid.bonus ? " and the bonus" : "";
     return {
       text: pick(
         [
-          `${who} takes ${raid.touches}${bonus} and is home safe.`,
-          `${raid.touches} down for ${attacking}${bonus} — ${who} gets back.`,
+          `${who} gets ${raid.touches === 1 ? "a touch" : `${raid.touches} touches`}${bonus} and gets home — ${points}.`,
+          `${raid.touches === 1 ? "One touch" : `${raid.touches} touches`}${bonus} for ${who}, back safely. ${points}.`,
         ],
         seed,
       ),
@@ -148,15 +182,15 @@ function describe(match: KabaddiMatch, result: RaidResult): { text: string; big:
   }
 
   if (raid.bonus) {
-    return { text: `${who} goes for the bonus and takes it. One point ${attacking}.`, big: false };
+    return { text: `${who} goes for the bonus line and takes it — ${points}.`, big: false };
   }
 
   if (result.doOrDie) {
-    return { text: `Do-or-die survived — ${who} returns without a point, but stays on.`, big: true };
+    return { text: `${who} survives the do-or-die raid, but comes back with nothing. No points.`, big: true };
   }
 
   return {
-    text: pick([`Empty raid from ${who}.`, `${who} comes back with nothing.`], seed),
+    text: pick([`Empty raid from ${who}. No points.`, `${who} comes back with nothing on that one.`], seed),
     big: false,
   };
 }

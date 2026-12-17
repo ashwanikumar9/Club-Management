@@ -5,6 +5,7 @@
  * this and the commentary is the split every match page makes — commentary is every line, summary
  * is the goals, the cards, the substitutions and the staging posts.
  */
+import { currentRun, plural, type Insight } from "../insights";
 import { activeEvents, footballState, type FootballState } from "./engine";
 import { footballResult } from "./result";
 import { matchMinute, periodKind, periodLabel, periodsInMatch } from "./rules";
@@ -43,11 +44,21 @@ export function footballSummaryEvents(match: FootballMatch): FootballSummaryEven
       score[e.side] += 1;
       const scorer = nameOf(match, e.how === "own_goal" ? otherOf(e.side) : e.side, e.scorerId);
       const assist = nameOf(match, e.side, e.assistId);
-      const how = e.how === "penalty" ? " (penalty)" : e.how === "own_goal" ? " (own goal)" : "";
+      const team = match.sides[e.side].name;
+      // Written as a sentence rather than a slash-separated record, and always saying which team
+      // the goal counts for — which matters most for an own goal, where the scorer is on the other.
+      const text =
+        e.how === "own_goal"
+          ? `${scorer ?? "An own goal"} turns it into his own net. The goal counts for ${team}.`
+          : e.how === "penalty"
+            ? `${scorer ?? team} scores from the penalty spot for ${team}.`
+            : scorer
+              ? `${scorer} scores for ${team}${assist ? `, set up by ${assist}` : ""}.`
+              : `${team} score.`;
       out.push({
         id: e.id,
         when,
-        text: `${scorer ?? match.sides[e.side].name}${how}${assist ? ` — assist ${assist}` : ""}`,
+        text,
         side: e.side,
         mark: "⚽",
         score: `${score.A}–${score.B}`,
@@ -61,10 +72,15 @@ export function footballSummaryEvents(match: FootballMatch): FootballSummaryEven
       const count = e.colour === "yellow" ? (yellows.get(e.playerId ?? "") ?? 0) + 1 : 0;
       if (e.colour === "yellow") yellows.set(e.playerId ?? "", count);
       const second = e.colour === "yellow" && count >= 2;
+      const teamName = match.sides[e.side].name;
       out.push({
         id: e.id,
         when,
-        text: second ? `${player} — second yellow, off` : player,
+        text: second
+          ? `${player} picks up a second yellow and is off. ${teamName} are down to ten.`
+          : e.colour === "red"
+            ? `${player} is sent off. ${teamName} are down to ten.`
+            : `${player} is booked.`,
         side: e.side,
         mark: e.colour === "red" || second ? "🟥" : "🟨",
         score: `${score.A}–${score.B}`,
@@ -79,7 +95,7 @@ export function footballSummaryEvents(match: FootballMatch): FootballSummaryEven
       out.push({
         id: e.id,
         when,
-        text: `${on ?? "Substitute"} on for ${off ?? "a player"}`,
+        text: `${match.sides[e.side].name} change: ${on ?? "a substitute"} on, ${off ?? "a player"} off.`,
         side: e.side,
         mark: "⇄",
         score: `${score.A}–${score.B}`,
@@ -131,18 +147,18 @@ export function footballAwards(match: FootballMatch, state: FootballState): { la
   if (scorer) {
     out.push({
       label: scorer.goals >= 3 ? "Hat-trick" : "Top scorer",
-      value: `${scorer.name} — ${scorer.goals} ${scorer.goals === 1 ? "goal" : "goals"}`,
+      value: `${scorer.name} — ${plural(scorer.goals, "goal")}`,
     });
   }
 
   const creator = best(players, (p) => p.assists);
-  if (creator) out.push({ label: "Most assists", value: `${creator.name} — ${creator.assists}` });
+  if (creator) out.push({ label: "Most assists", value: `${creator.name} — ${plural(creator.assists, "assist")}` });
 
   const keeper = best(players, (p) => p.saves);
-  if (keeper) out.push({ label: "Most saves", value: `${keeper.name} — ${keeper.saves}` });
+  if (keeper) out.push({ label: "Most saves", value: `${keeper.name} — ${plural(keeper.saves, "save")}` });
 
   const runner = best(players, (p) => p.dribbles);
-  if (runner) out.push({ label: "Most dribbles", value: `${runner.name} — ${runner.dribbles}` });
+  if (runner) out.push({ label: "Most dribbles", value: `${runner.name} — ${plural(runner.dribbles, "dribble")}` });
 
   const clean = players.filter((p) => p.cleanSheet);
   if (clean.length > 0) out.push({ label: "Clean sheet", value: clean.map((p) => p.name).join(", ") });
@@ -155,4 +171,54 @@ export function footballAwards(match: FootballMatch, state: FootballState): { la
     if (result.onPenalties) out.push({ label: "Decided by", value: "Penalty shootout" });
   }
   return out;
+}
+
+/**
+ * What a commentator would point out, written so it reads the same whichever side you support.
+ *
+ * Counts only. "Jharkhand have had six of the last eight shots" is something a Bihar supporter
+ * would accept; "Jharkhand are on top" is not.
+ */
+export function footballInsights(match: FootballMatch, state: FootballState): Insight[] {
+  const out: Insight[] = [];
+  const name = (s: FootballSide) => match.sides[s].name;
+  const events = activeEvents(match.events);
+  const goals = events.filter((e) => e.kind === "goal");
+
+  const run = currentRun(goals, (g) => g.side);
+  if (run && run.length >= 2) {
+    out.push({ id: "run", text: `${name(run.side as FootballSide)} have scored the last ${plural(run.length, "goal")}.` });
+  }
+
+  const players = matchPlayerStats(match);
+  const shots = { A: 0, B: 0 };
+  for (const p of players) shots[p.side] += p.shots;
+  if (shots.A + shots.B >= 4) {
+    const ahead = shots.A > shots.B ? "A" : shots.B > shots.A ? "B" : null;
+    if (ahead) {
+      out.push({
+        id: "shots",
+        text: `Shots so far: ${name("A")} ${shots.A}, ${name("B")} ${shots.B}.`,
+      });
+    }
+  }
+
+  for (const side of ["A", "B"] as FootballSide[]) {
+    const off = state.sides[side].sentOff.length;
+    if (off > 0) {
+      out.push({
+        id: `off-${side}`,
+        text: `${name(side)} are down to ${11 - off >= 0 ? match.rules.playersPerSide - off : 0} players after ${plural(off, "sending-off")}.`,
+      });
+    }
+  }
+
+  if (state.leader === null && match.status === "live" && goals.length > 0) {
+    out.push({ id: "level", text: `Level at ${state.score.A}–${state.score.B}.` });
+  }
+
+  const keeper = players.filter((p) => p.saves >= 3).sort((a, b) => b.saves - a.saves)[0];
+  if (keeper) out.push({ id: "saves", text: `${keeper.name} has made ${plural(keeper.saves, "save")}.` });
+
+  return out.slice(0, 4);
 }

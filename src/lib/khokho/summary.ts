@@ -6,6 +6,7 @@
  * the batch — which is exactly how a UKK report is written ("their first batch lasted 5:17 and
  * took three dream run points").
  */
+import { plural, type Insight } from "../insights";
 import { formatElapsed } from "./clock";
 import { khoKhoState, type KhoKhoState, type TurnState } from "./engine";
 import { matchPlayerStats } from "./stats";
@@ -28,8 +29,12 @@ const OUT_WORD: Record<string, string> = {
   pole_dive: "pole dive",
   sky_dive: "sky dive",
   touch: "touch",
-  boundary: "out of bounds",
-  self_out: "self out",
+};
+
+/** Outs nobody chased down: the runner left the field or gave themselves up. */
+const UNCHASED: Record<string, string> = {
+  boundary: "steps out of bounds",
+  self_out: "gives themselves up",
 };
 
 /** Everything that happened inside one turn, oldest first. */
@@ -39,12 +44,20 @@ export function khoKhoTurnLines(match: KhoKhoMatch, turn: TurnState): TurnLine[]
   for (const o of turn.outs) {
     const chaser = nameOf(match, turn.chasing, o.out.chaserId);
     const runner = nameOf(match, turn.defending, o.out.runnerId);
-    const how = OUT_WORD[o.out.how] ?? "out";
+    const how = OUT_WORD[o.out.how];
+    const chasing = match.sides[turn.chasing].name;
+    // Named with the team that earned the points, not signed against whoever is defending.
+    const award = o.points > 0 ? ` — ${o.points} ${o.points === 1 ? "point" : "points"} to ${chasing}` : "";
+    const text = UNCHASED[o.out.how]
+      ? `${runner ?? "A runner"} ${UNCHASED[o.out.how]}${award}.`
+      : chaser
+        ? `${chaser} puts ${runner ?? "a runner"} out with a ${how ?? "touch"}${award}.`
+        : `${runner ?? "A runner"} is out${how ? `, ${how}` : ""}${award}.`;
     lines.push({
       id: o.out.id,
       when: `B${o.batch}`,
       side: turn.chasing,
-      text: `${runner ?? "Runner"} out — ${how}${chaser ? `, ${chaser}` : ""}`,
+      text,
       score: `${o.scoreAfter.A}–${o.scoreAfter.B}`,
       mark: o.allOut ? "★" : o.out.how === "sky_dive" ? "✦" : "•",
       big: o.allOut,
@@ -56,7 +69,9 @@ export function khoKhoTurnLines(match: KhoKhoMatch, turn: TurnState): TurnLine[]
       id: d.event.id,
       when: `B${d.batch}`,
       side: turn.defending,
-      text: `Dream run — ${d.points} point${d.points === 1 ? "" : "s"} to ${match.sides[turn.defending].name}`,
+      text: `${match.sides[turn.defending].name} survive long enough for a dream run — ${d.points} ${
+        d.points === 1 ? "point" : "points"
+      } to them.`,
       score: `${d.scoreAfter.A}–${d.scoreAfter.B}`,
       mark: "⏱",
       big: d.points >= 3,
@@ -136,10 +151,10 @@ export function khoKhoAwards(match: KhoKhoMatch): { label: string; value: string
   };
 
   const attacker = best((p) => p.chasePoints);
-  if (attacker) out.push({ label: "Best attacker", value: `${attacker.name} — ${attacker.chasePoints} points` });
+  if (attacker) out.push({ label: "Best attacker", value: `${attacker.name} — ${plural(attacker.chasePoints, "point")}` });
 
   const defender = best((p) => p.dreamRunPoints);
-  if (defender) out.push({ label: "Best defender", value: `${defender.name} — ${defender.dreamRunPoints} dream run points` });
+  if (defender) out.push({ label: "Best defender", value: `${defender.name} — ${plural(defender.dreamRunPoints, "dream run point")}` });
 
   const diver = best((p) => p.skyDives + p.poleDives);
   if (diver) {
@@ -154,7 +169,7 @@ export function khoKhoAwards(match: KhoKhoMatch): { label: string; value: string
     .flatMap((t) => t.dreamRuns.map((d) => ({ points: d.points, side: t.defending })))
     .sort((a, b) => b.points - a.points)[0];
   if (longest) {
-    out.push({ label: "Biggest dream run", value: `${match.sides[longest.side].name} — ${longest.points} points` });
+    out.push({ label: "Biggest dream run", value: `${match.sides[longest.side].name} — ${plural(longest.points, "point")}` });
   }
   return out;
 }
@@ -168,3 +183,45 @@ export function khoKhoResultText(match: KhoKhoMatch, state: KhoKhoState): string
 
 /** How long the current batch has survived, for the live header. */
 export { formatElapsed };
+
+/** What a commentator would point out, in counts rather than characterisations. */
+export function khoKhoInsights(match: KhoKhoMatch, state: KhoKhoState): Insight[] {
+  const out: Insight[] = [];
+  const name = (s: KhoKhoSide) => match.sides[s].name;
+  const turn = state.current;
+
+  if (turn) {
+    if (turn.dreamRunPoints > 0) {
+      out.push({
+        id: "dream",
+        text: `${name(turn.defending)} have ${plural(turn.dreamRunPoints, "dream run point")} in this turn.`,
+      });
+    }
+    if (turn.chasePoints > 0) {
+      out.push({
+        id: "chase",
+        text: `${name(turn.chasing)} have taken ${plural(turn.chasePoints, "point")} chasing in turn ${turn.turn}.`,
+      });
+    }
+    if (turn.allOuts > 0) {
+      out.push({ id: "allout", text: `${plural(turn.allOuts, "all out")} already in this turn.` });
+    }
+  }
+
+  const completed = state.turns.filter((t) => t.turn < match.turn || match.status === "closed");
+  if (completed.length >= 2) {
+    const best = [...completed].sort((a, b) => b.chasePoints - a.chasePoints)[0];
+    out.push({
+      id: "best-turn",
+      text: `Best turn so far: ${name(best.chasing)} with ${plural(best.chasePoints, "point")} in turn ${best.turn}.`,
+    });
+  }
+
+  if (state.leader === null && state.turns.length > 0) {
+    out.push({ id: "level", text: `Level at ${state.score.A}–${state.score.B}.` });
+  } else if (state.leader && state.margin > 0) {
+    out.push({ id: "lead", text: `${name(state.leader)} lead by ${plural(state.margin, "point")}.` });
+  }
+
+  return out.slice(0, 4);
+}

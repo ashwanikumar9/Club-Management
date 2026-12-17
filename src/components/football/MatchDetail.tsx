@@ -18,7 +18,12 @@ import { footballState } from "@/lib/football/engine";
 import { footballResult } from "@/lib/football/result";
 import { describeFootballRules, periodLabel } from "@/lib/football/rules";
 import { matchPlayerStats } from "@/lib/football/stats";
-import { footballAwards, footballPeriodScores, footballSummaryEvents } from "@/lib/football/summary";
+import {
+  footballAwards,
+  footballInsights,
+  footballPeriodScores,
+  footballSummaryEvents,
+} from "@/lib/football/summary";
 import type { FootballMatch, FootballSide } from "@/lib/football/types";
 
 const COLUMNS: ScorecardColumn[] = [
@@ -174,6 +179,7 @@ export function FootballMatchDetail({ match }: { match: FootballMatch }) {
           content: (
             <SummaryTab
               result={match.status === "closed" ? result.text : undefined}
+              insights={footballInsights(match, state)}
               periods={footballPeriodScores(match)}
               events={footballSummaryEvents(match)}
               awards={footballAwards(match, state)}

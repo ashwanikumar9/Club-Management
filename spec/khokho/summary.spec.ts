@@ -58,12 +58,13 @@ describe("turn summaries", () => {
 
     const [turn1] = khoKhoTurnSummaries(m, khoKhoState(m));
     const out = turn1.lines.find((l) => l.text.includes("pole dive"));
-    const dream = turn1.lines.find((l) => l.text.includes("Dream run"));
+    const dream = turn1.lines.find((l) => l.text.includes("dream run"));
     expect(out?.side).toBe("A");
-    expect(out?.text).toContain("Suraj out");
-    expect(out?.text).toContain("Ramji");
+    expect(out?.text).toContain("Ramji puts Suraj out");
+    // The points are named with the team that took them, on both sides of the turn.
+    expect(out?.text).toContain("to Maharashtra");
     expect(dream?.side).toBe("B");
-    expect(dream?.text).toContain("Odisha");
+    expect(dream?.text).toContain("Odisha survive");
   });
 
   it("counts dives per side in the team numbers", () => {

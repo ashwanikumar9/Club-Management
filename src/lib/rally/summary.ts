@@ -6,6 +6,7 @@
  * summary is the set list plus the points that actually decided something, and the per-player
  * numbers are winners and errors, which is what the action catalogue already records.
  */
+import { currentRun, plural, type Insight } from "../insights";
 import { matchState, other } from "./engine";
 import type { MatchState } from "./engine";
 import { describeOutcome } from "./outcome";
@@ -180,4 +181,49 @@ export function rallyResultText(match: Match): string {
     .map((s) => `${s.A}–${s.B}`)
     .join(", ");
   return `${sideName(match, state.winner)} win ${state.setsWon[state.winner]}–${state.setsWon[other(state.winner)]}${scoreline ? ` (${scoreline})` : ""}.`;
+}
+
+/** What a commentator would point out, in counts rather than characterisations. */
+export function rallyInsights(match: Match, state: MatchState): Insight[] {
+  const out: Insight[] = [];
+  const points = state.points.filter((p) => !p.ignored);
+  if (points.length < 4) return out;
+
+  const run = currentRun(points, (p) => p.event.side);
+  if (run && run.length >= 3) {
+    out.push({
+      id: "run",
+      text: `${sideName(match, run.side as SideKey)} have won ${plural(run.length, "point")} in a row.`,
+    });
+  }
+
+  const current = state.sets[state.currentSet];
+  if (current && Math.abs(current.A - current.B) >= 5) {
+    const ahead: SideKey = current.A > current.B ? "A" : "B";
+    out.push({
+      id: "gap",
+      text: `${sideName(match, ahead)} lead this ${SPORTS[match.sport].setLabel.toLowerCase()} by ${Math.abs(current.A - current.B)}.`,
+    });
+  } else if (current && current.A === current.B && current.A > 0) {
+    out.push({ id: "level", text: `Level at ${current.A}–${current.B}.` });
+  }
+
+  if (state.setPoint) {
+    out.push({
+      id: "setpoint",
+      text: `${sideName(match, state.setPoint)} are on ${SPORTS[match.sport].setLabel.toLowerCase()} point.`,
+    });
+  }
+  if (state.matchPoint) out.push({ id: "matchpoint", text: `${sideName(match, state.matchPoint)} are on match point.` });
+
+  const longest = { A: longestRun(state, "A"), B: longestRun(state, "B") };
+  if (Math.max(longest.A, longest.B) >= 5) {
+    const who: SideKey = longest.A >= longest.B ? "A" : "B";
+    out.push({
+      id: "longest",
+      text: `Longest run of the match: ${plural(longest[who], "point")} to ${sideName(match, who)}.`,
+    });
+  }
+
+  return out.slice(0, 4);
 }

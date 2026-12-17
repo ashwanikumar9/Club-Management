@@ -57,7 +57,7 @@ describe("summary events", () => {
     const base = live();
     const m = recordGoal(base, S, { side: "A", scorerId: idOf(base, "Sunil"), assistId: idOf(base, "Gurpreet") }).match;
     const [goal] = footballSummaryEvents(m);
-    expect(goal.text).toBe("Sunil — assist Gurpreet");
+    expect(goal.text).toBe("Sunil scores for Patna, set up by Gurpreet.");
     expect(goal.score).toBe("1–0");
     expect(goal.mark).toBe("⚽");
     expect(goal.big).toBe(true);
@@ -68,8 +68,10 @@ describe("summary events", () => {
     let m = recordGoal(base, S, { side: "A", how: "penalty", scorerId: idOf(base, "Sunil") }).match;
     m = recordGoal(m, S, { side: "A", how: "own_goal", scorerId: idOf(base, "Amrinder") }).match;
     const lines = footballSummaryEvents(m);
-    expect(lines[0].text).toContain("(penalty)");
-    expect(lines[1].text).toContain("(own goal)");
+    expect(lines[0].text).toContain("from the penalty spot");
+    // The own goal says which side it counts for, because the scorer is on the other one.
+    expect(lines[1].text).toContain("his own net");
+    expect(lines[1].text).toContain("counts for Patna");
     // Both counted for Patna, which is what an own goal means.
     expect(lines[1].score).toBe("2–0");
   });
@@ -80,7 +82,7 @@ describe("summary events", () => {
     let m = recordCard(base, S, { side: "A", colour: "yellow", playerId: sunil });
     m = recordCard(m, S, { side: "A", colour: "yellow", playerId: sunil });
     const lines = footballSummaryEvents(m);
-    expect(lines[0].text).toBe("Sunil");
+    expect(lines[0].text).toBe("Sunil is booked.");
     expect(lines[0].mark).toBe("🟨");
     expect(lines[1].text).toContain("second yellow");
     expect(lines[1].mark).toBe("🟥");
@@ -91,7 +93,7 @@ describe("summary events", () => {
     const base = live();
     const m = recordSubstitution(base, S, { side: "A", offId: idOf(base, "Sunil"), onId: idOf(base, "Manvir") });
     const [sub] = footballSummaryEvents(m);
-    expect(sub.text).toBe("Manvir on for Sunil");
+    expect(sub.text).toBe("Patna change: Manvir on, Sunil off.");
     expect(sub.mark).toBe("⇄");
     expect(sub.big).toBe(false);
   });
