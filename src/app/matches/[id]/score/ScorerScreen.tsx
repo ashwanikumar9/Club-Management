@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { use, useState } from "react";
 import { CommentaryFeed, MatchGate, Scoreboard, matchSubtitle, sideBg, useMatchView } from "@/components/match-ui";
+import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { RallyMatchDetail } from "@/components/rally/MatchDetail";
 import { NextStep } from "@/components/scorer/Controls";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import { Sheet } from "@/components/Sheet";
@@ -26,6 +28,7 @@ import {
   startMatch,
   undoLast,
   updateSettings,
+  setMatchOfficials,
   setPlayerJersey,
 } from "@/lib/rally/mutations";
 import { describeRules } from "@/lib/rally/rules";
@@ -129,17 +132,22 @@ function Scorer({
         <Header match={match} />
         <Scoreboard match={match} state={state} />
 
-      <SquadNumbersPanel
-        sides={(["A", "B"] as SideKey[]).map((key) => ({
-          key,
-          name: match.sides[key].name,
-          players: match.sides[key].players,
-        }))}
-        onAssign={(sideKey, playerId, jersey) =>
-          setError(updateMatch(match.id, (m) => setPlayerJersey(m, by, sideKey as SideKey, playerId, jersey)))
-        }
-      />
+        <OfficialsEditor
+          officials={match.officials}
+          labels={{ referee: "Umpire", assistants: "Line umpires", tableOfficial: "Scorer at the table" }}
+          onSave={(o) => setError(updateMatch(match.id, (m) => setMatchOfficials(m, by, o)))}
+        />
 
+        <SquadNumbersPanel
+          sides={(["A", "B"] as SideKey[]).map((key) => ({
+            key,
+            name: match.sides[key].name,
+            players: match.sides[key].players,
+          }))}
+          onAssign={(sideKey, playerId, jersey) =>
+            setError(updateMatch(match.id, (m) => setPlayerJersey(m, by, sideKey as SideKey, playerId, jersey)))
+          }
+        />
         <RulesPanel match={match} state={state} by={by} />
         <TossPanel match={match} by={by} />
         {error && <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
@@ -154,6 +162,8 @@ function Scorer({
         <button type="button" onClick={() => setConfirmClose(true)} className="w-full text-sm text-muted underline">
           Record a walkover or no result instead
         </button>
+
+        <RallyMatchDetail match={match} />
         {confirmClose && (
           <Sheet title="Match not played" onClose={() => setConfirmClose(false)}>
             <OutcomePicker
@@ -302,10 +312,7 @@ function Scorer({
       <ScorersPanel match={match} user={user} />
       <TakeoverPrompt match={match} user={user} />
 
-      <section>
-        <h2 className="mb-2 mt-4 text-sm font-semibold uppercase tracking-wide text-muted">Commentary</h2>
-        <CommentaryFeed match={match} lines={commentary} limit={12} />
-      </section>
+      <RallyMatchDetail match={match} />
 
       {!state.winner && (
         <button

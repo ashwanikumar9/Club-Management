@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
-import { buildFootballCommentary } from "@/lib/football/commentary";
 import { formatClock, formatStoppage, matchClock, periodHasClock } from "@/lib/football/clock";
 import { bench, footballState, otherSide } from "@/lib/football/engine";
 import { FootballRulesEditor } from "@/components/football/RulesEditor";
 import { describeFootballRules, lastPlayingPeriod, periodKind, periodLabel, periodsInMatch } from "@/lib/football/rules";
 import { footballResult } from "@/lib/football/result";
-import { notableStats } from "@/lib/football/stats";
+
 import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
+import { FootballMatchDetail } from "@/components/football/MatchDetail";
 import { ControlButton, NextStep, PanelTabs } from "@/components/scorer/Controls";
 import {
   addExtraTime,
@@ -26,6 +27,8 @@ import {
   recordShootoutKick,
   recordSubstitution,
   setKickOff,
+  setMatchOfficials,
+  setTossWinner,
   setPlayerJersey,
   startFootballMatch,
   toggleFootballClock,
@@ -105,7 +108,6 @@ function Scorer({ match }: { match: FootballMatch }) {
   const [editingRules, setEditingRules] = useState(false);
 
   const state = footballState(match);
-  const feed = buildFootballCommentary(match, state);
   const result = footballResult(match, state);
 
   const [now, setNow] = useState(() => Date.now());
@@ -213,6 +215,12 @@ function Scorer({ match }: { match: FootballMatch }) {
 
         {canScore && (
           <div className="mt-3 border-t border-border pt-3">
+            <OfficialsEditor
+              officials={match.officials}
+              labels={{ referee: "Referee", assistants: "Assistant referees", tableOfficial: "Fourth official" }}
+              onSave={(o) => run((m) => setMatchOfficials(m, user!, o))}
+            />
+            <div className="mt-2" />
             <SquadNumbersPanel
               sides={(["A", "B"] as FootballSide[]).map((s) => ({
                 key: s,
@@ -285,6 +293,28 @@ function Scorer({ match }: { match: FootballMatch }) {
               </button>
             ))}
           </div>
+
+          <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Who won the toss</p>
+          <p className="text-xs text-muted">
+            Optional, and separate from the question above: the side winning the toss often chooses
+            ends rather than kick-off. It appears on the Info tab.
+          </p>
+          <div className="mt-1.5 flex gap-2">
+            {(["A", "B"] as FootballSide[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => run((m) => setTossWinner(m, user!, s))}
+                data-testid={`toss-won-${s}`}
+                className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold ${
+                  match.tossWonBy === s ? "border-accent bg-accent/10" : "border-border"
+                }`}
+              >
+                {match.sides[s].name}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             disabled={!match.kickOff}
@@ -583,28 +613,7 @@ function Scorer({ match }: { match: FootballMatch }) {
         />
       )}
 
-      <StatLine match={match} />
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Commentary</h2>
-        {feed.length === 0 ? (
-          <p className="text-sm text-muted">Nothing yet.</p>
-        ) : (
-          <ul data-testid="football-feed" className="space-y-1.5">
-            {feed.map((line) => (
-              <li
-                key={line.id}
-                className={`rounded-xl border border-border bg-surface p-3 text-sm ${line.big ? "font-semibold" : ""}`}
-              >
-                {line.text}
-                <span className="ml-2 text-xs text-muted tabular-nums">
-                  ({line.scoreAfter.A}–{line.scoreAfter.B})
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <FootballMatchDetail match={match} />
     </section>
   );
 }
@@ -630,66 +639,6 @@ function SidePicker({ match, side, onPick }: { match: FootballMatch; side: Footb
 }
 
 /** The match stat line: goals, assists, cards and minutes. */
-function StatLine({ match }: { match: FootballMatch }) {
-  const stats = notableStats(match);
-  if (stats.length === 0) return null;
-
-  return (
-    <section>
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Players</h2>
-      <div className="-mx-4 overflow-x-auto px-4">
-        <table data-testid="football-stats" className="w-full min-w-[26rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-              <th className="py-2 pr-3 font-semibold">Player</th>
-              <th className="py-2 pr-3 text-right font-semibold">G</th>
-              <th className="py-2 pr-3 text-right font-semibold">A</th>
-              <th className="py-2 pr-3 text-right font-semibold">OG</th>
-              <th className="py-2 font-semibold">Cards</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stats.map((s) => (
-              <tr key={s.playerId} className="border-b border-border/60">
-                <td className="py-2 pr-3 whitespace-nowrap">
-                  <span className={`mr-1.5 inline-block h-3 w-1 rounded ${s.side === "A" ? "bg-side-a" : "bg-side-b"}`} />
-                  {s.jersey ? `#${s.jersey} ` : ""}
-                  {s.name}
-                </td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.goals || "—"}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.assists || "—"}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.ownGoals || "—"}</td>
-                <td className="py-2 whitespace-nowrap">
-                  {s.yellows > 0 && (
-                    <span data-testid="badge-yellow" className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                      {s.yellows}Y
-                    </span>
-                  )}
-                  {s.sentOff && (
-                    <span data-testid="badge-off" className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
-                      OFF
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-1.5 text-xs text-muted">
-        G goals · A assists · OG own goals. An own goal is recorded against the player who scored it
-        and never counted as a goal. Only players the scorer named are credited.
-      </p>
-    </section>
-  );
-}
-
-/**
- * The match clock, which is also the button that stops it.
- *
- * It counts up and keeps going past the half, showing the stoppage-time indicator beside it, which
- * is what a football scoreboard does and what the other two timed sports in this app cannot do.
- */
 function MatchClock({
   label,
   stoppage,

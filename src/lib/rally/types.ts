@@ -1,3 +1,4 @@
+import type { Officials } from "../officials";
 export type SportKey = "badminton" | "table_tennis" | "volleyball";
 
 export type SideKey = "A" | "B";
@@ -192,6 +193,8 @@ export interface Match {
   /** Set for a match that is part of a team tie. */
   tie?: { id: string; index: number; teams: Record<SideKey, string> };
   toss?: Toss;
+  /** Who ran the match: umpire, line umpires, table official, match number. */
+  officials?: Officials;
   /** Set when the match is closed without being played to a finish (retirement, walkover, no result). */
   outcome?: MatchOutcome;
   status: MatchStatus;

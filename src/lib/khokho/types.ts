@@ -1,3 +1,4 @@
+import type { Officials } from "../officials";
 /**
  * Kho-kho: a turn-based chase, and the third scoring family in this app.
  *
@@ -179,6 +180,12 @@ export interface KhoKhoMatch {
   sides: Record<KhoKhoSide, KhoKhoTeam>;
   /** Side chasing in turn 1, from the toss. It chases again in every odd-numbered turn. */
   firstChaser?: KhoKhoSide;
+  /**
+   * Who ran the match and what the toss decided — shown on the match's Info tab and on a result
+   * sheet. Separate from the field above, which records only what the toss produced.
+   */
+  officials?: Officials;
+  tossWonBy?: KhoKhoSide;
   /** The tournament fixture this match is played for, when it belongs to one. */
   tournament?: { id: string; fixtureId: string; label: string };
   /** Tournament entry on each side, so a points table can attribute the result. */

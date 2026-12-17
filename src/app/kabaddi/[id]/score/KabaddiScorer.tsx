@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
-import { buildKabaddiCommentary } from "@/lib/kabaddi/commentary";
 import { formatClock, matchClock } from "@/lib/kabaddi/clock";
 import { bonusAvailable, kabaddiState, otherSide } from "@/lib/kabaddi/engine";
 import { JerseyMultiPicker, JerseyPicker } from "@/components/players/JerseyPicker";
+import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
+import { KabaddiMatchDetail } from "@/components/kabaddi/MatchDetail";
 import { ControlButton, NextStep } from "@/components/scorer/Controls";
 import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { describeKabaddiRules } from "@/lib/kabaddi/rules";
-import { notableStats } from "@/lib/kabaddi/stats";
+
 import {
   closeKabaddiMatch,
   hasKabaddiAccess,
@@ -18,7 +19,9 @@ import {
   recordRaid,
   recordTechnical,
   setFirstRaider,
+  setMatchOfficials,
   setPlayerJersey,
+  setTossWinner,
   changeKabaddiRules,
   toggleKabaddiClock,
   startKabaddiMatch,
@@ -62,7 +65,6 @@ function Scorer({ match }: { match: KabaddiMatch }) {
           ? "Tap Start match to begin the first half."
           : "Tap the team raiding first, then Start match."
         : "Set the touches and bonus for this raid, tap the raider and any tacklers, then record how it ended.";
-  const feed = buildKabaddiCommentary(match, state);
   const run = (mutation: (m: KabaddiMatch) => KabaddiMatch) => {
     const message = updateKabaddiMatch(match.id, mutation);
     setError(message);
@@ -117,6 +119,12 @@ function Scorer({ match }: { match: KabaddiMatch }) {
 
         {canScore && (
           <div className="mt-3 border-t border-border pt-3">
+            <OfficialsEditor
+              officials={match.officials}
+              labels={{ referee: "Referee", assistants: "Umpires", tableOfficial: "Scorer at the table" }}
+              onSave={(o) => run((m) => setMatchOfficials(m, user!, o))}
+            />
+            <div className="mt-2" />
             <SquadNumbersPanel
               sides={(["A", "B"] as KabaddiSide[]).map((s) => ({
                 key: s,
@@ -185,6 +193,28 @@ function Scorer({ match }: { match: KabaddiMatch }) {
               </button>
             ))}
           </div>
+
+          <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Who won the toss</p>
+          <p className="text-xs text-muted">
+            Optional, and separate from the question above: the side winning the toss often takes
+            court rather than the raid. It appears on the Info tab.
+          </p>
+          <div className="mt-1.5 flex gap-2">
+            {(["A", "B"] as KabaddiSide[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => run((m) => setTossWinner(m, user!, s))}
+                data-testid={`toss-won-${s}`}
+                className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold ${
+                  match.tossWonBy === s ? "border-accent bg-accent/10" : "border-border"
+                }`}
+              >
+                {match.sides[s].name}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             disabled={!match.firstRaider}
@@ -330,114 +360,11 @@ function Scorer({ match }: { match: KabaddiMatch }) {
         </div>
       )}
 
-      <StatLine match={match} />
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Commentary</h2>
-        {feed.length === 0 ? (
-          <p className="text-sm text-muted">Nothing yet.</p>
-        ) : (
-          <ul data-testid="kabaddi-feed" className="space-y-1.5">
-            {feed.map((line) => (
-              <li
-                key={line.id}
-                className={`rounded-xl border border-border bg-surface p-3 text-sm ${line.big ? "font-semibold" : ""}`}
-              >
-                {line.text}
-                <span className="ml-2 text-xs text-muted tabular-nums">
-                  ({line.scoreAfter.A}–{line.scoreAfter.B})
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <KabaddiMatchDetail match={match} />
     </section>
   );
 }
 
-/**
- * The match stat line: raid points, tackle points, and the milestones.
- *
- * Super 10 and High 5 are the figures a kabaddi crowd actually talks about, so they are badges
- * rather than another column. They only appear for players the scorer named, which is the honest
- * presentation: an unnamed raider's points belong to the team, not to anybody.
- */
-function StatLine({ match }: { match: KabaddiMatch }) {
-  const stats = notableStats(match);
-  if (stats.length === 0) return null;
-
-  return (
-    <section>
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Players</h2>
-      <div className="-mx-4 overflow-x-auto px-4">
-        <table data-testid="kabaddi-stats" className="w-full min-w-[26rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-              <th className="py-2 pr-3 font-semibold">Player</th>
-              <th className="py-2 pr-3 text-right font-semibold">Raid</th>
-              <th className="py-2 pr-3 text-right font-semibold">Tackle</th>
-              <th className="py-2 pr-3 text-right font-semibold">SR</th>
-              <th className="py-2 pr-3 text-right font-semibold">ST</th>
-              <th className="py-2 font-semibold">&nbsp;</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stats.map((s) => (
-              <tr key={s.playerId} className="border-b border-border/60">
-                <td className="py-2 pr-3 whitespace-nowrap">
-                  <span className={`mr-1.5 inline-block h-3 w-1 rounded ${s.side === "A" ? "bg-side-a" : "bg-side-b"}`} />
-                  {s.jersey ? `#${s.jersey} ` : ""}
-                  {s.name}
-                </td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.raidPoints || "—"}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.tacklePoints || "—"}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.superRaids || "—"}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.superTackles || "—"}</td>
-                <td className="py-2 whitespace-nowrap">
-                  {s.double ? (
-                    <span data-testid="badge-double" className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                      DOUBLE
-                    </span>
-                  ) : (
-                    <>
-                      {s.superTen && (
-                        <span data-testid="badge-super-10" className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                          SUPER 10
-                        </span>
-                      )}
-                      {s.highFive && (
-                        <span data-testid="badge-high-5" className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                          HIGH 5
-                        </span>
-                      )}
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-1.5 text-xs text-muted">
-        SR super raids · ST super tackles. Raid points are touches plus bonuses; tackle points include
-        the extra point of a super tackle. Only players the scorer named are credited.
-      </p>
-    </section>
-  );
-}
-
-/**
- * The match clock, which is also the button that stops it.
- *
- * Kabaddi stops the clock constantly — injuries, reviews, a long argument over a bonus — and the
- * scorer's attention is on the mat, not the screen. Giving the time a separate pause button means
- * finding a small control under pressure; making the number itself the control means the thing
- * they are already looking at is the thing they can hit.
- *
- * The displayed time is recomputed from the stored stamps on every tick rather than counted down
- * in state, so a reload, a backgrounded tab or a second scorer's phone all show the same number.
- */
 function MatchClock({ match, canScore, onToggle }: { match: KabaddiMatch; canScore: boolean; onToggle: () => void }) {
   const [asOf, setAsOf] = useState(() => Date.now());
   const clock = matchClock(match, asOf);

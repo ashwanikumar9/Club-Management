@@ -138,6 +138,7 @@ test("a spectator with no account sees the finished match", async ({ page, brows
   await guestPage.goto(`http://localhost:3125/khokho/${id}`);
   await expect(guestPage.getByTestId("score-A")).toHaveText("1");
   await expect(guestPage.getByTestId("khokho-status")).toHaveText(/final/i);
+  await guestPage.getByTestId("tab-commentary").click();
   await expect(guestPage.getByTestId("khokho-feed")).toContainText(/SKY DIVE/i);
   // And no scoring controls, because a spectator is not a scorer.
   await expect(guestPage.getByTestId("out-touch")).toHaveCount(0);

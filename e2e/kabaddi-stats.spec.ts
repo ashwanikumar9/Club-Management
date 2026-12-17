@@ -37,7 +37,9 @@ async function raid(page: import("@playwright/test").Page, touches: number, home
 test("with no squad, nobody is credited and the stat line stays hidden", async ({ page }) => {
   await setUp(page, false);
   await raid(page, 2);
-  await expect(page.getByTestId("kabaddi-stats")).toHaveCount(0);
+  // With nobody named, the raiding table has no rows to show.
+  await page.getByTestId("tab-scorecard").click();
+  await expect(page.getByTestId("raiding-A")).toContainText(/No players were named/i);
   await shot(page, "no-players-no-stats");
 });
 
@@ -58,11 +60,13 @@ test("a raider reaching ten raid points earns a Super 10", async ({ page }) => {
     await raid(page, 1);
   }
 
-  const stats = page.getByTestId("kabaddi-stats");
+  await page.getByTestId("tab-scorecard").click();
+  const stats = page.getByTestId("raiding-A");
   await expect(stats).toContainText("Pardeep");
   // Both raiders took ten, because each cycle gives a point to each side, so both earn the badge.
   await expect(page.getByTestId("badge-super-10")).toHaveCount(2);
-  await expect(stats).toContainText("SUPER 10");
+  await page.getByTestId("tab-summary").click();
+  await expect(page.getByTestId("summary-awards")).toContainText(/Super 10/i);
   await shot(page, "super-10");
 });
 
@@ -77,7 +81,8 @@ test("a defender reaching five tackle points earns a High 5", async ({ page }) =
     await raid(page, 1);
   }
 
-  await expect(page.getByTestId("badge-high-5")).toBeVisible();
+  await page.getByTestId("tab-scorecard").click();
+  await expect(page.getByTestId("badge-high-5").first()).toBeVisible();
   await shot(page, "high-5");
 });
 

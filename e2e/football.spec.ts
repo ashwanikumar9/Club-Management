@@ -61,7 +61,9 @@ test("a goal with a named scorer and assist reaches the feed and the stat line",
   await expect(page.getByTestId("score-A")).toHaveText("1");
   await expect(page.getByTestId("football-feed")).toContainText("Sunil");
   await expect(page.getByTestId("football-feed")).toContainText("Gurpreet");
-  await expect(page.getByTestId("football-stats")).toContainText("Sunil");
+  // The per-player numbers now live behind the Stats tab rather than in a strip under the feed.
+  await page.getByTestId("tab-stats").click();
+  await expect(page.getByTestId("scorecard-A")).toContainText("Sunil");
   await shot(page, "goal");
 });
 
@@ -100,7 +102,9 @@ test("two yellows send a player off without a red being recorded", async ({ page
 
   await expect(page.getByTestId("on-pitch-A")).toHaveText("2");
   await expect(page.getByTestId("football-feed")).toContainText(/second yellow/i);
-  await expect(page.getByTestId("badge-off")).toBeVisible();
+  // Sending-off shows in the Stats tab now, against the player it belongs to.
+  await page.getByTestId("tab-stats").click();
+  await expect(page.getByTestId("badge-sent-off").first()).toBeVisible();
   await shot(page, "sent-off");
 });
 
@@ -181,6 +185,7 @@ test("a shootout decides a level match and the result reads as won on penalties"
   await expect(page.getByTestId("football-status")).toContainText("Final");
   // The score stays 1-1 and the brackets say who went through.
   await expect(page.getByTestId("football-result")).toHaveText("1–1 (Bihar FC won 3–0 on penalties)");
+  await page.getByTestId("tab-commentary").click();
   await expect(page.getByTestId("football-feed")).toContainText("on penalties");
   await shot(page, "final-penalties");
 });
@@ -208,6 +213,9 @@ test("the public view shows the result and no controls", async ({ page }) => {
   const id = page.url().match(/football\/([^/]+)\//)![1];
   await page.goto(`/football/${id}`);
   await expect(page.getByTestId("football-result")).toHaveText("1–0");
+  // A closed match opens on the summary; the commentary is one tab away.
+  await expect(page.getByTestId("summary-tab")).toBeVisible();
+  await page.getByTestId("tab-commentary").click();
   await expect(page.getByTestId("football-feed")).toBeVisible();
   await shot(page, "public-view");
 });

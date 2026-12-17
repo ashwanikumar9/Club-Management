@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
-import { buildKhoKhoCommentary } from "@/lib/khokho/commentary";
 import { formatClock, formatElapsed, matchClock } from "@/lib/khokho/clock";
 import { batchSurvivedMs, canDeclare, dreamRunsOwed, khoKhoState, runnersOnField } from "@/lib/khokho/engine";
 import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
+import { KhoKhoMatchDetail } from "@/components/khokho/MatchDetail";
 import { ControlButton, NextStep } from "@/components/scorer/Controls";
 import { KhoKhoRulesEditor } from "@/components/khokho/RulesEditor";
 import { describeKhoKhoRules, inningsOfTurn, turnsInMatch } from "@/lib/khokho/rules";
-import { notableStats } from "@/lib/khokho/stats";
+
 import {
   addExtraInnings,
   changeKhoKhoRules,
@@ -21,7 +22,9 @@ import {
   recordKhoKhoTechnical,
   recordOut,
   setFirstChaser,
+  setMatchOfficials,
   setPlayerJersey,
+  setTossWinner,
   startKhoKhoMatch,
   toggleKhoKhoClock,
   undoLastKhoKho,
@@ -57,7 +60,6 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
   const [editingRules, setEditingRules] = useState(false);
 
   const state = khoKhoState(match);
-  const feed = buildKhoKhoCommentary(match, state);
 
   // One ticking "now" for the whole screen, because two things depend on it: the turn clock counting
   // down and the current batch's survival time counting up. Two independent tickers would drift
@@ -160,6 +162,12 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
 
         {canScore && (
           <div className="mt-3 border-t border-border pt-3">
+            <OfficialsEditor
+              officials={match.officials}
+              labels={{ referee: "Referee", assistants: "Umpires", tableOfficial: "Scorer at the table" }}
+              onSave={(o) => run((m) => setMatchOfficials(m, user!, o))}
+            />
+            <div className="mt-2" />
             <SquadNumbersPanel
               sides={(["A", "B"] as KhoKhoSide[]).map((s) => ({
                 key: s,
@@ -232,6 +240,28 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
               </button>
             ))}
           </div>
+
+          <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Who won the toss</p>
+          <p className="text-xs text-muted">
+            Optional, and separate from the question above: the toss decides who picks, and the
+            winner may choose to defend first. It appears on the Info tab.
+          </p>
+          <div className="mt-1.5 flex gap-2">
+            {(["A", "B"] as KhoKhoSide[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => run((m) => setTossWinner(m, user!, s))}
+                data-testid={`toss-won-${s}`}
+                className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold ${
+                  match.tossWonBy === s ? "border-accent bg-accent/10" : "border-border"
+                }`}
+              >
+                {match.sides[s].name}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             disabled={!match.firstChaser}
@@ -411,149 +441,7 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
         </div>
       )}
 
-      <TurnTable match={match} state={state} />
-      <StatLine match={match} />
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Commentary</h2>
-        {feed.length === 0 ? (
-          <p className="text-sm text-muted">Nothing yet.</p>
-        ) : (
-          <ul data-testid="khokho-feed" className="space-y-1.5">
-            {feed.map((line) => (
-              <li
-                key={line.id}
-                className={`rounded-xl border border-border bg-surface p-3 text-sm ${line.big ? "font-semibold" : ""}`}
-              >
-                {line.text}
-                <span className="ml-2 text-xs text-muted tabular-nums">
-                  ({line.scoreAfter.A}–{line.scoreAfter.B})
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </section>
-  );
-}
-
-/**
- * The turn-by-turn breakdown.
- *
- * A kho-kho score is unreadable without it. "34–30" says nothing on its own: what a reader wants is
- * that one side took twenty in a single turn and the other clawed it back, which is exactly what a
- * scoresheet shows and exactly what the two totals hide.
- */
-function TurnTable({ match, state }: { match: KhoKhoMatch; state: ReturnType<typeof khoKhoState> }) {
-  const played = state.turns.filter((t) => t.outs.length > 0 || t.dreamRunPoints > 0 || t.turn < match.turn);
-  if (played.length === 0) return null;
-
-  return (
-    <section>
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Turns</h2>
-      <table data-testid="khokho-turns" className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-            <th className="py-2 pr-3 font-semibold">Turn</th>
-            <th className="py-2 pr-3 font-semibold">Chasing</th>
-            <th className="py-2 pr-3 text-right font-semibold">Outs</th>
-            <th className="py-2 pr-3 text-right font-semibold">Chase</th>
-            <th className="py-2 text-right font-semibold">Dream</th>
-          </tr>
-        </thead>
-        <tbody>
-          {played.map((t) => (
-            <tr key={t.turn} className="border-b border-border/60">
-              <td className="py-2 pr-3 whitespace-nowrap">
-                {t.turn}
-                {t.declared && <span className="ml-1 text-[10px] font-bold uppercase text-accent">dec</span>}
-              </td>
-              <td className="py-2 pr-3 truncate">
-                <span className={`mr-1.5 inline-block h-3 w-1 rounded ${t.chasing === "A" ? "bg-side-a" : "bg-side-b"}`} />
-                {match.sides[t.chasing].name}
-              </td>
-              <td className="py-2 pr-3 text-right tabular-nums">{t.outs.length || "—"}</td>
-              <td className="py-2 pr-3 text-right tabular-nums">{t.chasePoints || "—"}</td>
-              <td className="py-2 text-right tabular-nums">{t.dreamRunPoints || "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="mt-1.5 text-xs text-muted">
-        Chase points go to the side chasing that turn; dream run points go to the side defending it.
-        <span className="ml-1">dec marks a turn the chasing captain ended early.</span>
-      </p>
-    </section>
-  );
-}
-
-/**
- * The match stat line.
- *
- * Attacker and defender of the match are badges rather than columns, because those are the two
- * awards the league actually gives out and the only per-player honours kho-kho has. There is no
- * invented threshold here: a badge means "best in this match", which is a claim that stays true.
- */
-function StatLine({ match }: { match: KhoKhoMatch }) {
-  const stats = notableStats(match);
-  if (stats.length === 0) return null;
-
-  return (
-    <section>
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Players</h2>
-      <div className="-mx-4 overflow-x-auto px-4">
-        <table data-testid="khokho-stats" className="w-full min-w-[26rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-              <th className="py-2 pr-3 font-semibold">Player</th>
-              <th className="py-2 pr-3 text-right font-semibold">Chase</th>
-              <th className="py-2 pr-3 text-right font-semibold">Outs</th>
-              <th className="py-2 pr-3 text-right font-semibold">Dives</th>
-              <th className="py-2 pr-3 text-right font-semibold">Dream</th>
-              <th className="py-2 font-semibold">&nbsp;</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stats.map((s) => (
-              <tr key={s.playerId} className="border-b border-border/60">
-                <td className="py-2 pr-3 whitespace-nowrap">
-                  <span className={`mr-1.5 inline-block h-3 w-1 rounded ${s.side === "A" ? "bg-side-a" : "bg-side-b"}`} />
-                  {s.jersey ? `#${s.jersey} ` : ""}
-                  {s.name}
-                </td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.chasePoints || "—"}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.outs || "—"}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.poleDives + s.skyDives || "—"}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{s.dreamRunPoints || "—"}</td>
-                <td className="py-2 whitespace-nowrap">
-                  {s.topAttacker && (
-                    <span
-                      data-testid="badge-attacker"
-                      className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800"
-                    >
-                      ATTACKER
-                    </span>
-                  )}
-                  {s.topDefender && (
-                    <span
-                      data-testid="badge-defender"
-                      className="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800"
-                    >
-                      DEFENDER
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-1.5 text-xs text-muted">
-        Attacker and defender of the match are the best chase and dream run figures in this match.
-        Only players the scorer named are credited; a runner who stepped out or gave themselves up
-        scores for the chasing team but for no chaser. Dives count pole dives and sky dives together.
-      </p>
+      <KhoKhoMatchDetail match={match} />
     </section>
   );
 }

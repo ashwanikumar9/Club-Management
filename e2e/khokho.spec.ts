@@ -78,7 +78,8 @@ test("a pole dive and a sky dive are recorded by name", async ({ page }) => {
   // Both are worth an ordinary out under championship rules, which is the current rule and not an
   // oversight: the dives are labels, not bonuses.
   await expect(page.getByTestId("score-A")).toHaveText("2");
-  await expect(page.getByTestId("khokho-stats")).toContainText("Ramji");
+  await page.getByTestId("tab-scorecard").click();
+  await expect(page.getByTestId("chasing-A")).toContainText("Ramji");
 });
 
 test("nine out in a turn is an all out, and the runners come back", async ({ page }) => {
@@ -113,8 +114,10 @@ test("the sides swap when the turn ends, and the turn table shows both", async (
   await expect(page.getByTestId("score-A")).toHaveText("2");
   await expect(page.getByTestId("score-B")).toHaveText("1");
   // A kho-kho score is unreadable without the turn split, so it is on the page.
-  await expect(page.getByTestId("khokho-turns")).toContainText("Maharashtra");
-  await expect(page.getByTestId("khokho-turns")).toContainText("Railways");
+  // The turn-by-turn breakdown is its own tab now.
+  await page.getByTestId("tab-turns").click();
+  await expect(page.getByTestId("panel-turns")).toContainText("Maharashtra");
+  await expect(page.getByTestId("panel-turns")).toContainText("Railways");
   await shot(page, "turn-two");
 });
 
@@ -238,6 +241,7 @@ test("closing names the winner, and a level match asks for an extra innings", as
   await out(page);
   await confirmTap(page, "close-khokho");
   await expect(page.getByTestId("khokho-status")).toContainText("Final");
+  await page.getByTestId("tab-commentary").click();
   await expect(page.getByTestId("khokho-feed")).toContainText(/Full time/i);
   await shot(page, "final");
 });

@@ -3,6 +3,7 @@
  * every change can be replayed onto another device's version without a second code path.
  */
 import { matchClock } from "./clock";
+import { cleanOfficials, type Officials } from "../officials";
 import type { KabaddiClockEvent } from "./clock";
 import { bonusAvailable, computeKabaddiState, kabaddiState, otherSide } from "./engine";
 import { KABADDI_RULES } from "./rules";
@@ -318,4 +319,24 @@ export function setPlayerJersey(
       },
     },
   };
+}
+
+
+/**
+ * Who ran the match, and who won the toss.
+ *
+ * Recorded separately from scoring, and editable after the final whistle: officials are often
+ * confirmed on the day, written on a sheet, and typed in afterwards. None of it touches the score,
+ * so unlike a goal or a raid it is stored on the match rather than appended as an event.
+ */
+export function setMatchOfficials(match: KabaddiMatch, by: string, officials: Officials): KabaddiMatch {
+  if (!hasKabaddiAccess(match, by)) throw new KabaddiError("You don't have scoring access to this match.");
+  return { ...match, officials: cleanOfficials(officials) };
+}
+
+/** Records which side won the toss. What they chose with it is already stored above. */
+export function setTossWinner(match: KabaddiMatch, by: string, side: KabaddiSide): KabaddiMatch {
+  if (!hasKabaddiAccess(match, by)) throw new KabaddiError("You don't have scoring access to this match.");
+  if (match.status === "closed") throw new KabaddiError("This match is closed.");
+  return { ...match, tossWonBy: side };
 }

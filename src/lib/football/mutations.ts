@@ -3,6 +3,7 @@
  * so a change can be replayed onto another device's version without a second code path.
  */
 import { matchClock } from "./clock";
+import { cleanOfficials, type Officials } from "../officials";
 import type { FootballClockEvent } from "./clock";
 import { footballState, nextShootoutSide, otherSide } from "./engine";
 import { FOOTBALL_RULES, lastPlayingPeriod, periodKind, periodsInMatch } from "./rules";
@@ -557,4 +558,24 @@ export function setPlayerJersey(
       },
     },
   };
+}
+
+
+/**
+ * Who ran the match, and who won the toss.
+ *
+ * Recorded separately from scoring, and editable after the final whistle: officials are often
+ * confirmed on the day, written on a sheet, and typed in afterwards. None of it touches the score,
+ * so unlike a goal or a raid it is stored on the match rather than appended as an event.
+ */
+export function setMatchOfficials(match: FootballMatch, by: string, officials: Officials): FootballMatch {
+  if (!hasFootballAccess(match, by)) throw new FootballError("You don't have scoring access to this match.");
+  return { ...match, officials: cleanOfficials(officials) };
+}
+
+/** Records which side won the toss. What they chose with it is already stored above. */
+export function setTossWinner(match: FootballMatch, by: string, side: FootballSide): FootballMatch {
+  if (!hasFootballAccess(match, by)) throw new FootballError("You don't have scoring access to this match.");
+  if (match.status === "closed") throw new FootballError("This match is closed.");
+  return { ...match, tossWonBy: side };
 }

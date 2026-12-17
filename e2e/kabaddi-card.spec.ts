@@ -37,6 +37,7 @@ test("a player's kabaddi career appears on their card", async ({ page }) => {
     await raid("Pardeep", 1);
     await raid("Maninder", 1);
   }
+  await page.getByTestId("tab-scorecard").click();
   await expect(page.getByTestId("badge-super-10")).toHaveCount(2);
 
   await confirmTap(page, "close-kabaddi");

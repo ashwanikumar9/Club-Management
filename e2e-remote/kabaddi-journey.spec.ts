@@ -44,6 +44,7 @@ test("create, score, close and re-read a kabaddi match", async ({ page }) => {
     await raid("Maninder", 1);
   }
   await expect(page.getByTestId("score-A")).toHaveText("10");
+  await page.getByTestId("tab-scorecard").click();
   await expect(page.getByTestId("badge-super-10")).toHaveCount(2);
   await shot(page, "scored");
 

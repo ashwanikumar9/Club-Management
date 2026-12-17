@@ -1,3 +1,4 @@
+import type { Officials } from "../officials";
 /**
  * Football: the fourth scoring family, and the first where the clock counts up.
  *
@@ -260,6 +261,12 @@ export interface FootballMatch {
   sides: Record<FootballSide, FootballTeam>;
   /** Side kicking off, from the toss. Recorded because the feed and the scoresheet both report it. */
   kickOff?: FootballSide;
+  /**
+   * Who ran the match and what the toss decided — shown on the match's Info tab and on a result
+   * sheet. Separate from the field above, which records only what the toss produced.
+   */
+  officials?: Officials;
+  tossWonBy?: FootballSide;
   tournament?: { id: string; fixtureId: string; label: string };
   entryIds?: Partial<Record<FootballSide, string>>;
   schedule?: { date?: string; time?: string; court?: string };

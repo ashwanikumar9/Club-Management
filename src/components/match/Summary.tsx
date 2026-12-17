@@ -1,0 +1,103 @@
+"use client";
+
+/**
+ * The Summary tab: the match in the dozen lines that mattered.
+ *
+ * Commentary says everything; summary says only what changed the score or the shape of the game.
+ * Google's match pages and Sofascore's "Details" both do this, and it is the tab most people
+ * actually read — so it is ordered oldest-first, like a report, rather than newest-first like a feed.
+ */
+import { TabEmpty, TabSection } from "./MatchTabs";
+
+export interface SummaryEvent {
+  id: string;
+  /** "45+2'", "Turn 2", "Set 1" — whatever this sport counts in. */
+  when: string;
+  text: string;
+  /** Which side it belongs to, for the colour bar. */
+  side?: "A" | "B";
+  /** A small marker: ⚽ 🟨 🟥 ↔ for football, ★ for a kabaddi all-out, and so on. */
+  mark?: string;
+  /** The score straight after, written by the sport. */
+  score?: string;
+  /** Picks it out as one of the moments the match turned on. */
+  big?: boolean;
+}
+
+export function SummaryTab({
+  result,
+  periods,
+  events,
+  awards,
+  emptyHint,
+}: {
+  /** The one-line result, already written by the sport's own result code. */
+  result?: string;
+  /** Half-time, turn-by-turn, set-by-set: the score at each staging post. */
+  periods?: { label: string; score: string }[];
+  events: SummaryEvent[];
+  /** Top performers, the way a league match report names them. */
+  awards?: { label: string; value: string }[];
+  emptyHint: string;
+}) {
+  return (
+    <div data-testid="summary-tab">
+      {result && (
+        <p className="mb-4 rounded-xl border-2 border-accent bg-accent/10 p-3 text-sm font-semibold" data-testid="summary-result">
+          {result}
+        </p>
+      )}
+
+      {periods && periods.length > 0 && (
+        <TabSection title="Progress" testid="summary-periods">
+          <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+            {periods.map((p) => (
+              <li key={p.label} className="flex justify-between px-3 py-2 text-sm">
+                <span className="text-muted">{p.label}</span>
+                <span className="font-semibold tabular-nums">{p.score}</span>
+              </li>
+            ))}
+          </ul>
+        </TabSection>
+      )}
+
+      <TabSection title="Key moments">
+        {events.length === 0 ? (
+          <TabEmpty>{emptyHint}</TabEmpty>
+        ) : (
+          <ul className="space-y-1.5" data-testid="summary-events">
+            {events.map((e) => (
+              <li
+                key={e.id}
+                className={`flex items-start gap-2.5 rounded-xl border border-border bg-surface p-3 text-sm ${
+                  e.big ? "font-semibold" : ""
+                }`}
+              >
+                {e.side && <span className={`mt-0.5 h-5 w-1 shrink-0 rounded ${e.side === "A" ? "bg-side-a" : "bg-side-b"}`} />}
+                <span className="w-14 shrink-0 text-xs tabular-nums text-muted">{e.when}</span>
+                <span className="min-w-0 flex-1">
+                  {e.mark && <span className="mr-1.5">{e.mark}</span>}
+                  {e.text}
+                </span>
+                {e.score && <span className="shrink-0 text-xs tabular-nums text-muted">{e.score}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </TabSection>
+
+      {awards && awards.length > 0 && (
+        <TabSection title="Standing out" testid="summary-awards">
+          <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+            {awards.map((a) => (
+              <li key={a.label} className="flex justify-between gap-3 px-3 py-2 text-sm">
+                <span className="text-muted">{a.label}</span>
+                <span className="min-w-0 text-right font-medium">{a.value}</span>
+              </li>
+            ))}
+          </ul>
+        </TabSection>
+      )}
+    </div>
+  );
+}

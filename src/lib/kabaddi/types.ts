@@ -1,3 +1,4 @@
+import type { Officials } from "../officials";
 /**
  * Kabaddi: a timed, raid-based sport, and the first in this app that is not scored rally by rally.
  *
@@ -103,6 +104,12 @@ export interface KabaddiMatch {
   sides: Record<KabaddiSide, KabaddiTeam>;
   /** Side raiding first, from the toss. */
   firstRaider?: KabaddiSide;
+  /**
+   * Who ran the match and what the toss decided — shown on the match's Info tab and on a result
+   * sheet. Separate from the field above, which records only what the toss produced.
+   */
+  officials?: Officials;
+  tossWonBy?: KabaddiSide;
   /** The tournament fixture this match is being played for, when it belongs to one. */
   tournament?: { id: string; fixtureId: string; label: string };
   /** Tournament entry on each side, so a points table can attribute the result. */

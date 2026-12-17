@@ -129,6 +129,8 @@ test("a spectator with no account sees the finished football match", async ({ pa
   const guestPage = await guest.newPage();
   await guestPage.goto(`http://localhost:3125/football/${id}`);
   await expect(guestPage.getByTestId("football-result")).toHaveText("1–0");
+  // A finished match opens on the summary; commentary is one tab away, for a guest too.
+  await guestPage.getByTestId("tab-commentary").click();
   await expect(guestPage.getByTestId("football-feed")).toContainText("Sunil");
   await expect(guestPage.getByTestId("panel-goal")).toHaveCount(0);
   await guest.close();

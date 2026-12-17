@@ -1,3 +1,4 @@
+import { cleanOfficials, type Officials } from "../officials";
 import { activeEvents, computeState, decidingTossDue, matchState, rulesResolver } from "./engine";
 import { describePoint } from "./commentary";
 import { describeOutcome } from "./outcome";
@@ -581,4 +582,16 @@ export function setPlayerJersey(
       },
     },
   };
+}
+
+
+/**
+ * Who ran the match: umpire, line umpires, table official, match number.
+ *
+ * Editable after the match is closed, because officials are usually written on a sheet during play
+ * and typed in once it is over. None of it touches the score.
+ */
+export function setMatchOfficials(match: Match, by: string, officials: Officials): Match {
+  if (!hasScoringAccess(match, by)) throw new MutationError("You don't have scoring access to this match.");
+  return { ...match, officials: cleanOfficials(officials) };
 }
