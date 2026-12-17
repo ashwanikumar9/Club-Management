@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { shotter, signIn } from "./helpers";
+import { confirmTap, shotter, signIn } from "./helpers";
 
 const shot = shotter("kabaddi-card");
 
@@ -22,7 +22,7 @@ test("a player's kabaddi career appears on their card", async ({ page }) => {
   await page.getByTestId("create-kabaddi").click();
   await page.waitForURL(/\/kabaddi\/.+\/score/, { timeout: 15000 });
 
-  await page.getByRole("button", { name: /Patna Pirates/ }).first().click({ force: true });
+  await page.getByTestId("toss-A").click({ force: true });
   await page.getByTestId("start-kabaddi").click({ force: true });
 
   const raid = async (who: string, touches: number) => {
@@ -39,7 +39,7 @@ test("a player's kabaddi career appears on their card", async ({ page }) => {
   }
   await expect(page.getByTestId("badge-super-10")).toHaveCount(2);
 
-  await page.getByTestId("close-kabaddi").click({ force: true });
+  await confirmTap(page, "close-kabaddi");
   await page.waitForTimeout(500);
   await shot(page, "match-closed");
 

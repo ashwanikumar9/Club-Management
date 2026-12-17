@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SCORER_A, SUPABASE_KEY, SUPABASE_URL, shotter, signInForReal, waitForRow } from "./helpers";
+import { confirmTap, SCORER_A, SUPABASE_KEY, SUPABASE_URL, shotter, signInForReal, waitForRow } from "./helpers";
 
 const shot = shotter("remote-khokho");
 
@@ -64,7 +64,7 @@ test("create, score, close and re-read a kho-kho match", async ({ page }) => {
   expect(events.every((e) => e.turn === 1)).toBe(true);
 
   // End the turn: the sides swap, and the turn number has to be stored, not just rendered.
-  await page.getByTestId("end-turn").click({ force: true });
+  await confirmTap(page, "end-turn");
   await expect(page.getByTestId("khokho-turn")).toContainText("Turn 2 of 4");
   await expect(page.getByTestId("role-B")).toContainText("Chasing");
   await waitForRow(page, "khokho", id, (d) => d.turn === 2);
@@ -100,7 +100,7 @@ test("create, score, close and re-read a kho-kho match", async ({ page }) => {
   await expect(page.getByTestId("khokho-clock")).toHaveAttribute("data-running", "no");
   await shot(page, "after-reload");
 
-  await page.getByTestId("close-khokho").click({ force: true });
+  await confirmTap(page, "close-khokho");
   await expect(page.getByTestId("khokho-status")).toHaveText(/final/i);
   const closed = await waitForRow(page, "khokho", id, (d) => d.status === "closed");
   expect((closed.events as unknown[]).length).toBe(7);
@@ -128,7 +128,7 @@ test("a spectator with no account sees the finished match", async ({ page, brows
   await page.getByTestId("toss-A").click({ force: true });
   await page.getByTestId("start-khokho").click({ force: true });
   await page.getByTestId("out-sky_dive").click({ force: true });
-  await page.getByTestId("close-khokho").click({ force: true });
+  await confirmTap(page, "close-khokho");
   await waitForRow(page, "khokho", id, (d) => d.status === "closed");
 
   // A clean browser: no session, no local copy, nothing but the link. This is what being sent a

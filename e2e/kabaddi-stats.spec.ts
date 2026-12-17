@@ -22,7 +22,7 @@ async function setUp(page: import("@playwright/test").Page, squads = true) {
   }
   await page.getByTestId("create-kabaddi").click();
   await page.waitForURL(/\/kabaddi\/.+\/score/, { timeout: 15000 });
-  await page.getByRole("button", { name: /Patna Pirates/ }).first().click({ force: true });
+  await page.getByTestId("toss-A").click({ force: true });
   await page.getByTestId("start-kabaddi").click({ force: true });
   await expect(page.getByTestId("kabaddi-status")).toContainText("Live");
 }

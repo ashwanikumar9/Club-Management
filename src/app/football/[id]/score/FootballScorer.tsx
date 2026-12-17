@@ -11,6 +11,7 @@ import { footballResult } from "@/lib/football/result";
 import { notableStats } from "@/lib/football/stats";
 import { JerseyPicker } from "@/components/players/JerseyPicker";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
+import { ControlButton, NextStep, PanelTabs } from "@/components/scorer/Controls";
 import {
   addExtraTime,
   addPenaltyShootout,
@@ -49,7 +50,45 @@ export function FootballScorer({ params }: { params: Promise<{ id: string }> }) 
   return <Scorer match={match} />;
 }
 
+
+/**
+ * The one thing to do next. A scorer who has never used this before should be able to follow the
+ * match without being told anything beforehand, so the screen keeps saying what the next tap is.
+ */
+function nextStepText(args: {
+  status: string;
+  kickOff: boolean;
+  inShootout: boolean;
+  shootoutDecided: boolean;
+  clockUnstarted: boolean;
+  regulationOver: boolean;
+  level: boolean;
+}): string | null {
+  if (args.status === "closed") return null;
+  if (args.status === "scheduled") {
+    return args.kickOff ? "Tap Kick off to start the first half." : "Tap the team kicking off, then Kick off.";
+  }
+  if (args.inShootout) {
+    return args.shootoutDecided
+      ? "The shootout is decided — close the match to record the result."
+      : "Pick the side taking the kick and tap the taker's shirt, then Scored or Missed.";
+  }
+  if (args.clockUnstarted) return "Tap the clock to start it when the half kicks off.";
+  if (args.regulationOver && args.level) {
+    return "The sides are level. Add extra time, add a shootout, or close the match as a draw.";
+  }
+  return "Record goals, cards and substitutions as they happen. End the half when the whistle goes.";
+}
+
 type Panel = "goal" | "card" | "sub" | "action";
+
+/** What each tab records, said plainly: a scorer should not have to tap one to find out. */
+const PANEL_HINT: Record<Panel, string> = {
+  goal: "Adds a goal to the score. Pick who scored, and who set it up if anyone did.",
+  action: "Records what a player did — a shot, a save, a dribble — without changing the score.",
+  card: "Books or sends off a player. A second yellow sends them off on its own.",
+  sub: "Takes one player off and brings another on. Minutes played follow the change.",
+};
 
 function Scorer({ match }: { match: FootballMatch }) {
   const user = useUser();
@@ -100,6 +139,15 @@ function Scorer({ match }: { match: FootballMatch }) {
   const levelNow = state.leader === null;
   // An own goal is scored by a player on the other side, so the picker has to switch squads.
   const scoringSquad = how === "own_goal" ? otherSide(side) : side;
+  const step = nextStepText({
+    status: match.status,
+    kickOff: !!match.kickOff,
+    inShootout,
+    shootoutDecided: !!state.shootoutWinner,
+    clockUnstarted: clock.unstarted && periodHasClock(match.rules, match.period),
+    regulationOver,
+    level: levelNow,
+  });
 
   return (
     <section className="space-y-4 pb-10">
@@ -208,6 +256,8 @@ function Scorer({ match }: { match: FootballMatch }) {
         )}
       </div>
 
+      {canScore && step && <NextStep>{step}</NextStep>}
+
       {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       {!canScore && (
@@ -291,23 +341,17 @@ function Scorer({ match }: { match: FootballMatch }) {
 
       {canScore && match.status === "live" && !inShootout && (
         <div className="rounded-2xl border border-border bg-surface p-4">
-          <div className="flex gap-2">
-            {(["goal", "action", "card", "sub"] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                // Selecting a tab selects it. Toggling the active one closed meant a scorer tapping
-                // "Goal" to record a goal could be left with no panel at all.
-                onClick={() => setPanel(p)}
-                data-testid={`panel-${p}`}
-                className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${
-                  panel === p ? "btn-grad text-white" : "border border-border bg-surface-2"
-                }`}
-              >
-                {p === "goal" ? "Goal" : p === "action" ? "Action" : p === "card" ? "Card" : "Sub"}
-              </button>
-            ))}
-          </div>
+          <PanelTabs
+            tabs={[
+              { key: "goal" as const, label: "Goal" },
+              { key: "action" as const, label: "On the ball" },
+              { key: "card" as const, label: "Card" },
+              { key: "sub" as const, label: "Sub" },
+            ]}
+            active={panel}
+            onPick={setPanel}
+            hint={PANEL_HINT[panel]}
+          />
 
           <SidePicker match={match} side={side} onPick={setSide} />
 
@@ -465,81 +509,78 @@ function Scorer({ match }: { match: FootballMatch }) {
             </>
           )}
 
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
+          <div className="mt-4 space-y-2 border-t border-border pt-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Match controls</p>
+
             {lastId && (
-              <button
-                type="button"
+              <ControlButton
+                label="↶ Undo the last entry"
+                hint="Takes back whatever was recorded most recently. The score goes back with it."
                 onClick={() => run((m) => undoLastFootball(m, lastId, user!))}
-                data-testid="football-undo"
-                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-              >
-                ↶ Undo last
-              </button>
+                testid="football-undo"
+              />
             )}
+
             {match.period < periodsInMatch(match.rules) && !(regulationOver && !levelNow) && (
-              <button
-                type="button"
+              <ControlButton
+                label={`End ${periodLabel(match.rules, match.period).toLowerCase()}`}
+                hint={`Stops the clock and moves the match on to ${periodLabel(match.rules, match.period + 1).toLowerCase()}.`}
+                confirm={`end ${periodLabel(match.rules, match.period).toLowerCase()}`}
                 onClick={() => run((m) => nextPeriod(m, user!))}
-                data-testid="end-period"
-                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-              >
-                End {periodLabel(match.rules, match.period).toLowerCase()}
-              </button>
+                testid="end-period"
+              />
             )}
 
             {/* Extra time and penalties can be added to a match already under way. */}
             {regulationOver && levelNow && !match.rules.extraTime && (
-              <button
-                type="button"
+              <ControlButton
+                label="+ Add extra time"
+                hint={`Adds two halves of ${match.rules.extraHalfMinutes} minutes. The match is level, so without this or penalties it ends a draw.`}
+                tone="caution"
                 onClick={() => run((m) => addExtraTime(m, user!))}
-                data-testid="add-extra-time"
-                className="rounded-lg border border-accent px-3 py-1.5 text-xs font-semibold text-accent"
-              >
-                + Extra time
-              </button>
+                testid="add-extra-time"
+              />
             )}
             {regulationOver && levelNow && !match.rules.penaltyShootout && (
-              <button
-                type="button"
+              <ControlButton
+                label="+ Add a penalty shootout"
+                hint={`If the sides are still level at the end, ${match.rules.shootoutKicks} kicks each decide it, then sudden death.`}
+                tone="caution"
                 onClick={() => run((m) => addPenaltyShootout(m, user!))}
-                data-testid="add-penalties"
-                className="rounded-lg border border-accent px-3 py-1.5 text-xs font-semibold text-accent"
-              >
-                + Penalties
-              </button>
+                testid="add-penalties"
+              />
             )}
             {regulationOver && levelNow && match.period <= lastPlayingPeriod(match.rules) && (
-              <button
-                type="button"
+              <ControlButton
+                label="Go straight to penalties"
+                hint="Skips any extra time still to come and starts the shootout now."
+                tone="caution"
+                confirm="start the shootout now"
                 onClick={() => run((m) => goToPenalties(m, user!))}
-                data-testid="go-to-penalties"
-                className="rounded-lg border border-accent px-3 py-1.5 text-xs font-semibold text-accent"
-              >
-                Straight to penalties
-              </button>
+                testid="go-to-penalties"
+              />
             )}
 
-            <button
-              type="button"
+            <ControlButton
+              label="Close the match"
+              hint={`Writes the result as it stands — ${result.text} — into every player's record. Nothing more can be scored after this.`}
+              confirm="close the match"
               onClick={() => run((m) => closeFootballMatch(m, user!))}
-              data-testid="close-football"
-              className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-            >
-              Close match
-            </button>
+              testid="close-football"
+            />
           </div>
         </div>
       )}
 
       {canScore && match.status === "live" && inShootout && state.shootoutWinner && (
-        <button
-          type="button"
+        <ControlButton
+          label={`Close match — ${match.sides[state.shootoutWinner].name} win on penalties`}
+          hint={`Records the result as ${result.text} — the score stands as a draw, with the shootout in brackets.`}
+          tone="primary"
+          confirm="close the match"
           onClick={() => run((m) => closeFootballMatch(m, user!))}
-          data-testid="close-football"
-          className="btn-grad w-full rounded-xl py-3 text-sm font-semibold text-white"
-        >
-          Close match — {match.sides[state.shootoutWinner].name} win on penalties
-        </button>
+          testid="close-football"
+        />
       )}
 
       <StatLine match={match} />

@@ -160,3 +160,39 @@ test("a very long team name does not push the form's buttons off the screen", as
   await page.getByTestId("create-football").click();
   await page.waitForURL(/\/football\/.+\/score/, { timeout: 15000 });
 });
+
+test("the screen says what to do next, and what a control will do before it does it", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page);
+  await page.goto("/football/new");
+  await page.getByTestId("team-a").fill("Bihar FC");
+  await page.getByTestId("team-b").fill("Jharkhand FC");
+  await page.getByTestId("squad-a").fill("1 Gurpreet\n9 Sunil");
+  await page.getByTestId("squad-b").fill("1 Amrinder");
+  await page.getByTestId("create-football").click();
+  await page.waitForURL(/\/football\/.+\/score/, { timeout: 15000 });
+
+  // Before the toss, the screen asks for the toss.
+  await expect(page.getByTestId("next-step")).toContainText(/team kicking off/i);
+  await page.getByTestId("toss-A").click({ force: true });
+  await expect(page.getByTestId("next-step")).toContainText(/Kick off/i);
+  await page.getByTestId("start-football").click({ force: true });
+  await expect(page.getByTestId("next-step")).toContainText(/Record goals/i);
+
+  // Each tab says what it records, without being tapped first.
+  await expect(page.getByTestId("panel-hint")).toContainText(/Adds a goal/i);
+  await page.getByTestId("panel-action").click();
+  await expect(page.getByTestId("panel-hint")).toContainText(/without changing the score/i);
+
+  // Closing the match says what it will do, and asks twice.
+  const close = page.getByTestId("close-football");
+  await expect(page.getByTestId("close-football-hint")).toContainText(/Nothing more can be scored/i);
+  await close.click();
+  await expect(close).toContainText(/Tap again/i);
+  await expect(page.getByTestId("football-status")).not.toContainText("Final");
+
+  // And it can be backed out of.
+  await page.getByTestId("close-football-cancel").click();
+  await expect(close).not.toContainText(/Tap again/i);
+  await expect(page.getByTestId("football-status")).toContainText("Live");
+});

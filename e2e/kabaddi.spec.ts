@@ -12,7 +12,7 @@ async function newMatch(page: import("@playwright/test").Page) {
 }
 
 async function start(page: import("@playwright/test").Page) {
-  await page.getByRole("button", { name: /Patna Pirates/ }).first().click({ force: true });
+  await page.getByTestId("toss-A").click({ force: true });
   await page.getByTestId("start-kabaddi").click({ force: true });
   await expect(page.getByTestId("kabaddi-status")).toContainText("Live");
 }

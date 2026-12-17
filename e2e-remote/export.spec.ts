@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SCORER_A, signInForReal, waitForRow } from "./helpers";
+import { confirmTap, SCORER_A, signInForReal, waitForRow } from "./helpers";
 
 /**
  * The export endpoints, against real stored matches.
@@ -23,7 +23,7 @@ test("exports return closed matches and leak no contacts", async ({ page }) => {
   await page.getByTestId("start-kabaddi").click({ force: true });
   await page.getByTestId("touches-2").click({ force: true });
   await page.getByTestId("raider-safe").click({ force: true });
-  await page.getByRole("button", { name: /close match/i }).click({ force: true });
+  await confirmTap(page, "close-kabaddi");
   await waitForRow(page, "kabaddi", id, (d) => d.status === "closed");
 
   const json = await page.request.get("/api/export/matches");

@@ -32,7 +32,7 @@ test("the clock runs, pauses on a tap, and follows the rules it was given", asyn
   await expect(clock).toHaveText("5:00");
   await expect(clock).toHaveAttribute("data-running", "no");
 
-  await page.getByRole("button", { name: /Patna Pirates/ }).first().click({ force: true });
+  await page.getByTestId("toss-A").click({ force: true });
   await page.getByTestId("start-kabaddi").click({ force: true });
 
   // The clock starts with the match rather than needing a second button.

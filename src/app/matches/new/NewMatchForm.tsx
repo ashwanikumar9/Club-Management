@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
@@ -35,6 +36,13 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     </label>
   );
 }
+
+/** The team sports, which have squads and their own scorers, listed beside the rally sports. */
+const TEAM_SPORTS = [
+  { key: "kabaddi", href: "/kabaddi/new", icon: "🤼", name: "Kabaddi", hint: "Raid by raid · 7 a side" },
+  { key: "kho_kho", href: "/khokho/new", icon: "🏃", name: "Kho-kho", hint: "Turn by turn · 9 a side" },
+  { key: "football", href: "/football/new", icon: "⚽", name: "Football", hint: "Goals, cards and subs · 11 a side" },
+] as const;
 
 export function NewMatchForm() {
   const router = useRouter();
@@ -173,6 +181,26 @@ export function NewMatchForm() {
                 <span className="block text-sm text-muted">{s.formats.map((f) => FORMAT_LABELS[f]).join(" · ")}</span>
               </span>
             </button>
+          ))}
+
+          {/* The team sports keep their own forms — a squad and a toss are nothing like a rally
+              match — but a scorer looking for "a new match" should find them in the same place
+              rather than having to know a URL. */}
+          {TEAM_SPORTS.map((s) => (
+            <Link
+              key={s.href}
+              href={s.href}
+              data-testid={`sport-${s.key}`}
+              className={`sport-${s.key} sport-tile flex items-center gap-4 rounded-2xl p-4 text-left shadow-sm active:scale-[0.99]`}
+            >
+              <span className="text-4xl" aria-hidden>
+                {s.icon}
+              </span>
+              <span>
+                <span className="block text-lg font-semibold">{s.name}</span>
+                <span className="block text-sm text-muted">{s.hint}</span>
+              </span>
+            </Link>
           ))}
         </section>
       )}

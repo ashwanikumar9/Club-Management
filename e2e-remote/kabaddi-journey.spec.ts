@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SCORER_A, shotter, signInForReal, waitForRow } from "./helpers";
+import { confirmTap, SCORER_A, shotter, signInForReal, waitForRow } from "./helpers";
 
 const shot = shotter("remote-kabaddi");
 
@@ -62,7 +62,7 @@ test("create, score, close and re-read a kabaddi match", async ({ page }) => {
   await expect(page.getByTestId("kabaddi-clock")).toHaveAttribute("data-running", "no");
   await shot(page, "after-reload");
 
-  await page.getByRole("button", { name: /close match/i }).click({ force: true });
+  await confirmTap(page, "close-kabaddi");
   await expect(page.getByTestId("kabaddi-status")).toHaveText(/final/i);
   const closed = await waitForRow(page, "kabaddi", id, (d) => d.status === "closed");
   expect((closed.events as unknown[]).length).toBe(20);

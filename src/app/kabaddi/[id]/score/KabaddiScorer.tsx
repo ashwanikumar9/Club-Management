@@ -7,6 +7,7 @@ import { formatClock, matchClock } from "@/lib/kabaddi/clock";
 import { bonusAvailable, kabaddiState, otherSide } from "@/lib/kabaddi/engine";
 import { JerseyMultiPicker, JerseyPicker } from "@/components/players/JerseyPicker";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
+import { ControlButton, NextStep } from "@/components/scorer/Controls";
 import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { describeKabaddiRules } from "@/lib/kabaddi/rules";
 import { notableStats } from "@/lib/kabaddi/stats";
@@ -52,6 +53,15 @@ function Scorer({ match }: { match: KabaddiMatch }) {
   const [editingRules, setEditingRules] = useState(false);
 
   const state = kabaddiState(match);
+  // What to tap next, so a volunteer handed the phone at the toss can follow the match unaided.
+  const kabaddiNextStep =
+    match.status === "closed"
+      ? null
+      : match.status === "scheduled"
+        ? match.firstRaider
+          ? "Tap Start match to begin the first half."
+          : "Tap the team raiding first, then Start match."
+        : "Set the touches and bonus for this raid, tap the raider and any tacklers, then record how it ended.";
   const feed = buildKabaddiCommentary(match, state);
   const run = (mutation: (m: KabaddiMatch) => KabaddiMatch) => {
     const message = updateKabaddiMatch(match.id, mutation);
@@ -149,6 +159,8 @@ function Scorer({ match }: { match: KabaddiMatch }) {
           </div>
         )}
       </div>
+
+      {canScore && kabaddiNextStep && <NextStep>{kabaddiNextStep}</NextStep>}
 
       {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
@@ -270,44 +282,50 @@ function Scorer({ match }: { match: KabaddiMatch }) {
             </button>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-4 space-y-2 border-t border-border pt-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Match controls</p>
+
             {lastId && (
-              <button
-                type="button"
+              <ControlButton
+                label="↶ Undo the last raid"
+                hint="Takes back the raid just recorded, with its points and any players it revived."
                 onClick={() => run((m) => undoLastKabaddi(m, lastId, user!))}
-                data-testid="kabaddi-undo"
-                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-              >
-                ↶ Undo last raid
-              </button>
+                testid="kabaddi-undo"
+              />
             )}
-            {(["A", "B"] as KabaddiSide[]).map((side) => (
-              <button
-                key={side}
-                type="button"
-                onClick={() => run((m) => recordTechnical(m, user!, side, "Technical point"))}
-                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-              >
-                Technical +1 {match.sides[side].name}
-              </button>
-            ))}
+
+            <div className="grid grid-cols-2 gap-2">
+              {(["A", "B"] as KabaddiSide[]).map((side) => (
+                <ControlButton
+                  key={side}
+                  label={`Technical +1 ${match.sides[side].name}`}
+                  onClick={() => run((m) => recordTechnical(m, user!, side, "Technical point"))}
+                  testid={`technical-${side}`}
+                />
+              ))}
+            </div>
+            <p className="px-1 text-xs text-muted">
+              A point awarded by the referee rather than won in a raid, for an infringement by the other
+              side.
+            </p>
+
             {match.half < match.rules.halves && (
-              <button
-                type="button"
+              <ControlButton
+                label={`Start half ${match.half + 1}`}
+                hint="Ends this half and moves the match on. The clock starts again when you tap it."
+                confirm={`start half ${match.half + 1}`}
                 onClick={() => run((m) => nextHalf(m, user!))}
-                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-              >
-                Start half {match.half + 1}
-              </button>
+                testid="next-half"
+              />
             )}
-            <button
-              type="button"
+
+            <ControlButton
+              label="Close the match"
+              hint="Writes the result as it stands into every player's record. Nothing more can be scored after this."
+              confirm="close the match"
               onClick={() => run((m) => closeKabaddiMatch(m, user!))}
-              data-testid="close-kabaddi"
-              className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-            >
-              Close match
-            </button>
+              testid="close-kabaddi"
+            />
           </div>
         </div>
       )}

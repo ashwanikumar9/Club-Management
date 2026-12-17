@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 /**
  * Screenshots are numbered per journey so that the folder reads in order, which is how they are meant
@@ -68,4 +68,18 @@ export async function signOut(page: Page) {
   });
   await page.reload();
   await page.waitForTimeout(300);
+}
+
+/**
+ * Taps a control that asks for a second tap before it acts.
+ *
+ * Closing a match, ending a half and starting a shootout all arm on the first tap and run on the
+ * second, so a scorer cannot end a match with a stray thumb. Tests go through the same two taps a
+ * person does, rather than reaching past the confirmation.
+ */
+export async function confirmTap(page: Page, testid: string) {
+  const button = page.getByTestId(testid);
+  await button.click({ force: true });
+  await expect(button).toContainText(/Tap again/i);
+  await button.click({ force: true });
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SCORER_A, SUPABASE_KEY, SUPABASE_URL, shotter, signInForReal, waitForRow } from "./helpers";
+import { confirmTap, SCORER_A, SUPABASE_KEY, SUPABASE_URL, shotter, signInForReal, waitForRow } from "./helpers";
 
 const shot = shotter("remote-football");
 
@@ -60,12 +60,12 @@ test("create, score, settle on penalties and re-read a football match", async ({
   await waitForRow(page, "football", id, (d) => (d.events as { kind: string }[]).some((e) => e.kind === "card"));
 
   await page.getByTestId("panel-goal").click({ force: true });
-  await page.getByTestId("end-period").click({ force: true });
+  await confirmTap(page, "end-period");
   await expect(page.getByTestId("football-period")).toHaveText("Second half");
   await waitForRow(page, "football", id, (d) => d.period === 2);
 
   // Straight to penalties, and settle it.
-  await page.getByTestId("go-to-penalties").click({ force: true });
+  await confirmTap(page, "go-to-penalties");
   await expect(page.getByTestId("shootout-panel")).toBeVisible();
   for (const [side, outcome] of [
     ["A", "pen-scored"],
@@ -89,7 +89,7 @@ test("create, score, settle on penalties and re-read a football match", async ({
   await expect(page.getByTestId("football-period")).toHaveText("Penalties");
   await shot(page, "after-reload");
 
-  await page.getByTestId("close-football").click({ force: true });
+  await confirmTap(page, "close-football");
   await expect(page.getByTestId("football-status")).toContainText("Final");
   // The thing the result module exists for, end to end against a real database.
   await expect(page.getByTestId("football-result")).toHaveText(`1–1 (${teamA} won 3–0 on penalties)`);
@@ -122,7 +122,7 @@ test("a spectator with no account sees the finished football match", async ({ pa
   await page.getByTestId("side-A").click({ force: true });
   await page.getByTestId("scorer-picker").getByRole("button", { name: /Sunil/ }).click({ force: true });
   await page.getByTestId("record-goal").click({ force: true });
-  await page.getByTestId("close-football").click({ force: true });
+  await confirmTap(page, "close-football");
   await waitForRow(page, "football", id, (d) => d.status === "closed");
 
   const guest = await browser.newContext();

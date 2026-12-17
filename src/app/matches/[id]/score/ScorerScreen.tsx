@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { CommentaryFeed, MatchGate, Scoreboard, matchSubtitle, sideBg, useMatchView } from "@/components/match-ui";
 import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { NextStep } from "@/components/scorer/Controls";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import { Sheet } from "@/components/Sheet";
 import { describePoint } from "@/lib/rally/commentary";
@@ -213,6 +214,14 @@ function Scorer({
 
   const interval = intervalDue(match, state);
   const tossDue = decidingTossDue(match, state);
+  // Said plainly, so a volunteer handed the phone mid-match knows what the screen wants next.
+  const rallyNextStep = tossDue
+    ? "Record who serves the deciding set and which side starts on the left."
+    : state.winner
+      ? "Undo if the last point was a mistake, otherwise close the match to confirm the result."
+      : pending
+        ? "Add the detail if you know it, or skip — the point is already counted either way."
+        : "Tap the side that won the point. The buttons follow the court, so the left button is the side on your left.";
   const pendingSide = pending ? (pending.step === "who" && pending.credit === "error" ? other(pending.side) : pending.side) : null;
 
   return (
@@ -220,6 +229,8 @@ function Scorer({
       <Header match={match} />
       <Scoreboard match={match} state={state} compact />
       <RulesPanel match={match} state={state} by={by} />
+
+      {rallyNextStep && <NextStep>{rallyNextStep}</NextStep>}
 
       {error && (
         <button type="button" onClick={() => setError(null)} className="w-full rounded-lg bg-danger/10 px-3 py-2 text-left text-sm text-danger">

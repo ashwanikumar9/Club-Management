@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { shotter, signIn } from "./helpers";
+import { confirmTap, shotter, signIn } from "./helpers";
 
 const shot = shotter("khokho");
 
@@ -105,7 +105,7 @@ test("the sides swap when the turn ends, and the turn table shows both", async (
 
   await out(page);
   await out(page);
-  await page.getByTestId("end-turn").click({ force: true });
+  await confirmTap(page, "end-turn");
   await expect(page.getByTestId("khokho-turn")).toContainText("Turn 2 of 4");
   await expect(page.getByTestId("role-B")).toContainText("Chasing");
 
@@ -130,7 +130,7 @@ test("declaring is refused until the chasers are past the threshold", async ({ p
   for (let i = 0; i < 10; i += 1) await out(page);
   await expect(page.getByTestId("declare-turn")).toHaveCount(1);
 
-  await page.getByTestId("declare-turn").click({ force: true });
+  await confirmTap(page, "declare-turn");
   await expect(page.getByTestId("khokho-turn")).toContainText("Turn 2 of 4");
   await expect(page.getByTestId("khokho-feed")).toContainText(/declare/i);
   await shot(page, "declared");
@@ -223,10 +223,10 @@ test("closing names the winner, and a level match asks for an extra innings", as
 
   // One out each way, then through the remaining turns: level with nothing left to play.
   await out(page);
-  await page.getByTestId("end-turn").click({ force: true });
+  await confirmTap(page, "end-turn");
   await out(page);
-  await page.getByTestId("end-turn").click({ force: true });
-  await page.getByTestId("end-turn").click({ force: true });
+  await confirmTap(page, "end-turn");
+  await confirmTap(page, "end-turn");
   await expect(page.getByTestId("khokho-turn")).toContainText("Turn 4 of 4");
   await expect(page.getByTestId("extra-innings")).toHaveCount(1);
   await shot(page, "level");
@@ -236,7 +236,7 @@ test("closing names the winner, and a level match asks for an extra innings", as
   await expect(page.getByTestId("extra-innings")).toHaveCount(0);
 
   await out(page);
-  await page.getByTestId("close-khokho").click({ force: true });
+  await confirmTap(page, "close-khokho");
   await expect(page.getByTestId("khokho-status")).toContainText("Final");
   await expect(page.getByTestId("khokho-feed")).toContainText(/Full time/i);
   await shot(page, "final");

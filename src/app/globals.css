@@ -215,3 +215,9 @@ input[type="checkbox"] {
 .sport-tile .text-muted {
   color: rgb(255 255 255 / 0.88);
 }
+
+/* The header is sticky, so anything scrolled to — a control, a picker, an error — would otherwise
+   come to rest underneath it. Scroll margin keeps the top of it clear of the bar. */
+main :is(section, [data-testid]) {
+  scroll-margin-top: 4.5rem;
+}

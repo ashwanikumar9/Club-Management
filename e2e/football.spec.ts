@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { shotter, signIn } from "./helpers";
+import { confirmTap, shotter, signIn } from "./helpers";
 
 const shot = shotter("football");
 
@@ -22,8 +22,10 @@ async function start(page: Page) {
 
 /** Records a goal for a side, optionally naming the scorer. */
 async function goal(page: Page, side: "A" | "B", scorer?: string, how?: string) {
-  await page.getByTestId("panel-goal").click({ force: true });
-  await page.getByTestId(`side-${side}`).click({ force: true });
+  // Not forced: a forced click is dispatched at a screen point, and once the page has grown the
+  // sticky header can sit over that point — which is how this helper once clicked "home" instead.
+  await page.getByTestId("panel-goal").click();
+  await page.getByTestId(`side-${side}`).click();
   if (how) await page.getByTestId(`how-${how}`).click({ force: true });
   if (scorer) await page.getByTestId("scorer-picker").getByRole("button", { name: new RegExp(scorer) }).click({ force: true });
   await page.getByTestId("record-goal").click({ force: true });
@@ -129,7 +131,7 @@ test("extra time and penalties can be added to a level league match", async ({ p
   await page.getByTestId("scorer-rules").getByTestId("rule-penaltyShootout").uncheck({ force: true });
   await page.getByTestId("close-rules").click({ force: true });
 
-  await page.getByTestId("end-period").click({ force: true });
+  await confirmTap(page, "end-period");
   await expect(page.getByTestId("football-period")).toHaveText("Second half");
 
   // Level at full time with nothing to play: both deciders are offered.
@@ -139,7 +141,7 @@ test("extra time and penalties can be added to a level league match", async ({ p
 
   await page.getByTestId("add-extra-time").click({ force: true });
   await expect(page.getByTestId("add-extra-time")).toHaveCount(0);
-  await page.getByTestId("end-period").click({ force: true });
+  await confirmTap(page, "end-period");
   await expect(page.getByTestId("football-period")).toHaveText("Extra time, first half");
 });
 
@@ -153,8 +155,8 @@ test("a shootout decides a level match and the result reads as won on penalties"
   await goal(page, "B");
   await expect(page.getByTestId("score-A")).toHaveText("1");
 
-  await page.getByTestId("end-period").click({ force: true });
-  await page.getByTestId("go-to-penalties").click({ force: true });
+  await confirmTap(page, "end-period");
+  await confirmTap(page, "go-to-penalties");
   await expect(page.getByTestId("football-period")).toHaveText("Penalties");
   await expect(page.getByTestId("shootout-panel")).toBeVisible();
 
@@ -175,7 +177,7 @@ test("a shootout decides a level match and the result reads as won on penalties"
   await expect(page.getByTestId("pens-A")).toContainText("3");
   await shot(page, "shootout");
 
-  await page.getByTestId("close-football").click({ force: true });
+  await confirmTap(page, "close-football");
   await expect(page.getByTestId("football-status")).toContainText("Final");
   // The score stays 1-1 and the brackets say who went through.
   await expect(page.getByTestId("football-result")).toHaveText("1–1 (Bihar FC won 3–0 on penalties)");
@@ -201,7 +203,7 @@ test("the public view shows the result and no controls", async ({ page }) => {
   await newMatch(page);
   await start(page);
   await goal(page, "A", "Sunil");
-  await page.getByTestId("close-football").click({ force: true });
+  await confirmTap(page, "close-football");
 
   const id = page.url().match(/football\/([^/]+)\//)![1];
   await page.goto(`/football/${id}`);

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
@@ -89,4 +89,15 @@ export async function findKabaddiByTeam(page: import("@playwright/test").Page, n
     { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } },
   );
   return (await res.json()) as { id: string; version: number }[];
+}
+
+/**
+ * Taps a control that asks for a second tap before it acts, the same two taps a scorer makes.
+ * Closing a match and ending a half arm first and run second, so a stray thumb cannot end a match.
+ */
+export async function confirmTap(page: Page, testid: string) {
+  const button = page.getByTestId(testid);
+  await button.click({ force: true });
+  await expect(button).toContainText(/Tap again/i);
+  await button.click({ force: true });
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SCORER_A, shotter, signInForReal, waitForRow } from "./helpers";
+import { confirmTap, SCORER_A, shotter, signInForReal, waitForRow } from "./helpers";
 
 const shot = shotter("remote-lifecycle");
 
@@ -59,7 +59,7 @@ test("entries, fixtures, a played match and the table all reach the database", a
   await page.getByTestId("touches-3").click({ force: true });
   await page.getByTestId("raider-safe").click({ force: true });
   await expect(page.getByTestId("score-A")).toHaveText("3");
-  await page.getByRole("button", { name: /close match/i }).click({ force: true });
+  await confirmTap(page, "close-kabaddi");
 
   const closed = await waitForRow(page, "kabaddi", fixture.kabaddiId!, (d) => d.status === "closed");
   expect(closed.winnerSide ?? "A").toBeTruthy();
@@ -73,7 +73,7 @@ test("entries, fixtures, a played match and the table all reach the database", a
   await page.getByTestId("start-kabaddi").click({ force: true });
   await page.getByTestId("touches-3").click({ force: true });
   await page.getByTestId("raider-safe").click({ force: true });
-  await page.getByRole("button", { name: /close match/i }).click({ force: true });
+  await confirmTap(page, "close-kabaddi");
   await waitForRow(page, "kabaddi", other.kabaddiId!, (d) => d.status === "closed");
 
   // Both semi-finals are done, so the final must now know who is in it. This is the step a rally

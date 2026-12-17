@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SCORER_A, shotter, signInForReal, waitForRow } from "./helpers";
+import { confirmTap, SCORER_A, shotter, signInForReal, waitForRow } from "./helpers";
 
 const shot = shotter("remote-edges");
 
@@ -62,7 +62,7 @@ test("half time stops the clock and the second half starts fresh and paused", as
   const firstHalf = await page.getByTestId("kabaddi-clock").textContent();
   expect(firstHalf).not.toBe("7:00");
 
-  await page.getByRole("button", { name: /start half 2/i }).click({ force: true });
+  await confirmTap(page, "next-half");
   await expect(page.getByText(/Half 2 of 2/)).toBeVisible();
 
   const clock = page.getByTestId("kabaddi-clock");

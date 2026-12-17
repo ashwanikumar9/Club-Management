@@ -15,22 +15,49 @@ export function usePendingRequests() {
   return meets ? pendingFor(Object.values(meets), regs, user) : [];
 }
 
-const LINKS: { href: string; label: string; icon: string; hint?: string }[] = [
-  { href: "/", label: "Home", icon: "⌂" },
-  { href: "/matches/new", label: "Create a match", icon: "＋", hint: "One match, scored live" },
-  { href: "/tournaments/new", label: "Create a tournament", icon: "🏆", hint: "League, knockout or groups" },
-  { href: "/meets/new", label: "Create a sports meet", icon: "🏅", hint: "Several sports, team registration" },
-  { href: "/teams/new", label: "Create a team", icon: "🛡️", hint: "Squad with name + mobile, invite link" },
-  { href: "/ties/new", label: "Team tie", icon: "⇄", hint: "Badminton / table tennis team match" },
-  { href: "/teams", label: "Teams", icon: "🎽" },
-  { href: "/kabaddi/new", label: "Kabaddi match", icon: "🤼" },
-  { href: "/khokho/new", label: "Kho-kho match", icon: "🏃" },
-  { href: "/football/new", label: "Football match", icon: "⚽" },
-  { href: "/search", label: "Search", icon: "🔍" },
-  { href: "/players", label: "Players", icon: "👥" },
-  { href: "/me", label: "My card", icon: "🪪" },
-  { href: "/check", label: "Pre-event check", icon: "🩺" },
+interface NavLink {
+  href: string;
+  label: string;
+  icon: string;
+  hint?: string;
+}
+
+/**
+ * The menu, grouped so each heading answers "why would I tap anything under here".
+ *
+ * Every link carries a line saying what it leads to. A club secretary opening this for the first
+ * time should not have to tap something to find out whether it was the thing they wanted.
+ */
+const GROUPS: { title: string; links: NavLink[] }[] = [
+  {
+    title: "Start something",
+    links: [
+      { href: "/matches/new", label: "New match", icon: "＋", hint: "Any sport, scored live, one match" },
+      { href: "/tournaments/new", label: "New tournament", icon: "🏆", hint: "League, knockout or groups, with a table" },
+      { href: "/meets/new", label: "New sports meet", icon: "🏅", hint: "Several sports at once, teams register themselves" },
+      { href: "/ties/new", label: "New team tie", icon: "⇄", hint: "Badminton or table tennis, several rubbers, one result" },
+      { href: "/teams/new", label: "New team", icon: "🛡️", hint: "A squad you reuse, with an invite link" },
+    ],
+  },
+  {
+    title: "Look things up",
+    links: [
+      { href: "/", label: "Home", icon: "⌂", hint: "Live now, your events, upcoming and results" },
+      { href: "/search", label: "Search", icon: "🔍", hint: "Find a match, a player or a team by name" },
+      { href: "/players", label: "Players", icon: "👥", hint: "Every player card, with their career record" },
+      { href: "/teams", label: "Teams", icon: "🎽", hint: "Squads already saved" },
+      { href: "/me", label: "My card", icon: "🪪", hint: "Your own record across every sport" },
+    ],
+  },
+  {
+    title: "Before the day",
+    links: [
+      { href: "/check", label: "Pre-event check", icon: "🩺", hint: "Checks sign-in, the database and the sync queue" },
+    ],
+  },
 ];
+
+const LINKS: NavLink[] = GROUPS.flatMap((g) => g.links);
 
 /** ☰ button in the header and the slide-in menu it opens. */
 export function SideNav() {
@@ -80,29 +107,36 @@ export function SideNav() {
                   🔔 {pending.length} registration request{pending.length > 1 ? "s" : ""} waiting
                 </Link>
               )}
-              <ul className="space-y-0.5">
-                {LINKS.map((l) => {
-                  const active = l.href === current;
-                  return (
-                    <li key={l.href}>
-                      <Link
-                        href={l.href}
-                        onClick={() => setOpen(false)}
-                        aria-current={active ? "page" : undefined}
-                        className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${active ? "bg-surface-2 font-semibold" : "hover:bg-surface-2"}`}
-                      >
-                        <span className="w-6 text-center text-lg" aria-hidden>
-                          {l.icon}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block">{l.label}</span>
-                          {l.hint && <span className="block text-xs text-muted">{l.hint}</span>}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              {GROUPS.map((group) => (
+                <div key={group.title} className="mb-3">
+                  <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                    {group.title}
+                  </p>
+                  <ul className="space-y-0.5">
+                    {group.links.map((l) => {
+                      const active = l.href === current;
+                      return (
+                        <li key={l.href}>
+                          <Link
+                            href={l.href}
+                            onClick={() => setOpen(false)}
+                            aria-current={active ? "page" : undefined}
+                            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${active ? "bg-surface-2 font-semibold" : "hover:bg-surface-2"}`}
+                          >
+                            <span className="w-6 text-center text-lg" aria-hidden>
+                              {l.icon}
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block">{l.label}</span>
+                              {l.hint && <span className="block text-xs text-muted">{l.hint}</span>}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
             </nav>
           </div>,
           document.body,

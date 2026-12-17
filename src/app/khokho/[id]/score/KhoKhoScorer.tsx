@@ -7,6 +7,7 @@ import { formatClock, formatElapsed, matchClock } from "@/lib/khokho/clock";
 import { batchSurvivedMs, canDeclare, dreamRunsOwed, khoKhoState, runnersOnField } from "@/lib/khokho/engine";
 import { JerseyPicker } from "@/components/players/JerseyPicker";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
+import { ControlButton, NextStep } from "@/components/scorer/Controls";
 import { KhoKhoRulesEditor } from "@/components/khokho/RulesEditor";
 import { describeKhoKhoRules, inningsOfTurn, turnsInMatch } from "@/lib/khokho/rules";
 import { notableStats } from "@/lib/khokho/stats";
@@ -84,6 +85,19 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
 
   const canScore = user && hasKhoKhoAccess(match, user);
   const turn = state.current;
+  // The next tap, said out loud. A scorer should never have to guess what the screen wants.
+  const khoKhoNextStep =
+    match.status === "closed"
+      ? null
+      : match.status === "scheduled"
+        ? match.firstChaser
+          ? "Tap Start match to begin turn 1."
+          : "Tap the team chasing first, then Start match."
+        : clock.unstarted
+          ? "Tap the clock to start this turn — a new turn always begins paused."
+          : state.needsExtraInnings
+            ? "The sides are level. Add an extra innings, or close the match as a tie."
+            : "Tap the chaser, then the runner they put out. The clock keeps the turn's time.";
   const live = match.events.filter((e) => !e.undoneAt && !e.deletedAt).sort((a, b) => a.order - b.order);
   const lastId = live.at(-1)?.id;
   const totalTurns = turnsInMatch(match.rules);
@@ -188,6 +202,8 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
           </div>
         )}
       </div>
+
+      {canScore && khoKhoNextStep && <NextStep>{khoKhoNextStep}</NextStep>}
 
       {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
@@ -308,7 +324,10 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
             </button>
           )}
 
-          <div className="mt-3 flex flex-wrap gap-2">
+          <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted">
+            Outs with no chaser to credit
+          </p>
+          <div className="mt-1 flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => out("boundary")}
@@ -325,16 +344,6 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
             >
               Self out
             </button>
-            {lastId && (
-              <button
-                type="button"
-                onClick={() => run((m) => undoLastKhoKho(m, lastId, user!))}
-                data-testid="khokho-undo"
-                className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-              >
-                ↶ Undo last
-              </button>
-            )}
             {(["A", "B"] as KhoKhoSide[]).map((side) => (
               <button
                 key={side}
@@ -347,47 +356,57 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
             ))}
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
+          <div className="mt-4 space-y-2 border-t border-border pt-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Match controls</p>
+
+            {lastId && (
+              <ControlButton
+                label="↶ Undo the last entry"
+                hint="Takes back whatever was recorded most recently, and the point with it."
+                onClick={() => run((m) => undoLastKhoKho(m, lastId, user!))}
+                testid="khokho-undo"
+              />
+            )}
+
             {match.turn < totalTurns && (
               <>
-                <button
-                  type="button"
+                <ControlButton
+                  label={`End turn ${match.turn}`}
+                  hint={`The nine minutes are up: the sides swap and turn ${match.turn + 1} begins, paused until you start the clock.`}
+                  confirm={`end turn ${match.turn}`}
                   onClick={() => run((m) => nextTurn(m, user!))}
-                  data-testid="end-turn"
-                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-                >
-                  End turn {match.turn}
-                </button>
+                  testid="end-turn"
+                />
                 {canDeclare(turn, match.rules) && (
-                  <button
-                    type="button"
+                  <ControlButton
+                    label="Declare the turn closed"
+                    hint={`${match.sides[turn.chasing].name} are far enough ahead to end the turn early and keep the points already taken.`}
+                    tone="caution"
+                    confirm="declare the turn closed"
                     onClick={() => run((m) => nextTurn(m, user!, true))}
-                    data-testid="declare-turn"
-                    className="rounded-lg border border-accent px-3 py-1.5 text-xs font-semibold text-accent"
-                  >
-                    Declare
-                  </button>
+                    testid="declare-turn"
+                  />
                 )}
               </>
             )}
+
             {state.needsExtraInnings && (
-              <button
-                type="button"
+              <ControlButton
+                label="+ Add an extra innings"
+                hint="The sides finished level. Without this the match is recorded as a tie."
+                tone="caution"
                 onClick={() => run((m) => addExtraInnings(m, user!))}
-                data-testid="extra-innings"
-                className="rounded-lg border border-accent px-3 py-1.5 text-xs font-semibold text-accent"
-              >
-                Level — add an extra innings
-              </button>
+                testid="extra-innings"
+              />
             )}
-            <button
-              type="button"
+
+            <ControlButton
+              label="Close the match"
+              hint="Writes the result as it stands into every player's record. Nothing more can be scored after this."
+              confirm="close the match"
               onClick={() => run((m) => closeKhoKhoMatch(m, user!))}
-              data-testid="close-khokho"
-              className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"
-            >
-              Close match
-            </button>
+              testid="close-khokho"
+            />
           </div>
         </div>
       )}
