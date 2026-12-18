@@ -1,9 +1,11 @@
-import type { MatchFormat, SportKey } from "../rally/types";
+import type { AnySport } from "../sports";
+import type { MatchFormat } from "../rally/types";
 
 /** One competition inside a sports meet, e.g. "Badminton · Men's singles". Each is played as its own tournament. */
 export interface MeetEvent {
   id: string;
-  sport: SportKey;
+  /** Any sport the app scores, not only the rally ones: a school meet has kabaddi in it. */
+  sport: AnySport;
   format: MatchFormat;
   name: string;
   tournamentId: string;

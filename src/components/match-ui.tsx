@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { MatchMissing } from "@/components/match/MatchMissing";
 import { useMemo, type ReactNode } from "react";
 import { buildCommentary, type CommentaryLine } from "@/lib/rally/commentary";
 import { matchState, type MatchState } from "@/lib/rally/engine";
@@ -29,15 +29,7 @@ export function MatchGate({
   children: (match: Match) => ReactNode;
 }) {
   if (match === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
-  if (match === null)
-    return (
-      <div className="py-10 text-center">
-        <p className="text-muted">This match does not exist on this device.</p>
-        <Link href="/" className="mt-3 inline-block font-medium text-side-a underline">
-          Back to matches
-        </Link>
-      </div>
-    );
+  if (match === null) return <MatchMissing sport="" />;
   return <>{children(match)}</>;
 }
 

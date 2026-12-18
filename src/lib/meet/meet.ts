@@ -1,13 +1,14 @@
+import { isRallySport, SPORT_LABEL, type AnySport } from "../sports";
 import { MutationError, newId } from "../rally/mutations";
 import { FORMAT_LABELS, SPORTS } from "../rally/sports";
-import type { MatchFormat, SportKey } from "../rally/types";
+import type { MatchFormat } from "../rally/types";
 import { createTournament, usesTies } from "../tournament/mutations";
 import { TEMPLATES } from "../tournament/presets";
 import type { Tournament } from "../tournament/types";
 import type { Meet, MeetEvent } from "./types";
 
 export interface NewEventInput {
-  sport: SportKey;
+  sport: AnySport;
   format: MatchFormat;
   /** Defaults to "Badminton · Singles". */
   name?: string;
@@ -30,8 +31,14 @@ export interface NewMeetInput {
 
 const now = () => new Date().toISOString();
 
-export function eventLabel(sport: SportKey, format: MatchFormat): string {
-  return `${SPORTS[sport].name} · ${FORMAT_LABELS[format]}`;
+/**
+ * "Badminton · Singles", "Kabaddi · Team".
+ *
+ * The team sports have no singles or doubles to choose between, so naming their one format adds
+ * nothing: the event is simply the sport.
+ */
+export function eventLabel(sport: AnySport, format: MatchFormat): string {
+  return isRallySport(sport) ? `${SPORTS[sport].name} · ${FORMAT_LABELS[format]}` : SPORT_LABEL[sport];
 }
 
 function cleanUrl(url: string | undefined): string | undefined {
@@ -96,9 +103,13 @@ function eventTournament(meet: Pick<Meet, "id" | "name" | "venue" | "city" | "st
 }
 
 function makeEvent(input: NewEventInput, organiser: string, existing: MeetEvent[]): MeetEvent {
-  if (!SPORTS[input.sport]) throw new MutationError("Unknown sport.");
-  if (!SPORTS[input.sport].formats.includes(input.format)) {
+  if (!SPORT_LABEL[input.sport]) throw new MutationError("Unknown sport.");
+  // The team sports play one format — team — so only the rally sports have a choice to validate.
+  if (isRallySport(input.sport) && !SPORTS[input.sport].formats.includes(input.format)) {
     throw new MutationError(`${SPORTS[input.sport].name} has no ${FORMAT_LABELS[input.format].toLowerCase()} format.`);
+  }
+  if (!isRallySport(input.sport) && input.format !== "team") {
+    throw new MutationError(`${SPORT_LABEL[input.sport]} is played between teams, so its event format is Team.`);
   }
   const name = input.name?.trim() || eventLabel(input.sport, input.format);
   if (existing.some((e) => e.name.toLowerCase() === name.toLowerCase())) {

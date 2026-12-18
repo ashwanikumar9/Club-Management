@@ -5,6 +5,7 @@ import { use, useEffect, useState } from "react";
 import { formatClock, matchClock } from "@/lib/kabaddi/clock";
 import { bonusAvailable, kabaddiState, otherSide } from "@/lib/kabaddi/engine";
 import { JerseyMultiPicker, JerseyPicker } from "@/components/players/JerseyPicker";
+import { MatchMissing } from "@/components/match/MatchMissing";
 import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import { KabaddiMatchDetail } from "@/components/kabaddi/MatchDetail";
@@ -42,7 +43,7 @@ export function KabaddiScorer({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const match = useKabaddiMatch(id);
   if (match === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
-  if (match === null) return <p className="py-10 text-center text-muted">This match does not exist.</p>;
+  if (match === null) return <MatchMissing sport="kabaddi" />;
   return <Scorer match={match} />;
 }
 
@@ -85,9 +86,13 @@ function Scorer({ match }: { match: KabaddiMatch }) {
     <section className="space-y-4 pb-10">
       <div className="flex items-baseline justify-between">
         <h1 className="text-sm text-muted">Kabaddi{match.venue ? ` · ${match.venue}` : ""}</h1>
-        <Link href={`/kabaddi/${match.id}`} className="text-sm font-medium text-side-a">
-          Public view →
-        </Link>
+        {/* A spectator is already on the public view; the link is only useful to a scorer who
+            wants to see what everyone else sees. */}
+        {canScore && (
+          <Link href={`/kabaddi/${match.id}`} className="text-sm font-medium text-side-a">
+            Public view →
+          </Link>
+        )}
       </div>
 
       {/* Scoreboard: score, who is on the mat, and whose raid it is. */}
@@ -402,10 +407,14 @@ function MatchClock({ match, canScore, onToggle }: { match: KabaddiMatch; canSco
           : clock.expired
             ? "Half over on the clock — end the half when play stops."
             : clock.running
-              ? "Running · tap to pause"
+              ? tappable
+                ? "Running · tap to pause"
+                : "Clock running"
               : clock.unstarted
                 ? "Tap to start the half"
-                : "Paused · tap to restart"}
+                : tappable
+                    ? "Paused · tap to restart"
+                    : "Clock paused"}
       </p>
     </div>
   );

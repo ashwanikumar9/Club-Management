@@ -10,6 +10,7 @@ import { addMeetEvent, canManageEvent, canManageMeet, formFor, managedEvents, re
 import { approveRegistration, rejectRegistration } from "@/lib/meet/registration";
 import type { Meet, MeetEvent, Registration } from "@/lib/meet/types";
 import { MutationError } from "@/lib/rally/mutations";
+import { SPORT_ICON as ANY_SPORT_ICON } from "@/lib/sports";
 import { FORMAT_LABELS, SPORT_LIST, SPORT_ICON } from "@/lib/rally/sports";
 import type { MatchFormat, SportKey } from "@/lib/rally/types";
 import { rememberVisit } from "@/lib/recent";
@@ -152,7 +153,7 @@ function View({ meet, tournaments, data }: { meet: Meet; tournaments: Record<str
               <li key={e.id} className="rounded-2xl border border-border bg-surface">
                 <Link href={`/tournaments/${e.tournamentId}`} className="flex items-center gap-3 p-4">
                   <span className={`sport-${e.sport} sport-tile grid h-12 w-12 shrink-0 place-items-center rounded-xl text-2xl`} aria-hidden>
-                    {SPORT_ICON[e.sport]}
+                    {ANY_SPORT_ICON[e.sport]}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{e.name}</span>

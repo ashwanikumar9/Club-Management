@@ -9,6 +9,7 @@ import { describeFootballRules, lastPlayingPeriod, periodKind, periodLabel, peri
 import { footballResult } from "@/lib/football/result";
 
 import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { MatchMissing } from "@/components/match/MatchMissing";
 import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import { FootballMatchDetail } from "@/components/football/MatchDetail";
@@ -49,7 +50,7 @@ export function FootballScorer({ params }: { params: Promise<{ id: string }> }) 
   const { id } = use(params);
   const match = useFootballMatch(id);
   if (match === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
-  if (match === null) return <p className="py-10 text-center text-muted">This match does not exist.</p>;
+  if (match === null) return <MatchMissing sport="football" />;
   return <Scorer match={match} />;
 }
 
@@ -155,9 +156,13 @@ function Scorer({ match }: { match: FootballMatch }) {
     <section className="space-y-4 pb-10">
       <div className="flex items-baseline justify-between">
         <h1 className="text-sm text-muted">Football{match.venue ? ` · ${match.venue}` : ""}</h1>
-        <Link href={`/football/${match.id}`} className="text-sm font-medium text-side-a">
-          Public view →
-        </Link>
+        {/* A spectator is already on the public view; the link is only useful to a scorer who
+            wants to see what everyone else sees. */}
+        {canScore && (
+          <Link href={`/football/${match.id}`} className="text-sm font-medium text-side-a">
+            Public view →
+          </Link>
+        )}
       </div>
 
       <div className="rounded-2xl border border-border bg-surface p-4">
@@ -681,10 +686,16 @@ function MatchClock({
           : stoppage
             ? "Stoppage time — end the half when the referee does."
             : running
-              ? "Running · tap to pause"
+              ? tappable
+                ? "Running · tap to pause"
+                : "Clock running"
               : unstarted
-                ? "Tap to start"
-                : "Paused · tap to restart"}
+                ? tappable
+                  ? "Tap to start"
+                  : "Not started"
+                : tappable
+                    ? "Paused · tap to restart"
+                    : "Clock paused"}
       </p>
     </div>
   );

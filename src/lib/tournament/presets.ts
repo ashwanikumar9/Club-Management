@@ -36,11 +36,34 @@ const rules = (sport: AnySport, key?: string) => {
   return { ...(RULE_PRESETS[fallback].find((p) => p.key === key) ?? RULE_PRESETS[fallback][0]).rules };
 };
 const ALL: SportKey[] = ["badminton", "table_tennis", "volleyball"];
+/**
+ * The team sports, which until now had no templates at all — picking kabaddi, kho-kho or football
+ * on the first step left the organiser staring at an empty "Start from a template" heading with
+ * nothing to choose. They take the same structures; only the words and the table differ.
+ */
+const TEAM_SPORTS: AnySport[] = ["kabaddi", "kho_kho", "football"];
+const EVERY: AnySport[] = [...ALL, ...TEAM_SPORTS];
 const SHORT: Partial<Record<AnySport, string>> = { badminton: "one_21", table_tennis: "ittf_3", volleyball: "fivb_3" };
 const TEAM_SYSTEM: Partial<Record<AnySport, string>> = { badminton: "thomas_uber", table_tennis: "swaythling" };
 
 /** Ready-made tournaments for organisers who don't know the official formats. */
 export const TEMPLATES: TournamentTemplate[] = [
+  {
+    key: "one_day_team",
+    label: "One-day team event",
+    who: "4–8 teams, a single day",
+    text: "Every team plays every other once and the table decides it — the usual shape of a school or district meet.",
+    sports: TEAM_SPORTS,
+    settings: (sport) => ({
+      structure: "league",
+      rules: rules(sport),
+      ranking: OFFICIAL_RANKING[sport],
+      points: sport === "football" ? { win: 3, draw: 1, loss: 0 } : { win: 2, loss: 0 },
+      thirdPlace: false,
+      legs: 1,
+      team: true,
+    }),
+  },
   {
     key: "club_night",
     label: "Club night",
@@ -54,15 +77,15 @@ export const TEMPLATES: TournamentTemplate[] = [
       points: { win: 2, loss: 0 },
       thirdPlace: false,
       legs: 1,
-      team: sport === "volleyball",
+      team: sport === "volleyball" || !isRallySport(sport),
     }),
   },
   {
     key: "knockout",
     label: "Official knockout",
     who: "Any size, one or two days",
-    text: "Seeded draw as in BWF / ITTF events: top seeds get the byes, lose once and you're out.",
-    sports: ALL,
+    text: "Seeded draw: the top seeds get the byes, and one defeat is the end of it.",
+    sports: EVERY,
     settings: (sport) => ({
       structure: "knockout",
       rules: rules(sport),
@@ -70,15 +93,15 @@ export const TEMPLATES: TournamentTemplate[] = [
       points: { win: 2, loss: 0 },
       thirdPlace: false,
       legs: 1,
-      team: sport === "volleyball",
+      team: sport === "volleyball" || !isRallySport(sport),
     }),
   },
   {
     key: "championship",
     label: "Championship",
     who: "12–48 entries",
-    text: "Groups of 3–4 with official tables, then the top 2 of each group play a seeded knockout.",
-    sports: ALL,
+    text: "Groups of 3–4 with a table, then the top 2 of each group play a seeded knockout.",
+    sports: EVERY,
     settings: (sport) => ({
       structure: "groups_knockout",
       rules: rules(sport),
@@ -86,7 +109,7 @@ export const TEMPLATES: TournamentTemplate[] = [
       points: { win: 2, loss: 0 },
       thirdPlace: false,
       legs: 1,
-      team: sport === "volleyball",
+      team: sport === "volleyball" || !isRallySport(sport),
     }),
   },
   {
@@ -110,8 +133,8 @@ export const TEMPLATES: TournamentTemplate[] = [
     key: "league_season",
     label: "League season",
     who: "Over weeks or months",
-    text: "Everyone plays everyone twice (home and away) with official scoring and tables.",
-    sports: ALL,
+    text: "Everyone plays everyone twice, home and away, with a table.",
+    sports: EVERY,
     settings: (sport) => ({
       structure: "league",
       rules: rules(sport),
@@ -119,7 +142,7 @@ export const TEMPLATES: TournamentTemplate[] = [
       points: { win: 2, loss: 0 },
       thirdPlace: false,
       legs: 2,
-      team: sport === "volleyball",
+      team: sport === "volleyball" || !isRallySport(sport),
     }),
   },
   {

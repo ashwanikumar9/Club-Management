@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { ScoreCard } from "@/components/cards/ScoreCard";
+import { TeamScoreCard } from "@/components/cards/TeamScoreCard";
 import { demoMatches } from "@/lib/demo";
 import { eventStatus, knownCities, nearYou, yourEvents, type EventItem, type EventStatus } from "@/lib/home";
 import { myCards } from "@/lib/players/cards";
 import { hasScoringAccess } from "@/lib/rally/mutations";
-import { FORMAT_LABELS, SPORT_ICON, SPORTS } from "@/lib/rally/sports";
+import { FORMAT_LABELS, SPORTS } from "@/lib/rally/sports";
 import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
+import { allTeamCards } from "@/lib/team-matches";
 import type { Match } from "@/lib/rally/types";
 import { readCity, readRecent, saveCity } from "@/lib/recent";
 import { tieState } from "@/lib/tie/tie";
@@ -20,6 +22,9 @@ import {
   isRemote,
   saveMatch,
   setUser,
+  useFootballMatches,
+  useKabaddiMatches,
+  useKhoKhoMatches,
   useMatches,
   useMeets,
   usePlayerContacts,
@@ -62,13 +67,13 @@ function EventCard({ item, tournaments, data }: { item: EventItem; tournaments: 
   const status = eventStatus(item, tournaments);
   if (item.kind === "meet") {
     const m = item.meet;
-    const sports = [...new Set(m.events.map((e) => SPORTS[e.sport].name))].join(", ");
+    const sports = [...new Set(m.events.map((e) => SPORT_LABEL[e.sport]))].join(", ");
     return (
       <Link href={`/meets/${m.id}`} className="block h-full rounded-2xl border border-border bg-surface p-4">
         <span className="mb-2 flex gap-1" aria-hidden>
           {[...new Set(m.events.map((e) => e.sport))].map((sp) => (
             <span key={sp} className={`sport-${sp} sport-tile grid h-8 w-8 place-items-center rounded-lg text-base`}>
-              {SPORT_ICON[sp]}
+              {ANY_SPORT_ICON[sp]}
             </span>
           ))}
         </span>
@@ -174,6 +179,11 @@ function CityPicker({ city, setCity, cities }: { city: string; setCity: (c: stri
 
 export function MatchList() {
   const matches = useMatches();
+  // Kabaddi, kho-kho and football each keep their own collection. A viewer does not care, so the
+  // home list reads all four and sorts them together.
+  const kabaddi = useKabaddiMatches();
+  const khokho = useKhoKhoMatches();
+  const football = useFootballMatches();
   const tournaments = useTournaments();
   const ties = useTies();
   const meets = useMeets();
@@ -189,6 +199,10 @@ export function MatchList() {
   const myCardIds = cards ? myCards(Object.values(cards), contacts, user).map((c) => c.id) : [];
   const mine = yourEvents(user, meets, tournaments, regs, myCardIds, recent);
   const near = nearYou(city, meets, tournaments).filter((i) => !mine.some((m) => m.id === i.id));
+  const team = allTeamCards({ kabaddi, khokho, football }).filter((m) => !m.inEvent);
+  const liveTeam = team.filter((m) => m.status === "live");
+  const upcomingTeam = team.filter((m) => m.status === "scheduled");
+  const resultsTeam = team.filter((m) => m.status === "closed");
   const live = Object.values(matches).filter((m) => m.status === "live");
   // Matches inside ties and tournaments are reached through them; the lists below are the single matches.
   const singles = Object.values(matches).filter((m) => !m.tie && !m.tournament);
@@ -199,13 +213,34 @@ export function MatchList() {
   const tieList = Object.values(ties)
     .filter((x) => !x.tournament)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const nothing = Object.keys(matches).length === 0 && Object.keys(tournaments).length === 0 && Object.keys(meets).length === 0;
+  const nothing =
+    Object.keys(matches).length === 0 &&
+    team.length === 0 &&
+    Object.keys(tournaments).length === 0 &&
+    Object.keys(meets).length === 0;
 
   return (
     <div className="space-y-6">
+      {(live.length > 0 || liveTeam.length > 0) && (
+        <Section title="Live now">
+          <ul className="space-y-3" data-testid="live-now">
+            {live.map((m) => (
+              <li key={m.id}>
+                <ScoreCard match={m} />
+              </li>
+            ))}
+            {liveTeam.map((m) => (
+              <li key={m.id}>
+                <TeamScoreCard match={m} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       <div className="grid grid-cols-3 gap-2">
         {[
-          ["/matches/new", "🏸", "Match", "badminton"],
+          ["/matches/new", "＋", "Match", "badminton"],
           ["/tournaments/new", "🏆", "Tournament", "table_tennis"],
           ["/meets/new", "🏅", "Sports meet", "volleyball"],
         ].map(([href, icon, label, tone]) => (
@@ -218,18 +253,6 @@ export function MatchList() {
         ))}
       </div>
 
-      {live.length > 0 && (
-        <Section title="Live now">
-          <ul className="space-y-3">
-            {live.map((m) => (
-              <li key={m.id}>
-                <ScoreCard match={m} />
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
       {mine.length > 0 && (
         <Section title={`Your events (${mine.length})`}>
           <ul className="rail">
@@ -241,6 +264,17 @@ export function MatchList() {
           </ul>
         </Section>
       )}
+
+      <Link
+        href="/search"
+        className="flex items-center justify-between rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
+      >
+        <span>
+          <span className="font-semibold">Find a match, player or team</span>
+          <span className="block text-xs text-muted">Browse by sport, or search by name</span>
+        </span>
+        <span aria-hidden>🔍</span>
+      </Link>
 
       <Section title="Near you" action={city ? <CityPicker city={city} setCity={setCity} cities={knownCities(meets, tournaments)} /> : undefined}>
         {!city ? (
@@ -271,22 +305,32 @@ export function MatchList() {
         </Section>
       )}
 
-      {upcoming.length > 0 && (
+      {(upcoming.length > 0 || upcomingTeam.length > 0) && (
         <Section title="Upcoming matches">
-          <ul className="space-y-4">
+          <ul className="space-y-4" data-testid="upcoming">
             {upcoming.map((m) => (
               <UpcomingMatch key={m.id} match={m} canScore={hasScoringAccess(m, user)} />
+            ))}
+            {upcomingTeam.map((m) => (
+              <li key={m.id}>
+                <TeamScoreCard match={m} />
+              </li>
             ))}
           </ul>
         </Section>
       )}
 
-      {results.length > 0 && (
+      {(results.length > 0 || resultsTeam.length > 0) && (
         <Section title="Results">
-          <ul className="space-y-3">
+          <ul className="space-y-3" data-testid="results">
             {results.slice(0, 20).map((m) => (
               <li key={m.id}>
                 <ScoreCard match={m} />
+              </li>
+            ))}
+            {resultsTeam.slice(0, 20).map((m) => (
+              <li key={m.id}>
+                <TeamScoreCard match={m} />
               </li>
             ))}
           </ul>

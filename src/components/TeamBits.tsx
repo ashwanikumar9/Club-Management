@@ -5,10 +5,10 @@ import { useState } from "react";
 import { Sheet } from "@/components/Sheet";
 import { initials, myCards } from "@/lib/players/cards";
 
-import type { SportKey } from "@/lib/rally/types";
+import type {} from "@/lib/rally/types";
 import { saveTeam, usePlayerContacts, usePlayers, useTeams, useUser } from "@/lib/store";
 import { createTeam, myTeams, searchTeams, type Team } from "@/lib/teams/teams";
-import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
+import { SPORT_ICON as ANY_SPORT_ICON, type AnySport, SPORT_LABEL } from "@/lib/sports";
 
 /** Team as a card: sport colour, name, city and squad size. */
 export function TeamCard({ team, href = `/teams/${team.id}`, onClick, note }: { team: Team; href?: string | null; onClick?: () => void; note?: string }) {
@@ -46,7 +46,7 @@ export function TeamCard({ team, href = `/teams/${team.id}`, onClick, note }: { 
  * "Pick a saved team" button and sheet: the teams this person runs or plays in for the sport first, a search
  * over all of the sport's teams, and a quick "new team" form (the squad is filled in by the form that uses it).
  */
-export function TeamPicker({ sport, onPick, label = "Pick a saved team" }: { sport: SportKey; onPick: (team: Team) => void; label?: string }) {
+export function TeamPicker({ sport, onPick, label = "Pick a saved team" }: { sport: AnySport; onPick: (team: Team) => void; label?: string }) {
   const user = useUser();
   const teams = useTeams();
   const cards = usePlayers();

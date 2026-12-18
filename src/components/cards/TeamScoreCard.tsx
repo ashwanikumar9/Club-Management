@@ -1,0 +1,54 @@
+"use client";
+
+/**
+ * The compact card for the team sports — kabaddi, kho-kho, football.
+ *
+ * The rally ScoreCard is built around sets, which none of these have, so rather than bend it out
+ * of shape they share this one. Same size, same furniture, same place on the page: a viewer
+ * scanning the home list should not be able to tell which component drew which card.
+ */
+import Link from "next/link";
+import { SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
+import type { TeamCardMatch } from "@/lib/team-matches";
+
+export function TeamScoreCard({ match }: { match: TeamCardMatch }) {
+  const statusLabel = match.status === "live" ? "Live" : match.status === "closed" ? "Result" : "Upcoming";
+
+  return (
+    <Link href={match.href} className="block rounded-2xl border border-border bg-surface p-3" data-testid={`card-${match.id}`}>
+      <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`sport-${match.sport} sport-tile grid h-5 w-5 shrink-0 place-items-center rounded text-[11px]`}
+            aria-hidden
+          >
+            {SPORT_ICON[match.sport]}
+          </span>
+          <span className="truncate">{[SPORT_LABEL[match.sport], match.label].filter(Boolean).join(" · ")}</span>
+        </span>
+        <span
+          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+            match.status === "live" ? "bg-live/15 text-live" : "bg-surface-2 text-muted"
+          }`}
+        >
+          {match.status === "live" && <span className="mr-1">●</span>}
+          {statusLabel}
+        </span>
+      </div>
+
+      {(["A", "B"] as const).map((side) => (
+        <div key={side} className="flex items-center gap-2 py-0.5">
+          <span className={`h-5 w-1 shrink-0 rounded-full ${side === "A" ? "bg-side-a" : "bg-side-b"}`} />
+          <span className={`min-w-0 flex-1 truncate ${match.winner === side ? "font-bold" : "font-medium"}`}>
+            {match.sides[side].name}
+          </span>
+          <span className={`shrink-0 tabular-nums ${match.winner === side ? "font-bold" : ""}`}>
+            {match.sides[side].score}
+          </span>
+        </div>
+      ))}
+
+      {match.note && <p className="mt-1.5 text-xs text-muted">{match.note}</p>}
+    </Link>
+  );
+}

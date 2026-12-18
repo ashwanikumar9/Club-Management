@@ -1,6 +1,7 @@
 "use client";
 
-import { SPORT_ICON } from "@/lib/rally/sports";
+import { SPORT_ICON as ANY_SPORT_ICON } from "@/lib/sports";
+
 import Link from "next/link";
 import { use, useState } from "react";
 import { cardPlayer, checkPlayers, emptyPlayer, PlayerInput, resolvePlayers, type PlayerDraft } from "@/components/PlayerInput";
@@ -139,7 +140,7 @@ function Form({ meet }: { meet: Meet }) {
               className={`sport-${e.sport} flex items-center gap-3 rounded-xl border p-3 text-left ${event?.id === e.id ? "sport-tile shadow-md" : "sport-soft"}`}
             >
               <span className="text-2xl" aria-hidden>
-                {SPORT_ICON[e.sport]}
+                {ANY_SPORT_ICON[e.sport]}
               </span>
               <span className="font-medium">{e.name}</span>
             </button>

@@ -7,8 +7,9 @@ import { ActionBar, StepHeader } from "@/components/Wizard";
 import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { createMeet, eventLabel, type NewEventInput } from "@/lib/meet/meet";
 import { MutationError } from "@/lib/rally/mutations";
-import { FORMAT_LABELS, SPORT_LIST, SPORTS, SPORT_ICON } from "@/lib/rally/sports";
-import type { MatchFormat, SportKey } from "@/lib/rally/types";
+import { ALL_SPORTS, isRallySport, SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL, type AnySport } from "@/lib/sports";
+import { FORMAT_LABELS, SPORTS } from "@/lib/rally/sports";
+import type { MatchFormat } from "@/lib/rally/types";
 import { TEMPLATES } from "@/lib/tournament/presets";
 import { saveMeet, useUser } from "@/lib/store";
 
@@ -23,7 +24,7 @@ interface EventDraft extends NewEventInput {
 }
 
 /** Templates that make sense for an event: team ones only for team formats. */
-function templatesFor(sport: SportKey, format: MatchFormat) {
+function templatesFor(sport: AnySport, format: MatchFormat) {
   return TEMPLATES.filter((t) => t.sports.includes(sport) && (t.key !== "team_championship" || format === "team") && (t.key !== "beach" || format === "team"));
 }
 
@@ -51,13 +52,19 @@ export function MeetForm() {
     );
   }
 
-  const has = (sport: SportKey, format: MatchFormat) => events.some((e) => e.sport === sport && e.format === format);
-  function toggle(sport: SportKey, format: MatchFormat) {
+  const has = (sport: AnySport, format: MatchFormat) => events.some((e) => e.sport === sport && e.format === format);
+  function toggle(sport: AnySport, format: MatchFormat) {
     if (has(sport, format)) {
       setEvents(events.filter((e) => !(e.sport === sport && e.format === format)));
       return;
     }
-    const template = format === "team" && sport !== "volleyball" ? "team_championship" : "championship";
+    // Kabaddi, kho-kho and football are team events by nature but have no rubber-by-rubber tie
+    // system, so they take the ordinary championship rather than the Thomas Cup shape.
+    const template = !isRallySport(sport)
+      ? "one_day_team"
+      : format === "team" && sport !== "volleyball"
+        ? "team_championship"
+        : "championship";
     setEvents([...events, { key: crypto.randomUUID(), sport, format, name: eventLabel(sport, format), template, admins: [] }]);
   }
   const update = (key: string, change: Partial<EventDraft>) => setEvents(events.map((e) => (e.key === key ? { ...e, ...change } : e)));
@@ -125,30 +132,37 @@ export function MeetForm() {
       {step === 2 && (
         <section className="space-y-3">
           <p className="text-sm text-muted">Tap each sport and format you want. Every event becomes its own tournament.</p>
-          {SPORT_LIST.map((s) => (
-            <div key={s.key} className={`sport-${s.key} sport-soft rounded-2xl border p-4`}>
-              <p className="flex items-center gap-2 font-semibold">
-                <span className="text-2xl" aria-hidden>
-                  {SPORT_ICON[s.key]}
-                </span>
-                {s.name}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {s.formats.map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-pressed={has(s.key, f)}
-                    onClick={() => toggle(s.key, f)}
-                    className={`rounded-full border px-3 py-1.5 text-sm ${has(s.key, f) ? "opt-on font-semibold" : "border-border"}`}
-                  >
-                    {has(s.key, f) ? "✓ " : ""}
-                    {FORMAT_LABELS[f]}
-                  </button>
-                ))}
+          {ALL_SPORTS.map((key) => {
+            // The rally sports choose between singles, doubles and team; the others are played
+            // between teams and have one format, so they show one button rather than a lone choice.
+            const formats = isRallySport(key) ? SPORTS[key].formats : (["team"] as MatchFormat[]);
+            return (
+              <div key={key} className={`sport-${key} sport-soft rounded-2xl border p-4`}>
+                <p className="flex items-center gap-2 font-semibold">
+                  <span className="text-2xl" aria-hidden>
+                    {ANY_SPORT_ICON[key]}
+                  </span>
+                  {SPORT_LABEL[key]}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {formats.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={has(key, f)}
+                      data-testid={`meet-${key}-${f}`}
+                      onClick={() => toggle(key, f)}
+                      className={`rounded-full border px-3 py-1.5 text-sm ${has(key, f) ? "opt-on font-semibold" : "border-border"}`}
+                    >
+                      {has(key, f) ? "✓ " : ""}
+                      {isRallySport(key) ? FORMAT_LABELS[f] : "Add this sport"}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
+
           {events.length > 0 && (
             <div className="space-y-2">
               <h2 className="font-semibold">Your events ({events.length})</h2>
@@ -185,7 +199,7 @@ export function MeetForm() {
                     }
                     className="text-xs font-medium text-side-a"
                   >
-                    + Another {SPORTS[e.sport].name.toLowerCase()} {FORMAT_LABELS[e.format].toLowerCase()} event (e.g. women&rsquo;s, under-17)
+                    + Another {SPORT_LABEL[e.sport].toLowerCase()} event (e.g. women&rsquo;s, under-17)
                   </button>
                 </div>
               ))}
@@ -203,7 +217,7 @@ export function MeetForm() {
           {events.map((e) => (
             <div key={e.key} className="space-y-2 rounded-2xl border border-border bg-surface p-4">
               <p className="font-semibold">
-                {SPORT_ICON[e.sport]} {e.name}
+                {ANY_SPORT_ICON[e.sport]} {e.name}
               </p>
               {e.admins.length > 0 ? (
                 <ul className="flex flex-wrap gap-2">

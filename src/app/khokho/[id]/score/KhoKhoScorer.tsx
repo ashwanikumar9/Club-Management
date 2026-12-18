@@ -5,6 +5,7 @@ import { use, useEffect, useState } from "react";
 import { formatClock, formatElapsed, matchClock } from "@/lib/khokho/clock";
 import { batchSurvivedMs, canDeclare, dreamRunsOwed, khoKhoState, runnersOnField } from "@/lib/khokho/engine";
 import { JerseyPicker } from "@/components/players/JerseyPicker";
+import { MatchMissing } from "@/components/match/MatchMissing";
 import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { SquadNumbersPanel } from "@/components/players/SquadNumbers";
 import { KhoKhoMatchDetail } from "@/components/khokho/MatchDetail";
@@ -48,7 +49,7 @@ export function KhoKhoScorer({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const match = useKhoKhoMatch(id);
   if (match === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
-  if (match === null) return <p className="py-10 text-center text-muted">This match does not exist.</p>;
+  if (match === null) return <MatchMissing sport="kho-kho" />;
   return <Scorer match={match} />;
 }
 
@@ -114,9 +115,13 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
     <section className="space-y-4 pb-10">
       <div className="flex items-baseline justify-between">
         <h1 className="text-sm text-muted">Kho-kho{match.venue ? ` · ${match.venue}` : ""}</h1>
-        <Link href={`/khokho/${match.id}`} className="text-sm font-medium text-side-a">
-          Public view →
-        </Link>
+        {/* A spectator is already on the public view; the link is only useful to a scorer who
+            wants to see what everyone else sees. */}
+        {canScore && (
+          <Link href={`/khokho/${match.id}`} className="text-sm font-medium text-side-a">
+            Public view →
+          </Link>
+        )}
       </div>
 
       {/* Scoreboard: score, who is chasing, and where the turn stands. */}
@@ -499,10 +504,14 @@ function MatchClock({
           : expired
             ? "Turn over on the clock — end the turn when play stops."
             : running
-              ? "Running · tap to pause"
+              ? tappable
+                ? "Running · tap to pause"
+                : "Clock running"
               : unstarted
                 ? "Tap to start the turn"
-                : "Paused · tap to restart"}
+                : tappable
+                    ? "Paused · tap to restart"
+                    : "Clock paused"}
       </p>
     </div>
   );
