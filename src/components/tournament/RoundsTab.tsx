@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { knownReferees, parseReferees } from "@/lib/tournament/schedule";
 import { Sheet } from "@/components/Sheet";
 import { isByeFixture, isMain, resolveSides, seedOrder, type Data } from "@/lib/tournament/engine";
 import { fixtureLabel } from "@/lib/tournament/mutations";
@@ -27,7 +28,16 @@ const KINDS: { key: Stage["kind"]; title: string; text: string }[] = [
 export function runRounds(t: Tournament, action: (x: Tournament, data: Data) => RoundsResult): string | null {
   return runTournamentAction(t.id, (x, data) => {
     const r = action(x, data);
-    return { item: r.tournament, matches: r.matches, ties: r.ties, deleteMatches: r.deleteMatches, deleteTies: r.deleteTies };
+    return {
+      item: r.tournament,
+      matches: r.matches,
+      ties: r.ties,
+      kabaddiMatches: r.kabaddi,
+      khoKhoMatches: r.khokho,
+      footballMatches: r.football,
+      deleteMatches: r.deleteMatches,
+      deleteTies: r.deleteTies,
+    };
   });
 }
 
@@ -123,7 +133,13 @@ export function FixtureList({
   );
 }
 
-/** Two entry pickers and an Add button. */
+/**
+ * The form that puts a fixture in: who plays, when, where, and who referees.
+ *
+ * Everything on one form on purpose. An organiser writing out a draw knows all of it at the same
+ * moment, and a fixture added bare is one somebody has to come back to — which, at an event with
+ * forty of them, nobody does.
+ */
 export function AddMatch({
   t,
   user,
@@ -139,9 +155,19 @@ export function AddMatch({
 }) {
   const [a, setA] = useState("");
   const [b, setB] = useState("");
+  const [date, setDate] = useState(t.startDate ?? "");
+  const [time, setTime] = useState("");
+  const [venue, setVenue] = useState(t.venue ?? "");
+  const [court, setCourt] = useState("");
+  const [referees, setReferees] = useState("");
+  const known = knownReferees(t);
+  const refList = `refs-${where.groupId ?? where.stageId ?? "main"}`;
+  const courtList = `courts-${where.groupId ?? where.stageId ?? "main"}`;
+
   return (
-    <details className="rounded-xl border border-dashed border-border p-3">
+    <details className="rounded-xl border border-dashed border-border p-3" data-testid="add-match">
       <summary className="cursor-pointer text-sm font-medium">{label}</summary>
+
       <div className="mt-2 grid grid-cols-2 gap-2">
         {[
           [a, setA],
@@ -152,6 +178,7 @@ export function AddMatch({
             value={value as string}
             onChange={(e) => (set as (v: string) => void)(e.target.value)}
             aria-label={i === 0 ? "First entry" : "Second entry"}
+            data-testid={i === 0 ? "fixture-a" : "fixture-b"}
             className="text-sm"
           >
             <option value="">{i === 0 ? "Choose…" : "vs…"}</option>
@@ -163,20 +190,84 @@ export function AddMatch({
           </select>
         ))}
       </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <label className="block text-xs">
+          <span className="mb-1 block font-medium text-muted">Date</span>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} data-testid="fixture-date" className="text-sm" />
+        </label>
+        <label className="block text-xs">
+          <span className="mb-1 block font-medium text-muted">Time</span>
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} data-testid="fixture-time" className="text-sm" />
+        </label>
+        <label className="block text-xs">
+          <span className="mb-1 block font-medium text-muted">Venue</span>
+          <input
+            value={venue}
+            onChange={(e) => setVenue(e.target.value)}
+            placeholder={t.venue || "Ground or hall"}
+            data-testid="fixture-venue"
+            className="text-sm"
+          />
+        </label>
+        <label className="block text-xs">
+          <span className="mb-1 block font-medium text-muted">Court / mat</span>
+          <input
+            list={courtList}
+            value={court}
+            onChange={(e) => setCourt(e.target.value)}
+            data-testid="fixture-court"
+            className="text-sm"
+          />
+          <datalist id={courtList}>
+            {t.courts.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </label>
+        <label className="col-span-2 block text-xs">
+          <span className="mb-1 block font-medium text-muted">Referee</span>
+          <input
+            list={refList}
+            value={referees}
+            onChange={(e) => setReferees(e.target.value)}
+            placeholder={known[0] ? `e.g. ${known[0]}` : "Name, or two names separated by a comma"}
+            data-testid="fixture-referee"
+            className="text-sm"
+          />
+          {/* Names already used in this tournament, so the same official is typed once. */}
+          <datalist id={refList}>
+            {known.map((r) => (
+              <option key={r} value={r} />
+            ))}
+          </datalist>
+        </label>
+      </div>
+
       <button
         type="button"
         onClick={() => {
-          const err = runRounds(t, (x, d) => addFixture(x, user, d, where, a, b));
+          const err = runRounds(t, (x, d) =>
+            addFixture(x, user, d, where, a, b, { date, time, venue, court, referees: parseReferees(referees) }),
+          );
           setError(err);
           if (!err) {
             setA("");
             setB("");
+            setTime("");
+            setCourt("");
+            // Date, venue and referee are kept: the next fixture of a session is usually the same
+            // day at the same ground, and often the same official.
           }
         }}
+        data-testid="add-fixture"
         className="btn-grad mt-2 w-full rounded-lg py-2 text-sm font-semibold"
       >
         Add match
       </button>
+      <p className="mt-1.5 text-xs text-muted">
+        Date, venue and referee stay filled in for the next one.
+      </p>
     </details>
   );
 }

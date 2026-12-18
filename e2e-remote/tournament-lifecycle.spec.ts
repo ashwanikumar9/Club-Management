@@ -38,7 +38,8 @@ test("entries, fixtures, a played match and the table all reach the database", a
   await waitForRow(page, "tournaments", id, (d) => (d.entries as unknown[]).length === 4);
   await shot(page, "entries-added");
 
-  await page.getByRole("button", { name: /generate fixtures/i }).click();
+  // A knockout still draws its bracket in one step; only league fixtures are added by hand.
+  await page.getByTestId("start-fixtures").click();
   // Four teams: two semi-finals and a final, so the bracket has somewhere to advance to.
   const withFixtures = await waitForRow(page, "tournaments", id, (d) => (d.fixtures as unknown[]).length >= 3);
   const semis = (withFixtures.fixtures as { id: string; kabaddiId?: string; round: number }[]).filter((f) => f.round === 1);

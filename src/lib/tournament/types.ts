@@ -42,10 +42,23 @@ export type Source =
   | { type: "bye" };
 
 /** When and where a match is played. Dates are YYYY-MM-DD and times HH:MM (local to the venue). */
+/**
+ * When a fixture is played, where, and who runs it.
+ *
+ * Venue sits beside court because a tournament can run across more than one ground: the court is
+ * which mat or table inside a venue, and on a one-venue event it is the only one of the two that
+ * gets filled in. Referees are plain names — the person with the whistle at a school meet is
+ * usually not in the app, and making them sign up to be written on a fixture would mean they are
+ * simply left off.
+ */
 export interface Schedule {
   date?: string;
   time?: string;
   court?: string;
+  /** The ground, hall or school, when the tournament runs across more than one. */
+  venue?: string;
+  /** Match officials, in the order they were entered; the first is the one in charge. */
+  referees?: string[];
 }
 
 export interface Fixture {

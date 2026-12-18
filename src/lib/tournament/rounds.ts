@@ -1,10 +1,14 @@
 import { MutationError, newId } from "../rally/mutations";
 import type { Match } from "../rally/types";
+import type { FootballMatch } from "../football/types";
+import type { KabaddiMatch } from "../kabaddi/types";
+import type { KhoKhoMatch } from "../khokho/types";
 import type { Tie } from "../tie/types";
 import { buildKnockout, fixtureOutcome, resolveSides, roundRobin, snakeAssign, type Data } from "./engine";
 import { canManageTournament } from "./access";
 import { createReady, matchForFixture, tieForFixture } from "./mutations";
-import type { Fixture, Group, Stage, Tournament } from "./types";
+import { cleanSchedule } from "./schedule";
+import type { Fixture, Group, Schedule, Stage, Tournament } from "./types";
 
 const GROUP_LETTERS = "ABCDEFGHIJKLMNOP";
 
@@ -13,6 +17,17 @@ export interface RoundsResult {
   tournament: Tournament;
   matches: Match[];
   ties: Tie[];
+  /**
+   * Matches created for the team sports.
+   *
+   * These were missing, and the symptom was quiet: adding a fixture by hand to a kabaddi, kho-kho
+   * or football tournament set an id on the fixture for a match that was then dropped on the floor,
+   * so the fixture card had nothing to link to. Harmless while fixtures were generated in bulk
+   * elsewhere; not harmless now that adding one by hand is the main path.
+   */
+  kabaddi: KabaddiMatch[];
+  khokho: KhoKhoMatch[];
+  football: FootballMatch[];
   deleteMatches: string[];
   deleteTies: string[];
 }
@@ -37,6 +52,9 @@ function finish(t: Tournament, data: Data, removed: Fixture[] = []): RoundsResul
     tournament: ready.tournament,
     matches: ready.created,
     ties: ready.ties,
+    kabaddi: ready.kabaddi ?? [],
+    khokho: ready.khokho ?? [],
+    football: ready.football ?? [],
     deleteMatches: removed.map((f) => f.matchId).filter((id): id is string => !!id),
     deleteTies: removed.map((f) => f.tieId).filter((id): id is string => !!id),
   };
@@ -107,7 +125,22 @@ export function removeStage(t: Tournament, by: string, data: Data, stageId: stri
  * Adds a single fixture between two entries: to a group of the main league / group stage, to a league
  * round's group, or to a round of one-off matches.
  */
-export function addFixture(t: Tournament, by: string, data: Data, where: { groupId?: string; stageId?: string }, a: string, b: string): RoundsResult {
+/**
+ * One fixture, put in by the organiser.
+ *
+ * The schedule is set here rather than afterwards because an organiser writing out a draw knows
+ * the time, the ground and who is refereeing at the moment they decide the pairing — and a fixture
+ * added without them is one somebody has to come back to.
+ */
+export function addFixture(
+  t: Tournament,
+  by: string,
+  data: Data,
+  where: { groupId?: string; stageId?: string },
+  a: string,
+  b: string,
+  schedule?: Schedule,
+): RoundsResult {
   requireOrganiser(t, by);
   requireStarted(t);
   if (a === b) throw new MutationError("Choose two different entries.");
@@ -129,8 +162,14 @@ export function addFixture(t: Tournament, by: string, data: Data, where: { group
     index: group ? 0 : siblings.length,
     a: { type: "entry", entryId: a },
     b: { type: "entry", entryId: b },
+    schedule: schedule ? cleanSchedule(schedule) : undefined,
   };
   const next = { ...t, fixtures: [...t.fixtures, fixture] };
+  // A court or venue typed on a fixture joins the tournament's own list, so the next fixture
+  // offers it rather than making the organiser spell it again.
+  if (fixture.schedule?.court && !next.courts.includes(fixture.schedule.court)) {
+    next.courts = [...next.courts, fixture.schedule.court];
+  }
   // Keep group membership in step so the entry shows in that group's table.
   if (group) {
     const patch = (g: Group) => (g.id === group.id ? { ...g, entryIds: [...new Set([...g.entryIds, a, b])] } : g);

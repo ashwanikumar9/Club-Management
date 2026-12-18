@@ -509,6 +509,35 @@ export function createReady(t: Tournament, data: Data): Created {
 }
 
 /** Locks entries and groups and creates the fixtures (and the matches that can be played now). */
+/**
+ * Locks the entries and opens the groups, without inventing a single fixture.
+ *
+ * The alternative — generating the whole round-robin the moment entries are in — produces a draw
+ * nobody chose: every pairing at no time, on no court, with no referee, which the organiser then
+ * edits one by one. At a real event the fixtures are decided as the draw is made, so this leaves
+ * the list empty and lets them be added with their time, venue and officials already on them.
+ *
+ * Knockouts are the exception and still build their bracket: the rounds after the first are
+ * "winner of QF1", which only a bracket can express.
+ */
+export function startFixtures(t: Tournament, by: string, data: Data): Created {
+  requireOrganiser(t, by);
+  requireSetup(t);
+  if (t.entries.length < 2) throw new MutationError("Add at least two entries.");
+  if (t.structure === "knockout") return generateFixtures(t, by, data);
+
+  const groups =
+    t.structure === "league" ? [{ id: newId(), name: "League", entryIds: t.entries.map((e) => e.id) }] : t.groups;
+  if (t.structure === "groups_knockout") {
+    const assigned = new Set(groups.flatMap((g) => g.entryIds));
+    const missing = t.entries.filter((e) => !assigned.has(e.id));
+    if (missing.length) throw new MutationError(`Put every entry in a group first (${missing.map((e) => e.name).join(", ")}).`);
+    const small = groups.find((g) => g.entryIds.length < 2);
+    if (small) throw new MutationError(`${small.name} needs at least two entries.`);
+  }
+  return createReady({ ...t, groups, fixtures: [], phase: "groups" }, data);
+}
+
 export function generateFixtures(t: Tournament, by: string, data: Data): Created {
   requireOrganiser(t, by);
   requireSetup(t);

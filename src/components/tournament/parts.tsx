@@ -14,7 +14,7 @@ import {
   type Data,
 } from "@/lib/tournament/engine";
 import { fixtureLabel } from "@/lib/tournament/mutations";
-import { formatSchedule } from "@/lib/tournament/schedule";
+import { formatReferees, formatSchedule } from "@/lib/tournament/schedule";
 import { RANKINGS } from "@/lib/tournament/ranking";
 import type { Fixture, Group, Tournament } from "@/lib/tournament/types";
 import { isRallySport } from "@/lib/sports";
@@ -189,6 +189,13 @@ export function FixtureCard({
       {row("a", "A")}
       {row("b", "B")}
       {compact && showSchedule && fixture.schedule && <div className="tabular truncate pt-0.5 text-[11px] text-muted">{formatSchedule(fixture.schedule)}</div>}
+      {/* The referee is on its own line rather than strung after the court: it answers a different
+          question ("who do I report to"), and on a phone the when-and-where line is already full. */}
+      {showSchedule && formatReferees(fixture.schedule) && (
+        <div className="truncate pt-0.5 text-[11px] text-muted" data-testid={`referee-${fixture.id}`}>
+          Referee: {formatReferees(fixture.schedule)}
+        </div>
+      )}
     </div>
   );
   return href ? (

@@ -53,9 +53,20 @@ test("a kho-kho tournament's fixture leads to the kho-kho scorer", async ({ page
   await addTeam(page, "Railways", "Nasir", "9000000082");
   await shot(page, "entries");
 
-  await page.getByRole("button", { name: /generate fixtures/i }).click({ force: true });
-  await expect(page.getByText(/0 of 1 matches finished/)).toBeVisible({ timeout: 15_000 });
+  // A league no longer invents its own round-robin: the organiser adds each fixture, with the
+  // time, ground and referee they decided on.
+  await page.getByTestId("start-fixtures").click({ force: true });
   await page.getByRole("button", { name: /^Fixtures$/ }).click({ force: true });
+  await page.getByTestId("add-match").click({ force: true });
+  await page.getByTestId("fixture-a").selectOption({ label: "Maharashtra" });
+  await page.getByTestId("fixture-b").selectOption({ label: "Railways" });
+  await page.getByTestId("fixture-time").fill("10:30");
+  await page.getByTestId("fixture-venue").fill("Patliputra Hall");
+  await page.getByTestId("fixture-referee").fill("R. Venkatesh");
+  await page.getByTestId("add-fixture").click({ force: true });
+  await expect(page.getByText(/0 of 1 matches finished/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Patliputra Hall/).first()).toBeVisible();
+  await expect(page.getByText(/Referee: R. Venkatesh/).first()).toBeVisible();
   await shot(page, "fixtures");
 
   // The bug in one assertion: without the kho-kho collection in the page's data the fixture card

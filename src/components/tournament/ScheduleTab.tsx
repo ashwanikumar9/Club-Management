@@ -10,6 +10,8 @@ import {
   importSchedule,
   scheduleKey,
   scheduleText,
+  knownReferees,
+  parseReferees,
   setFixtureSchedule,
 } from "@/lib/tournament/schedule";
 import { isByeFixture } from "@/lib/tournament/engine";
@@ -174,14 +176,16 @@ function ScheduleTools({ t, user, setError }: { t: Tournament; user: string; set
       <details className="rounded-2xl border border-border bg-surface p-4">
         <summary className="cursor-pointer font-semibold">Import from a spreadsheet</summary>
         <p className="mt-1 text-xs text-muted">
-          Paste rows from Excel or Google Sheets (or type them): <code>Team A vs Team B, date, time, court</code>. Dates as
-          2026-11-07 or 07/11/2026, times as 14:30 or 2:30 pm. Rows are matched to fixtures by the two names.
+          Paste rows from Excel or Google Sheets (or type them):{" "}
+          <code>Team A vs Team B, date, time, court, venue, referee</code>. Venue and referee are optional, and two
+          officials can be separated by a slash. Dates as 2026-11-07 or 07/11/2026, times as 14:30 or 2:30 pm. Rows are
+          matched to fixtures by the two names.
         </p>
         <textarea
           rows={4}
           value={importText}
           onChange={(e) => setImportText(e.target.value)}
-          placeholder={"Eagles vs Hawks, 07/11/2026, 10:00, Court 1\nLions vs Tigers, 07/11/2026, 10:00, Court 2"}
+          placeholder={"Eagles vs Hawks, 07/11/2026, 10:00, Court 1, Main Hall, R. Venkatesh\nLions vs Tigers, 07/11/2026, 10:00, Court 2, Main Hall, S. Kumar / A. Das"}
           aria-label="Schedule rows"
           className="mt-2 font-mono text-sm"
         />
@@ -207,13 +211,23 @@ function ScheduleTools({ t, user, setError }: { t: Tournament; user: string; set
 function EditSchedule({ t, fixture, user, onClose }: { t: Tournament; fixture: Fixture; user: string; onClose: () => void }) {
   const [date, setDate] = useState(fixture.schedule?.date ?? t.startDate ?? "");
   const [time, setTime] = useState(fixture.schedule?.time ?? "");
+  const [venue, setVenue] = useState(fixture.schedule?.venue ?? "");
   const [court, setCourt] = useState(fixture.schedule?.court ?? t.courts[0] ?? "");
+  const [referees, setReferees] = useState((fixture.schedule?.referees ?? []).join(", "));
   const [error, setError] = useState<string | null>(null);
   const listId = `courts-${fixture.id}`;
+  const refId = `refs-${fixture.id}`;
+  const known = knownReferees(t);
 
   const save = (clear = false) => {
     const err = runTournamentAction(t.id, (x, all) => {
-      const r = setFixtureSchedule(x, user, all, fixture.id, clear ? {} : { date, time, court });
+      const r = setFixtureSchedule(
+        x,
+        user,
+        all,
+        fixture.id,
+        clear ? {} : { date, time, venue, court, referees: parseReferees(referees) },
+      );
       return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
     });
     setError(err);
@@ -221,7 +235,7 @@ function EditSchedule({ t, fixture, user, onClose }: { t: Tournament; fixture: F
   };
 
   return (
-    <Sheet title={`When: ${fixtureLabel(t, fixture)}`} onClose={onClose}>
+    <Sheet title={fixtureLabel(t, fixture)} onClose={onClose}>
       <div className="grid grid-cols-2 gap-3">
         <label className="block text-sm">
           <span className="mb-1 block font-medium">Date</span>
@@ -232,6 +246,15 @@ function EditSchedule({ t, fixture, user, onClose }: { t: Tournament; fixture: F
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         </label>
         <label className="col-span-2 block text-sm">
+          <span className="mb-1 block font-medium">Venue</span>
+          <input
+            value={venue}
+            onChange={(e) => setVenue(e.target.value)}
+            placeholder={t.venue || "Ground or hall"}
+            data-testid="edit-venue"
+          />
+        </label>
+        <label className="col-span-2 block text-sm">
           <span className="mb-1 block font-medium">Court / table</span>
           <input list={listId} value={court} onChange={(e) => setCourt(e.target.value)} />
           <datalist id={listId}>
@@ -240,13 +263,28 @@ function EditSchedule({ t, fixture, user, onClose }: { t: Tournament; fixture: F
             ))}
           </datalist>
         </label>
+        <label className="col-span-2 block text-sm">
+          <span className="mb-1 block font-medium">Referee</span>
+          <input
+            list={refId}
+            value={referees}
+            onChange={(e) => setReferees(e.target.value)}
+            placeholder="Name, or two names separated by a comma"
+            data-testid="edit-referee"
+          />
+          <datalist id={refId}>
+            {known.map((r) => (
+              <option key={r} value={r} />
+            ))}
+          </datalist>
+        </label>
       </div>
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => save(true)} className="rounded-xl border border-border py-3 font-medium">
-          Clear time
+          Clear
         </button>
-        <button type="button" onClick={() => save()} className="btn-grad rounded-xl py-3 font-bold">
+        <button type="button" onClick={() => save()} data-testid="save-fixture-details" className="btn-grad rounded-xl py-3 font-bold">
           Save
         </button>
       </div>

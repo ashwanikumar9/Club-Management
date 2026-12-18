@@ -19,7 +19,7 @@ import {
   addTournamentScorer,
   assignToGroup,
   autoAssignGroups,
-  generateFixtures,
+  startFixtures,
   removeEntry,
   removeTournamentScorer,
   renameGroup,
@@ -244,20 +244,31 @@ function PhaseBar({
         <ol className="mt-1 list-inside list-decimal text-sm text-muted">
           <li>Add the entries{t.structure !== "league" ? " and give seeds if you want" : ""}</li>
           {t.structure === "groups_knockout" && <li>Create groups and put every entry in one</li>}
-          <li>Generate fixtures (entries and groups are then locked)</li>
+          <li>
+            {t.structure === "knockout"
+              ? "Draw the bracket (entries are then locked)"
+              : "Lock the entries, then add each fixture with its time, venue and referee"}
+          </li>
         </ol>
+        {t.structure !== "knockout" && (
+          <p className="mt-2 text-xs text-muted">
+            No fixtures are made for you. You add each one, so it carries the time, ground and
+            officials you actually decided on rather than a placeholder to come back to.
+          </p>
+        )}
         <button
           type="button"
           onClick={() => {
             const err = run((x, all) => {
-              const r = generateFixtures(x, user, all);
+              const r = startFixtures(x, user, all);
               return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
             });
             if (!err) onAdvanced(t.structure === "knockout" ? "knockout" : "groups");
           }}
+          data-testid="start-fixtures"
           className="btn-grad mt-3 w-full rounded-xl py-3 font-bold"
         >
-          Generate fixtures
+          {t.structure === "knockout" ? "Draw the bracket" : "Lock entries and start adding fixtures"}
         </button>
         {thirdToggle}
       </div>

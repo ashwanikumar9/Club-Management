@@ -35,15 +35,47 @@ export function scheduleKey(s?: Schedule): string {
 }
 
 export function formatSchedule(s?: Schedule): string {
-  if (!s || (!s.date && !s.time && !s.court)) return "";
+  if (!s || (!s.date && !s.time && !s.court && !s.venue)) return "";
   const parts: string[] = [];
   if (s.date) {
     const d = new Date(`${s.date}T00:00:00Z`);
     parts.push(d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }));
   }
   if (s.time) parts.push(s.time);
+  // Venue before court, which reads the way an address does: the ground, then the mat inside it.
+  if (s.venue) parts.push(s.venue);
   if (s.court) parts.push(s.court);
   return parts.join(" · ");
+}
+
+/** "R. Venkatesh" or "R. Venkatesh and S. Kumar", for a fixture card. */
+export function formatReferees(s?: Schedule): string {
+  const names = (s?.referees ?? []).filter(Boolean);
+  if (names.length === 0) return "";
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/**
+ * Names already used as officials in this tournament, so the organiser types each one once.
+ *
+ * At a one-day event the same three or four people referee everything, and retyping a name on
+ * every fixture is how a name ends up spelled two ways in the same draw.
+ */
+export function knownReferees(t: Tournament): string[] {
+  const seen = new Map<string, string>();
+  for (const f of t.fixtures) {
+    for (const name of f.schedule?.referees ?? []) {
+      const key = name.trim().toLowerCase();
+      if (key && !seen.has(key)) seen.set(key, name.trim());
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+/** Splits what the organiser typed into names, dropping the blanks a trailing comma leaves. */
+export function parseReferees(text: string): string[] {
+  return [...new Set(text.split(/[,;]/).map((n) => n.trim().replace(/\s+/g, " ")).filter(Boolean))].slice(0, 6);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -235,14 +267,28 @@ export function setFixtureSchedule(t: Tournament, by: string, data: Data, fixtur
   requireOrganiser(t, by);
   if (!t.fixtures.some((f) => f.id === fixtureId)) throw new MutationError("Fixture not found.");
   if (schedule.time && !/^\d{2}:\d{2}$/.test(schedule.time)) throw new MutationError("Time must be HH:MM.");
+  const clean = cleanSchedule(schedule);
+  const result = applySchedules(t, data, new Map([[fixtureId, clean]]));
+  const courts = clean?.court && !t.courts.includes(clean.court) ? [...t.courts, clean.court] : t.courts;
+  return { ...result, tournament: { ...result.tournament, courts } };
+}
+
+/**
+ * Trims what a form produced, and returns undefined when nothing was filled in.
+ *
+ * An empty string is not the same as "not scheduled": storing one makes a fixture look scheduled
+ * to every list that checks for a schedule, so the blanks are dropped rather than kept.
+ */
+export function cleanSchedule(schedule: Schedule): Schedule | undefined {
   const clean: Schedule = {
     date: schedule.date || undefined,
     time: schedule.time || undefined,
     court: schedule.court?.trim() || undefined,
+    venue: schedule.venue?.trim() || undefined,
+    referees: (schedule.referees ?? []).map((r) => r.trim()).filter(Boolean),
   };
-  const result = applySchedules(t, data, new Map([[fixtureId, clean.date || clean.time || clean.court ? clean : undefined]]));
-  const courts = clean.court && !t.courts.includes(clean.court) ? [...t.courts, clean.court] : t.courts;
-  return { ...result, tournament: { ...result.tournament, courts } };
+  if (clean.referees?.length === 0) delete clean.referees;
+  return clean.date || clean.time || clean.court || clean.venue || clean.referees ? clean : undefined;
 }
 
 export function setCourts(t: Tournament, by: string, courts: string[]): Tournament {
@@ -379,12 +425,20 @@ export function parseScheduleImport(t: Tournament, data: Data, text: string): { 
       errors.push(`Line ${i + 1}: no fixture between ${aName} and ${bName}.`);
       return;
     }
-    const [dateText = "", timeText = "", court = ""] = rest;
+    // Two optional columns after the court, so a sheet that already lists the ground and the
+    // official imports in one go rather than being typed in again fixture by fixture.
+    const [dateText = "", timeText = "", court = "", venue = "", refs = ""] = rest;
     const date = parseDate(dateText);
     const time = parseTime(timeText);
     if (dateText && !date) errors.push(`Line ${i + 1}: date "${dateText}" not understood (use YYYY-MM-DD or DD/MM/YYYY).`);
     if (timeText && !time) errors.push(`Line ${i + 1}: time "${timeText}" not understood (use 14:30 or 2:30 pm).`);
-    schedules.set(fixture.id, { date: date ?? undefined, time: time ?? undefined, court: court || undefined });
+    schedules.set(fixture.id, {
+      date: date ?? undefined,
+      time: time ?? undefined,
+      court: court || undefined,
+      venue: venue || undefined,
+      referees: refs ? parseReferees(refs.replace(/[/&]/g, ",")) : undefined,
+    });
   });
   return { schedules, errors };
 }
@@ -434,8 +488,11 @@ export function scheduleText(t: Tournament, data: Data, name: (id?: string) => s
       day = when;
       lines.push("", f.schedule?.date ? formatSchedule({ date: f.schedule.date }) : "Not scheduled");
     }
-    const time = [f.schedule?.time, f.schedule?.court].filter(Boolean).join(" · ");
-    lines.push(`${time ? `${time}  ` : ""}${name(a) ?? "TBD"} vs ${name(b) ?? "TBD"}`);
+    const time = [f.schedule?.time, f.schedule?.venue, f.schedule?.court].filter(Boolean).join(" · ");
+    const refs = formatReferees(f.schedule);
+    lines.push(
+      `${time ? `${time}  ` : ""}${name(a) ?? "TBD"} vs ${name(b) ?? "TBD"}${refs ? `  (ref: ${refs})` : ""}`,
+    );
   }
   return lines.join("\n");
 }
