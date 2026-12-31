@@ -10,6 +10,7 @@ import { myCards } from "@/lib/players/cards";
 import { hasScoringAccess } from "@/lib/rally/mutations";
 import { FORMAT_LABELS, SPORTS } from "@/lib/rally/sports";
 import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
+import { AthleticsCard } from "@/components/cards/AthleticsCard";
 import { allTeamCards } from "@/lib/team-matches";
 import type { Match } from "@/lib/rally/types";
 import { readCity, readRecent, saveCity } from "@/lib/recent";
@@ -24,6 +25,7 @@ import {
   setUser,
   useFootballMatches,
   useCricketMatches,
+  useAthleticsEvents,
   useKabaddiMatches,
   useKhoKhoMatches,
   useMatches,
@@ -186,6 +188,7 @@ export function MatchList() {
   const khokho = useKhoKhoMatches();
   const football = useFootballMatches();
   const cricket = useCricketMatches();
+  const athletics = useAthleticsEvents();
   const tournaments = useTournaments();
   const ties = useTies();
   const meets = useMeets();
@@ -202,6 +205,11 @@ export function MatchList() {
   const mine = yourEvents(user, meets, tournaments, regs, myCardIds, recent);
   const near = nearYou(city, meets, tournaments).filter((i) => !mine.some((m) => m.id === i.id));
   const team = allTeamCards({ kabaddi, khokho, football, cricket }).filter((m) => !m.inEvent);
+  // Athletics is not a two-sided match, so it is listed beside the matches rather than among them.
+  const track = Object.values(athletics ?? {}).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const liveTrack = track.filter((e) => e.status === "live");
+  const upcomingTrack = track.filter((e) => e.status === "scheduled");
+  const resultsTrack = track.filter((e) => e.status === "closed");
   const liveTeam = team.filter((m) => m.status === "live");
   const upcomingTeam = team.filter((m) => m.status === "scheduled");
   const resultsTeam = team.filter((m) => m.status === "closed");
@@ -223,7 +231,7 @@ export function MatchList() {
 
   return (
     <div className="space-y-6">
-      {(live.length > 0 || liveTeam.length > 0) && (
+      {(live.length > 0 || liveTeam.length > 0 || liveTrack.length > 0) && (
         <Section title="Live now">
           <ul className="space-y-3" data-testid="live-now">
             {live.map((m) => (
@@ -234,6 +242,11 @@ export function MatchList() {
             {liveTeam.map((m) => (
               <li key={m.id}>
                 <TeamScoreCard match={m} />
+              </li>
+            ))}
+            {liveTrack.map((e) => (
+              <li key={e.id}>
+                <AthleticsCard event={e} />
               </li>
             ))}
           </ul>
@@ -307,11 +320,16 @@ export function MatchList() {
         </Section>
       )}
 
-      {(upcoming.length > 0 || upcomingTeam.length > 0) && (
+      {(upcoming.length > 0 || upcomingTeam.length > 0 || upcomingTrack.length > 0) && (
         <Section title="Upcoming matches">
           <ul className="space-y-4" data-testid="upcoming">
             {upcoming.map((m) => (
               <UpcomingMatch key={m.id} match={m} canScore={hasScoringAccess(m, user)} />
+            ))}
+            {upcomingTrack.map((e) => (
+              <li key={e.id}>
+                <AthleticsCard event={e} />
+              </li>
             ))}
             {upcomingTeam.map((m) => (
               <li key={m.id}>
@@ -322,12 +340,17 @@ export function MatchList() {
         </Section>
       )}
 
-      {(results.length > 0 || resultsTeam.length > 0) && (
+      {(results.length > 0 || resultsTeam.length > 0 || resultsTrack.length > 0) && (
         <Section title="Results">
           <ul className="space-y-3" data-testid="results">
             {results.slice(0, 20).map((m) => (
               <li key={m.id}>
                 <ScoreCard match={m} />
+              </li>
+            ))}
+            {resultsTrack.slice(0, 20).map((e) => (
+              <li key={e.id}>
+                <AthleticsCard event={e} />
               </li>
             ))}
             {resultsTeam.slice(0, 20).map((m) => (

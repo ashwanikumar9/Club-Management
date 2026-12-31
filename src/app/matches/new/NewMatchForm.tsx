@@ -43,6 +43,9 @@ const TEAM_SPORTS = [
   { key: "kho_kho", href: "/khokho/new", icon: "🏃", name: "Kho-kho", hint: "Turn by turn · 9 a side" },
   { key: "football", href: "/football/new", icon: "⚽", name: "Football", hint: "Goals, cards and subs · 11 a side" },
   { key: "cricket", href: "/cricket/new", icon: "🏏", name: "Cricket", hint: "Ball by ball · 11 a side" },
+  // Athletics is here because this is where people look for "a new thing to score", even though an
+  // event is a field of athletes rather than a match between two sides.
+  { key: "athletics", href: "/athletics/new", icon: "🏃‍♀️", name: "Athletics", hint: "Track and field · times, distances, heights" },
 ] as const;
 
 export function NewMatchForm() {

@@ -14,11 +14,14 @@ export function OfficialsEditor({
   officials,
   labels,
   onSave,
+  closedLabel,
 }: {
   officials: Officials | undefined;
   /** This sport's words: referee or umpire, assistants or line umpires. */
   labels: { referee: string; assistants: string; tableOfficial: string };
   onSave: (next: Officials) => void;
+  /** The words on the closed toggle. Athletics has judges and no match number. */
+  closedLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Officials>({
@@ -53,7 +56,7 @@ export function OfficialsEditor({
         data-testid="officials-toggle"
         className="text-xs font-semibold text-side-a"
       >
-        {open ? "Hide officials" : "Officials & match number"}
+        {open ? "Hide officials" : (closedLabel ?? "Officials & match number")}
       </button>
 
       {open && (

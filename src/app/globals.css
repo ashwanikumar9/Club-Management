@@ -31,6 +31,8 @@
   --football-2: #0369a1;
   --cricket: #0284c7;
   --cricket-2: #c2410c;
+  --athletics: #db2777;
+  --athletics-2: #ea580c;
   --tint: #ecfdf5;
 }
 
@@ -82,19 +84,29 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-input,
-select,
-textarea {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  width: 100%;
-  color: inherit;
-}
+/*
+ * Form defaults.
+ *
+ * In @layer base deliberately. Unlayered CSS beats everything Tailwind emits, so when these rules
+ * sat outside a layer the `width: 100%` here quietly overrode every `w-12` and `w-20` in the app —
+ * a narrow lane box or shirt-number box would render full width and crush the row next to it. In
+ * the base layer a utility class wins, which is what anyone writing `w-12` expects.
+ */
+@layer base {
+  input,
+  select,
+  textarea {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    width: 100%;
+    color: inherit;
+  }
 
-input[type="checkbox"] {
-  width: auto;
+  input[type="checkbox"] {
+    width: auto;
+  }
 }
 
 input:focus-visible,
@@ -166,6 +178,10 @@ input[type="checkbox"] {
 .sport-cricket {
   --sport-a: var(--cricket);
   --sport-b: var(--cricket-2);
+}
+.sport-athletics {
+  --sport-a: var(--athletics);
+  --sport-b: var(--athletics-2);
 }
 /* An unselected sport tile is pale; selecting it fills the gradient. */
 .sport-soft {

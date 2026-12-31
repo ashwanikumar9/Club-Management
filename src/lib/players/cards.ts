@@ -85,6 +85,23 @@ export const PROFILE_FIELDS: Record<AnySport, { key: string; label: string; opti
       ],
     },
   ],
+  athletics: [
+    {
+      key: "events",
+      label: "Events",
+      options: [
+        "Sprints",
+        "Middle distance",
+        "Long distance",
+        "Hurdles",
+        "Relays",
+        "Jumps",
+        "Throws",
+        "Combined events",
+        "Road running",
+      ],
+    },
+  ],
 };
 
 /** Age this year, from the year of birth. */

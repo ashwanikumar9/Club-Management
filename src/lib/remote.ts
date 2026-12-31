@@ -20,7 +20,7 @@ export function supabase(): SupabaseClient {
   return client;
 }
 
-export type CollectionName = "matches" | "tournaments" | "ties" | "players" | "meets" | "teams" | "kabaddi" | "khokho" | "football" | "cricket";
+export type CollectionName = "matches" | "tournaments" | "ties" | "players" | "meets" | "teams" | "kabaddi" | "khokho" | "football" | "cricket" | "athletics";
 
 export interface Row<T> {
   collection: CollectionName;

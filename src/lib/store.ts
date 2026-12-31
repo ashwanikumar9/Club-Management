@@ -34,6 +34,7 @@ import type { KabaddiMatch } from "./kabaddi/types";
 import type { KhoKhoMatch } from "./khokho/types";
 import type { FootballMatch } from "./football/types";
 import type { CricketMatch } from "./cricket/types";
+import type { AthleticsEvent } from "./athletics/types";
 import type { Data } from "./tournament/engine";
 import { syncTournament } from "./tournament/mutations";
 import type { Tournament } from "./tournament/types";
@@ -493,12 +494,15 @@ const khokho = collection<KhoKhoMatch>("khokho", "cm.khokho.v1");
 const football = collection<FootballMatch>("football", "cm.football.v1");
 // Cricket likewise: a ball-by-ball log with two innings is a fifth document shape again.
 const cricket = collection<CricketMatch>("cricket", "cm.cricket.v1");
+// Athletics is a sixth shape, and the one that is not a match at all: an event with a field of
+// athletes and a log of marks.
+const athletics = collection<AthleticsEvent>("athletics", "cm.athletics.v1");
 const players = collection<PlayerCard>("players", "cm.players.v1");
 const meets = collection<Meet>("meets", "cm.meets.v1");
 const teams = collection<Team>("teams", "cm.teams.v1");
 // Every synced collection. Leaving one out is silent: it still works on the device that scored the
 // match, because the local copy is written either way, and only fails for everyone else.
-const all = [matches, tournaments, ties, kabaddi, khokho, football, cricket, players, meets, teams];
+const all = [matches, tournaments, ties, kabaddi, khokho, football, cricket, athletics, players, meets, teams];
 
 let remoteStarted = false;
 
@@ -633,6 +637,7 @@ const readData = (): Data => ({
   khokho: khokho.read(),
   football: football.read(),
   cricket: cricket.read(),
+  athletics: athletics.read(),
 });
 
 export interface ActionResult<T> {
@@ -647,6 +652,8 @@ export interface ActionResult<T> {
   footballMatches?: FootballMatch[];
   /** Cricket matches created or changed by the action. */
   cricketMatches?: CricketMatch[];
+  /** Athletics events created or changed by the action. */
+  athleticsEvents?: AthleticsEvent[];
   /** Matches / ties that no longer belong anywhere (e.g. a deleted fixture). */
   deleteMatches?: string[];
   deleteTies?: string[];
@@ -678,6 +685,7 @@ function runAction<T extends Versioned>(
       khokho.saveMany(result.khoKhoMatches ?? []);
       football.saveMany(result.footballMatches ?? []);
       cricket.saveMany(result.cricketMatches ?? []);
+      athletics.saveMany(result.athleticsEvents ?? []);
       for (const id of result.deleteMatches ?? []) matches.remove(id);
       for (const id of result.deleteTies ?? []) ties.remove(id);
       afterSaved?.();
@@ -798,6 +806,29 @@ export function updateCricketMatch(id: string, mutation: (m: CricketMatch) => Cr
   // As with the other sports: closing is when the record stops changing and starts being read, so it
   // is the last good moment to send anything still owed while the scorer is standing there.
   if (!message && cricket.read()[id]?.status === "closed") flushPending();
+  return message;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Athletics
+
+export function useAthleticsEvents(): Collection<AthleticsEvent> | null {
+  return useSyncExternalStore(subscribe, athletics.get, () => null);
+}
+
+export function useAthleticsEvent(id: string): AthleticsEvent | null | undefined {
+  const all = useAthleticsEvents();
+  if (!all) return undefined;
+  return all[id] ?? null;
+}
+
+export const saveAthleticsEvent = (event: AthleticsEvent) => void athletics.saveMany([event]);
+
+/** Applies a change to an athletics event; returns an error message instead of throwing. */
+export function updateAthleticsEvent(id: string, mutation: (e: AthleticsEvent) => AthleticsEvent): string | null {
+  if (!athletics.read()[id]) return "Event not found.";
+  const message = runAction(athletics, id, (e) => ({ item: mutation(e) }));
+  if (!message && athletics.read()[id]?.status === "closed") flushPending();
   return message;
 }
 

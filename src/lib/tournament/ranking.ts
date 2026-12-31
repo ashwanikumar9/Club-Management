@@ -86,6 +86,10 @@ export const OFFICIAL_RANKING: Record<AnySport, RankingKey> = {
   // Cricket's table convention is as settled as football's — points, then net run rate — so it gets
   // its own ranking too. The point values stay the organiser's to set.
   cricket: "cricket",
+  // Athletics has no group table: an event ranks its own field on the clock or the tape, and there
+  // is no fixture between two entries for a table to be built from. The value is here only because
+  // every sport needs one; nothing reads it.
+  athletics: "custom",
 };
 
 /** One finished group fixture between entries `a` (side A) and `b` (side B). */

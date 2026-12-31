@@ -9,10 +9,12 @@ import { ScoreCard } from "@/components/cards/ScoreCard";
 import { canEditCard, ownsCard } from "@/lib/players/cards";
 import { playerStats, type Appearance } from "@/lib/players/stats";
 
+import { AthleticsCareerCard } from "@/components/cards/AthleticsCareerCard";
+import { athleticsCareer } from "@/lib/athletics/career";
 import { CricketCard } from "@/components/cards/CricketCard";
 import { cricketCareer } from "@/lib/ledger/cricket-career";
 import { projectCricketMatch } from "@/lib/ledger/cricket-projection";
-import { useMatches, usePlayer, usePlayerContacts, useCricketMatches, useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournaments, useUser } from "@/lib/store";
+import { useMatches, usePlayer, usePlayerContacts, useAthleticsEvents, useCricketMatches, useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournaments, useUser } from "@/lib/store";
 import { KabaddiCard } from "@/components/cards/KabaddiCard";
 import { KhoKhoCard } from "@/components/cards/KhoKhoCard";
 import { FootballCard } from "@/components/cards/FootballCard";
@@ -41,6 +43,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   const khoKhoMatches = useKhoKhoMatches();
   const footballMatches = useFootballMatches();
   const cricketMatches = useCricketMatches();
+  const athleticsEvents = useAthleticsEvents();
   const contacts = usePlayerContacts();
   const user = useUser();
   const [editing, setEditing] = useState(false);
@@ -113,6 +116,8 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       <KhoKhoCard career={khoKhoCareer(projected, card.id)} />
       <FootballCard career={footballCareer(projected, card.id)} />
       <CricketCard career={cricketCareer(projected, card.id)} />
+      {/* Athletics comes from its own documents, not the two-sided ledger: see athletics/career.ts. */}
+      <AthleticsCareerCard career={athleticsCareer(Object.values(athleticsEvents ?? {}), card.id)} />
       {record.bySport.length > 1 && <RecordTable rows={record.bySport} caption="Record by sport" kind="sport" />}
 
       <Matches title="Playing now" list={stats.live} />

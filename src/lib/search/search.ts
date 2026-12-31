@@ -22,6 +22,8 @@ import type { FootballMatch } from "../football/types";
 import { cricketState } from "../cricket/engine";
 import { inningsScoreText } from "../cricket/summary";
 import type { CricketMatch } from "../cricket/types";
+import { athleticsState } from "../athletics/engine";
+import type { AthleticsEvent } from "../athletics/types";
 import { matchState } from "../rally/engine";
 import type { Meet } from "../meet/types";
 import type { PlayerCard } from "../players/cards";
@@ -48,6 +50,7 @@ export interface SearchIndex {
   khokho?: KhoKhoMatch[];
   football?: FootballMatch[];
   cricket?: CricketMatch[];
+  athletics?: AthleticsEvent[];
   tournaments: Tournament[];
   meets: Meet[];
   teams: Team[];
@@ -170,6 +173,38 @@ function khoKhoCandidates(matches: KhoKhoMatch[]): Candidate[] {
         ...match.sides.A.players.map((p) => p.name),
         ...match.sides.B.players.map((p) => p.name),
       ],
+    };
+  });
+}
+
+/**
+ * Athletics in search.
+ *
+ * Searched by event name, venue and every athlete in the field — at a school meet "Asha" is how
+ * somebody looks for the race she ran, not "Under-16 girls' 200m heat 2".
+ */
+function athleticsCandidates(events: AthleticsEvent[]): Candidate[] {
+  return candidatesFrom(events, (event) => {
+    const state = athleticsState(event);
+    const live = event.status === "live";
+    const winner = state.overall.find((p) => p.place === 1);
+    const subtitle = live
+      ? "Live"
+      : event.status === "closed"
+        ? winner
+          ? `Result · ${winner.name} ${winner.mark}`
+          : "Result"
+        : "Upcoming";
+    return {
+      id: event.id,
+      kind: "match" as const,
+      title: event.name,
+      subtitle: `Athletics · ${subtitle}`,
+      href: `/athletics/${event.id}`,
+      sport: "athletics" as const,
+      tournamentId: null,
+      live,
+      haystack: [event.name, event.venue, ...event.athletes.map((a) => a.name), ...event.athletes.map((a) => a.club ?? "")],
     };
   });
 }
@@ -320,6 +355,7 @@ function buildCandidates(index: SearchIndex): Candidate[] {
     ...khoKhoCandidates(index.khokho ?? []),
     ...footballCandidates(index.football ?? []),
     ...cricketCandidates(index.cricket ?? []),
+    ...athleticsCandidates(index.athletics ?? []),
   ];
 }
 

@@ -12,6 +12,7 @@ import { footballState } from "../football/engine";
 import { cricketState } from "../cricket/engine";
 import type { FootballMatch } from "../football/types";
 import type { CricketMatch } from "../cricket/types";
+import type { AthleticsEvent } from "../athletics/types";
 
 export type { StandingRow } from "./ranking";
 
@@ -162,6 +163,13 @@ export interface Data {
   football?: Record<string, FootballMatch>;
   /** Cricket matches, likewise. */
   cricket?: Record<string, CricketMatch>;
+  /**
+   * Athletics events.
+   *
+   * Carried so a meet can find them, never read by the fixture or table code: an athletics event
+   * has no two sides and so produces no fixture outcome.
+   */
+  athletics?: Record<string, AthleticsEvent>;
 }
 
 /** Result of a fixture, whether it is a single match or a team tie. */
