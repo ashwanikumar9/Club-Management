@@ -760,7 +760,7 @@ function FixturesTab({
         <section key={g.id} className="space-y-2">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{g.name}</h2>
           <FixtureList t={t} data={data} fixtures={t.fixtures.filter((f) => f.groupId === g.id)} organiser={organiser} onEdit={onEdit} />
-          {organiser && <AddMatch t={t} user={user} where={{ groupId: g.id }} label={`Add a match to ${g.name}`} setError={setError} />}
+          {organiser && <AddMatch t={t} data={data} user={user} where={{ groupId: g.id }} label={`Add a match to ${g.name}`} setError={setError} />}
         </section>
       ))}
       {knockout.length > 0 && (

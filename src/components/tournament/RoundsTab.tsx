@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { clashesIfAdded } from "@/lib/tournament/clashes";
 import { knownReferees, parseReferees } from "@/lib/tournament/schedule";
 import { Sheet } from "@/components/Sheet";
 import { isByeFixture, isMain, resolveSides, seedOrder, type Data } from "@/lib/tournament/engine";
@@ -82,10 +83,10 @@ export function RoundsTab({ t, data, organiser, user, onEdit }: { t: Tournament;
           {stage.kind !== "knockout" && (
             <FixtureList t={t} data={data} fixtures={t.fixtures.filter((f) => f.stageId === stage.id)} organiser={organiser} onEdit={onEdit} />
           )}
-          {organiser && stage.kind === "matches" && <AddMatch t={t} user={user} where={{ stageId: stage.id }} setError={setError} />}
+          {organiser && stage.kind === "matches" && <AddMatch t={t} data={data} user={user} where={{ stageId: stage.id }} setError={setError} />}
           {organiser && stage.kind === "league" &&
             stage.groups.map((g) => (
-              <AddMatch key={g.id} t={t} user={user} where={{ groupId: g.id }} label={`Add a match to ${g.name}`} setError={setError} />
+              <AddMatch key={g.id} t={t} data={data} user={user} where={{ groupId: g.id }} label={`Add a match to ${g.name}`} setError={setError} />
             ))}
         </section>
       ))}
@@ -142,12 +143,14 @@ export function FixtureList({
  */
 export function AddMatch({
   t,
+  data,
   user,
   where,
   label = "Add a match",
   setError,
 }: {
   t: Tournament;
+  data: Data;
   user: string;
   where: { groupId?: string; stageId?: string };
   label?: string;
@@ -161,6 +164,10 @@ export function AddMatch({
   const [court, setCourt] = useState("");
   const [referees, setReferees] = useState("");
   const known = knownReferees(t);
+  // Checked as the form is filled in, so the time can be changed while it is still open rather
+  // than being added and then read about in a warning.
+  const wouldClash =
+    a && b && time ? clashesIfAdded(t, data, { a, b, date, time, court, referees: parseReferees(referees) }) : [];
   const refList = `refs-${where.groupId ?? where.stageId ?? "main"}`;
   const courtList = `courts-${where.groupId ?? where.stageId ?? "main"}`;
 
@@ -243,6 +250,14 @@ export function AddMatch({
           </datalist>
         </label>
       </div>
+
+      {wouldClash.length > 0 && (
+        <ul className="mt-2 space-y-1 rounded-lg border border-danger/40 bg-danger/5 p-2 text-xs text-danger" data-testid="add-clash">
+          {wouldClash.map((c) => (
+            <li key={c.kind}>⚠ {c.text}</li>
+          ))}
+        </ul>
+      )}
 
       <button
         type="button"

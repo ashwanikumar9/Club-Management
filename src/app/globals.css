@@ -221,3 +221,134 @@ input[type="checkbox"] {
 main :is(section, [data-testid]) {
   scroll-margin-top: 4.5rem;
 }
+
+/* ---------------------------------------------------------------------------------------------
+   Printed paperwork.
+
+   An event runs on paper: a draw on a notice board, an order of play at the officials' table, a
+   result sheet for the records. These rules are what turn the print page into something that
+   survives a photocopier — black on white, hairline rules, no app furniture.
+   --------------------------------------------------------------------------------------------- */
+
+.sheet {
+  margin-top: 1.25rem;
+  background: #fff;
+  color: #000;
+  border: 1px solid #ddd;
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+}
+.sheet-head {
+  border-bottom: 2px solid #000;
+  padding-bottom: 0.5rem;
+  margin-bottom: 1rem;
+}
+.sheet-head h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sheet-head p {
+  font-size: 0.8rem;
+  color: #444;
+}
+.sheet .sheet-kind {
+  margin-top: 0.35rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.7rem;
+  color: #000;
+}
+.sheet .day {
+  margin-bottom: 1.1rem;
+  break-inside: avoid;
+}
+.sheet .day h2 {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.3rem;
+}
+.sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.sheet th,
+.sheet td {
+  border-bottom: 1px solid #ccc;
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+  vertical-align: top;
+}
+.sheet th {
+  border-bottom: 1px solid #000;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sheet .tnum {
+  font-variant-numeric: tabular-nums;
+}
+.sheet .bold {
+  font-weight: 700;
+}
+.sheet .side {
+  font-weight: 600;
+}
+.sheet .vs {
+  color: #666;
+}
+.sheet .won {
+  font-weight: 700;
+}
+.sheet .empty {
+  font-size: 0.85rem;
+  color: #555;
+}
+.sheet .w-time { width: 3.2rem; }
+.sheet .w-where { width: 7rem; }
+.sheet .w-ref { width: 7rem; }
+.sheet .w-score { width: 5.5rem; }
+.sheet .w-pos { width: 1.8rem; }
+.sheet-foot {
+  margin-top: 1.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #000;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: #444;
+}
+
+@media print {
+  /* Everything but the sheet: the app's header, nav, buttons and the sheet chooser. */
+  body * {
+    visibility: hidden;
+  }
+  .sheet,
+  .sheet * {
+    visibility: visible;
+  }
+  .sheet {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+  .no-print {
+    display: none !important;
+  }
+  /* A result sheet is written on, so the score column needs somewhere to write. */
+  .sheet td {
+    padding-block: 0.45rem;
+  }
+  @page {
+    margin: 14mm;
+  }
+}

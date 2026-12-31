@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Sheet } from "@/components/Sheet";
 import type { Data } from "@/lib/tournament/engine";
@@ -14,6 +15,7 @@ import {
   parseReferees,
   setFixtureSchedule,
 } from "@/lib/tournament/schedule";
+import { clashesFor, findClashes } from "@/lib/tournament/clashes";
 import { isByeFixture } from "@/lib/tournament/engine";
 import type { Fixture, Tournament } from "@/lib/tournament/types";
 import { runTournamentAction } from "@/lib/store";
@@ -28,6 +30,7 @@ export function ScheduleTab({ t, data, organiser, user }: { t: Tournament; data:
   const [copied, setCopied] = useState(false);
   const fixtures = t.fixtures.filter((f) => !isByeFixture(f)).sort((a, b) => scheduleKey(a.schedule).localeCompare(scheduleKey(b.schedule)));
 
+  const clashes = findClashes(t, data);
   const days = new Map<string, Fixture[]>();
   for (const f of fixtures) {
     const key = f.schedule?.date ?? (f.schedule?.time ? "Undated" : "Not scheduled yet");
@@ -48,12 +51,42 @@ export function ScheduleTab({ t, data, organiser, user }: { t: Tournament; data:
   return (
     <div className="space-y-4">
       {organiser && <ScheduleTools t={t} user={user} setError={setError} />}
+
+      {clashes.length > 0 && (
+        <section
+          className="rounded-2xl border-2 border-danger/50 bg-danger/5 p-3"
+          data-testid="clashes"
+          aria-label="Scheduling clashes"
+        >
+          <p className="text-sm font-semibold text-danger">
+            {clashes.length === 1 ? "One clash" : `${clashes.length} clashes`} in this schedule
+          </p>
+          <ul className="mt-1.5 space-y-1 text-sm">
+            {clashes.map((c) => (
+              <li key={`${c.kind}-${c.subject}-${c.when}`}>
+                {c.text}
+                <span className="ml-1 text-xs text-muted">{formatSchedule({ date: c.when.split(" ")[0] })}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-muted">
+            Only exact times are compared, so nothing here is a guess about how long a match runs.
+          </p>
+        </section>
+      )}
       {error && (
         <button type="button" onClick={() => setError(null)} className="w-full rounded-lg bg-danger/10 px-3 py-2 text-left text-sm text-danger">
           {error}
         </button>
       )}
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <Link
+          href={`/tournaments/${t.id}/print`}
+          data-testid="print-link"
+          className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium"
+        >
+          Print sheets
+        </Link>
         <button type="button" onClick={copy} className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium">
           {copied ? "Copied" : "Copy schedule as text"}
         </button>
@@ -68,10 +101,18 @@ export function ScheduleTab({ t, data, organiser, user }: { t: Tournament; data:
               <li key={f.id} className="flex items-stretch gap-2">
                 <div className="tabular w-16 shrink-0 pt-2 text-sm">
                   <div className="font-semibold">{f.schedule?.time ?? "—"}</div>
+                  <div className="truncate text-xs text-muted">{f.schedule?.venue ?? ""}</div>
                   <div className="truncate text-xs text-muted">{f.schedule?.court ?? ""}</div>
                 </div>
                 <div className="min-w-0 flex-1">
                   <FixtureCard t={t} fixture={f} data={data} showSchedule={false} />
+                  {/* The clash is written against the fixture as well as at the top, because the
+                      organiser fixing it is looking at the row, not the summary. */}
+                  {clashesFor(clashes, f.id).map((c) => (
+                    <p key={c.kind} className="mt-1 text-xs font-medium text-danger" data-testid={`clash-${f.id}`}>
+                      ⚠ {c.text}
+                    </p>
+                  ))}
                 </div>
                 {organiser && (
                   <button
