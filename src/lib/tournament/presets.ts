@@ -37,11 +37,11 @@ const rules = (sport: AnySport, key?: string) => {
 };
 const ALL: SportKey[] = ["badminton", "table_tennis", "volleyball"];
 /**
- * The team sports, which until now had no templates at all — picking kabaddi, kho-kho or football
- * on the first step left the organiser staring at an empty "Start from a template" heading with
- * nothing to choose. They take the same structures; only the words and the table differ.
+ * The team sports, which until now had no templates at all — picking kabaddi, kho-kho, football or
+ * cricket on the first step left the organiser staring at an empty "Start from a template" heading
+ * with nothing to choose. They take the same structures; only the words and the table differ.
  */
-const TEAM_SPORTS: AnySport[] = ["kabaddi", "kho_kho", "football"];
+const TEAM_SPORTS: AnySport[] = ["kabaddi", "kho_kho", "football", "cricket"];
 const EVERY: AnySport[] = [...ALL, ...TEAM_SPORTS];
 const SHORT: Partial<Record<AnySport, string>> = { badminton: "one_21", table_tennis: "ittf_3", volleyball: "fivb_3" };
 const TEAM_SYSTEM: Partial<Record<AnySport, string>> = { badminton: "thomas_uber", table_tennis: "swaythling" };
@@ -58,7 +58,13 @@ export const TEMPLATES: TournamentTemplate[] = [
       structure: "league",
       rules: rules(sport),
       ranking: OFFICIAL_RANKING[sport],
-      points: sport === "football" ? { win: 3, draw: 1, loss: 0 } : { win: 2, loss: 0 },
+      // Football is 3-1-0; cricket is 2-1-0, where the draw point is for a tie or a no result.
+      points:
+        sport === "football"
+          ? { win: 3, draw: 1, loss: 0 }
+          : sport === "cricket"
+            ? { win: 2, draw: 1, loss: 0 }
+            : { win: 2, loss: 0 },
       thirdPlace: false,
       legs: 1,
       team: true,

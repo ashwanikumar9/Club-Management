@@ -42,6 +42,7 @@ const TEAM_SPORTS = [
   { key: "kabaddi", href: "/kabaddi/new", icon: "🤼", name: "Kabaddi", hint: "Raid by raid · 7 a side" },
   { key: "kho_kho", href: "/khokho/new", icon: "🏃", name: "Kho-kho", hint: "Turn by turn · 9 a side" },
   { key: "football", href: "/football/new", icon: "⚽", name: "Football", hint: "Goals, cards and subs · 11 a side" },
+  { key: "cricket", href: "/cricket/new", icon: "🏏", name: "Cricket", hint: "Ball by ball · 11 a side" },
 ] as const;
 
 export function NewMatchForm() {

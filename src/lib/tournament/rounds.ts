@@ -1,6 +1,7 @@
 import { MutationError, newId } from "../rally/mutations";
 import type { Match } from "../rally/types";
 import type { FootballMatch } from "../football/types";
+import type { CricketMatch } from "../cricket/types";
 import type { KabaddiMatch } from "../kabaddi/types";
 import type { KhoKhoMatch } from "../khokho/types";
 import type { Tie } from "../tie/types";
@@ -21,13 +22,15 @@ export interface RoundsResult {
    * Matches created for the team sports.
    *
    * These were missing, and the symptom was quiet: adding a fixture by hand to a kabaddi, kho-kho
-   * or football tournament set an id on the fixture for a match that was then dropped on the floor,
+   * football or cricket tournament set an id on the fixture for a match that was then dropped on
+   * the floor,
    * so the fixture card had nothing to link to. Harmless while fixtures were generated in bulk
    * elsewhere; not harmless now that adding one by hand is the main path.
    */
   kabaddi: KabaddiMatch[];
   khokho: KhoKhoMatch[];
   football: FootballMatch[];
+  cricket: CricketMatch[];
   deleteMatches: string[];
   deleteTies: string[];
 }
@@ -55,6 +58,7 @@ function finish(t: Tournament, data: Data, removed: Fixture[] = []): RoundsResul
     kabaddi: ready.kabaddi ?? [],
     khokho: ready.khokho ?? [],
     football: ready.football ?? [],
+    cricket: ready.cricket ?? [],
     deleteMatches: removed.map((f) => f.matchId).filter((id): id is string => !!id),
     deleteTies: removed.map((f) => f.tieId).filter((id): id is string => !!id),
   };

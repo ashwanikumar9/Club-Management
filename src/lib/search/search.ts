@@ -19,6 +19,9 @@ import type { KhoKhoMatch } from "../khokho/types";
 import { footballState } from "../football/engine";
 import { footballResult } from "../football/result";
 import type { FootballMatch } from "../football/types";
+import { cricketState } from "../cricket/engine";
+import { inningsScoreText } from "../cricket/summary";
+import type { CricketMatch } from "../cricket/types";
 import { matchState } from "../rally/engine";
 import type { Meet } from "../meet/types";
 import type { PlayerCard } from "../players/cards";
@@ -44,6 +47,7 @@ export interface SearchIndex {
   kabaddi?: KabaddiMatch[];
   khokho?: KhoKhoMatch[];
   football?: FootballMatch[];
+  cricket?: CricketMatch[];
   tournaments: Tournament[];
   meets: Meet[];
   teams: Team[];
@@ -170,6 +174,39 @@ function khoKhoCandidates(matches: KhoKhoMatch[]): Candidate[] {
   });
 }
 
+function cricketCandidates(matches: CricketMatch[]): Candidate[] {
+  return candidatesFrom(matches, (match) => {
+    const state = cricketState(match);
+    const live = match.status === "live";
+    // A cricket score is not a number, so the subtitle carries the innings line: "128/4 (14.2)"
+    // tells a searcher where the match is in a way that "128" on its own does not.
+    const current = state.current;
+    const subtitle = live
+      ? `Live · ${current ? inningsScoreText(current) : "not started"}`
+      : match.status === "closed"
+        ? `Result · ${state.status}`
+        : "Upcoming";
+    return {
+      id: match.id,
+      kind: "match" as const,
+      title: `${match.sides.A.name} v ${match.sides.B.name}`,
+      subtitle: `Cricket · ${subtitle}`,
+      href: `/cricket/${match.id}`,
+      sport: "cricket" as const,
+      tournamentId: match.tournament?.id ?? null,
+      live,
+      haystack: [
+        match.sides.A.name,
+        match.sides.B.name,
+        match.title,
+        match.venue,
+        ...match.sides.A.players.map((p) => p.name),
+        ...match.sides.B.players.map((p) => p.name),
+      ],
+    };
+  });
+}
+
 function footballCandidates(matches: FootballMatch[]): Candidate[] {
   return candidatesFrom(matches, (match) => {
     const state = footballState(match);
@@ -282,6 +319,7 @@ function buildCandidates(index: SearchIndex): Candidate[] {
     ...kabaddiCandidates(index.kabaddi ?? []),
     ...khoKhoCandidates(index.khokho ?? []),
     ...footballCandidates(index.football ?? []),
+    ...cricketCandidates(index.cricket ?? []),
   ];
 }
 

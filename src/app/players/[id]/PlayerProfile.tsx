@@ -9,7 +9,10 @@ import { ScoreCard } from "@/components/cards/ScoreCard";
 import { canEditCard, ownsCard } from "@/lib/players/cards";
 import { playerStats, type Appearance } from "@/lib/players/stats";
 
-import { useMatches, usePlayer, usePlayerContacts, useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournaments, useUser } from "@/lib/store";
+import { CricketCard } from "@/components/cards/CricketCard";
+import { cricketCareer } from "@/lib/ledger/cricket-career";
+import { projectCricketMatch } from "@/lib/ledger/cricket-projection";
+import { useMatches, usePlayer, usePlayerContacts, useCricketMatches, useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournaments, useUser } from "@/lib/store";
 import { KabaddiCard } from "@/components/cards/KabaddiCard";
 import { KhoKhoCard } from "@/components/cards/KhoKhoCard";
 import { FootballCard } from "@/components/cards/FootballCard";
@@ -37,6 +40,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   const kabaddiMatches = useKabaddiMatches();
   const khoKhoMatches = useKhoKhoMatches();
   const footballMatches = useFootballMatches();
+  const cricketMatches = useCricketMatches();
   const contacts = usePlayerContacts();
   const user = useUser();
   const [editing, setEditing] = useState(false);
@@ -73,6 +77,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
     ...safely(Object.values(kabaddiMatches ?? {}).filter((m) => m.status === "closed"), projectKabaddiMatch),
     ...safely(Object.values(khoKhoMatches ?? {}).filter((m) => m.status === "closed"), projectKhoKhoMatch),
     ...safely(Object.values(footballMatches ?? {}).filter((m) => m.status === "closed"), projectFootballMatch),
+    ...safely(Object.values(cricketMatches ?? {}).filter((m) => m.status === "closed"), projectCricketMatch),
   ];
   const record = playerRecord(projected, card.id, (rows) => {
     const tournament = rows.match.tournamentId ? byId[rows.match.tournamentId] : undefined;
@@ -107,6 +112,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       <KabaddiCard career={kabaddiCareer(projected, card.id)} />
       <KhoKhoCard career={khoKhoCareer(projected, card.id)} />
       <FootballCard career={footballCareer(projected, card.id)} />
+      <CricketCard career={cricketCareer(projected, card.id)} />
       {record.bySport.length > 1 && <RecordTable rows={record.bySport} caption="Record by sport" kind="sport" />}
 
       <Matches title="Playing now" list={stats.live} />

@@ -35,7 +35,7 @@ export function runRounds(t: Tournament, action: (x: Tournament, data: Data) => 
       ties: r.ties,
       kabaddiMatches: r.kabaddi,
       khoKhoMatches: r.khokho,
-      footballMatches: r.football,
+      footballMatches: r.football, cricketMatches: r.cricket,
       deleteMatches: r.deleteMatches,
       deleteTies: r.deleteTies,
     };

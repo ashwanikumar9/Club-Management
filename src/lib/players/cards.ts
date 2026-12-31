@@ -62,6 +62,29 @@ export const PROFILE_FIELDS: Record<AnySport, { key: string; label: string; opti
     { key: "position", label: "Position", options: ["Goalkeeper", "Defender", "Midfielder", "Forward", "Any"] },
     { key: "foot", label: "Stronger foot", options: ["Right", "Left", "Both"] },
   ],
+  cricket: [
+    {
+      key: "role",
+      label: "Role",
+      options: ["Batter", "Bowler", "All-rounder", "Wicket-keeper", "Wicket-keeper batter"],
+    },
+    { key: "bats", label: "Bats", options: ["Right-handed", "Left-handed"] },
+    {
+      key: "bowls",
+      label: "Bowls",
+      options: [
+        "Right-arm fast",
+        "Right-arm medium",
+        "Right-arm off spin",
+        "Right-arm leg spin",
+        "Left-arm fast",
+        "Left-arm medium",
+        "Left-arm orthodox spin",
+        "Left-arm wrist spin",
+        "Does not bowl",
+      ],
+    },
+  ],
 };
 
 /** Age this year, from the year of birth. */

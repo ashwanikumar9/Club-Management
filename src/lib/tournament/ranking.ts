@@ -12,10 +12,14 @@ import type { AnySport } from "../sports";
  *   0-25 sets), sets ratio, points ratio, head-to-head
  * - "football": the near-universal football table — points (3 for a win, 1 for a draw by default),
  *   then goal difference, then goals scored, then head-to-head
+ * - "cricket": the standard limited-overs table — points (2 for a win, 1 for a tie or no result by
+ *   default), then net run rate, then head-to-head. NRR is the real thing — runs per over scored
+ *   minus runs per over conceded, across the group — which is why a cricket outcome carries the
+ *   balls faced on each side as well as the runs
  * - "custom": the organiser's own points for a win, a draw and a loss, then head-to-head, set
  *   difference, point difference
  */
-export type RankingKey = "bwf" | "ittf" | "fivb" | "football" | "custom";
+export type RankingKey = "bwf" | "ittf" | "fivb" | "football" | "cricket" | "custom";
 
 export interface RankingInfo {
   key: RankingKey;
@@ -51,6 +55,12 @@ export const RANKINGS: Record<RankingKey, RankingInfo> = {
     order: "Points → goal difference → goals scored → head-to-head (2 level)",
     points: "3 for a win, 1 for a draw, 0 for a loss by default; editable.",
   },
+  cricket: {
+    key: "cricket",
+    label: "Cricket",
+    order: "Points → net run rate → head-to-head (2 level)",
+    points: "2 for a win, 1 for a tie or no result, 0 for a loss by default; editable.",
+  },
   custom: {
     key: "custom",
     label: "Custom",
@@ -73,6 +83,9 @@ export const OFFICIAL_RANKING: Record<AnySport, RankingKey> = {
   // points, goal difference, goals scored — so it gets its own ranking rather than the organiser's
   // own points. The point values stay editable.
   football: "football",
+  // Cricket's table convention is as settled as football's — points, then net run rate — so it gets
+  // its own ranking too. The point values stay the organiser's to set.
+  cricket: "cricket",
 };
 
 /** One finished group fixture between entries `a` (side A) and `b` (side B). */
@@ -85,8 +98,15 @@ export interface GroupResult {
   score: { A: number; B: number };
   /** Games won: the same as sets for single matches, games across all matches for ties. */
   games: { A: number; B: number };
-  /** Rally points won. */
+  /** Rally points won, or runs in cricket and goals in football. */
   points: { A: number; B: number };
+  /**
+   * Legal balls faced by each side, for cricket only.
+   *
+   * Net run rate cannot be worked out from runs alone, and no other sport needs it, so it is its own
+   * optional field rather than runs smuggled through `games`.
+   */
+  balls?: { A: number; B: number };
   /** How a single match ended early, if it did. */
   kind?: "retired" | "walkover";
   /** The fixture was a team tie. */
@@ -114,6 +134,9 @@ export interface StandingRow {
   /** Rally points won and lost. */
   pointsFor: number;
   pointsAgainst: number;
+  /** Legal balls faced and bowled, for cricket's net run rate. Zero in every other sport. */
+  ballsFor: number;
+  ballsAgainst: number;
   /** BWF: results deleted after retiring or giving a walkover. Ranked last. */
   withdrawn?: boolean;
 }
@@ -160,6 +183,10 @@ function tablePoints(ranking: RankingKey, r: GroupResult, side: Side, config: Po
       // Football's 3-1-0 is near-universal but still the organiser's to set, so it comes from the
       // config with the conventional values as the default.
       return won ? (config.win ?? 3) : drew ? (config.draw ?? 1) : (config.loss ?? 0);
+    case "cricket":
+      // 2 for a win and 1 for a tie or an abandoned match is the limited-overs standard, and like
+      // football's it stays editable.
+      return won ? (config.win ?? 2) : drew ? (config.draw ?? 1) : (config.loss ?? 0);
     default:
       return won ? config.win : drew ? (config.draw ?? 1) : config.loss;
   }
@@ -179,6 +206,8 @@ function emptyRow(entryId: string): StandingRow {
     gamesAgainst: 0,
     pointsFor: 0,
     pointsAgainst: 0,
+    ballsFor: 0,
+    ballsAgainst: 0,
   };
 }
 
@@ -204,6 +233,8 @@ function tally(ids: string[], results: GroupResult[], ranking: RankingKey, confi
       row.gamesAgainst += r.games[o];
       row.pointsFor += r.points[side];
       row.pointsAgainst += r.points[o];
+      row.ballsFor += r.balls?.[side] ?? 0;
+      row.ballsAgainst += r.balls?.[o] ?? 0;
     }
   }
   return rows;
@@ -308,6 +339,18 @@ export function rankGroup(ids: string[], allResults: GroupResult[], config: Poin
   const setDiff: Criterion = (r) => r.setsFor - r.setsAgainst;
   const gameDiff: Criterion = (r) => r.gamesFor - r.gamesAgainst;
   const pointDiff: Criterion = (r) => r.pointsFor - r.pointsAgainst;
+  /**
+   * Net run rate: runs per over scored less runs per over conceded.
+   *
+   * A side that has faced no balls has no rate at all, and must not sort above one with a negative
+   * rate, so it is sent to the bottom rather than treated as zero.
+   */
+  const netRunRate: Criterion = (r) => {
+    if (r.ballsFor === 0 && r.ballsAgainst === 0) return Number.NEGATIVE_INFINITY;
+    const scored = r.ballsFor > 0 ? r.pointsFor / r.ballsFor : 0;
+    const conceded = r.ballsAgainst > 0 ? r.pointsAgainst / r.ballsAgainst : 0;
+    return scored - conceded;
+  };
   let ordered: StandingRow[];
   switch (ranking) {
     case "bwf":
@@ -332,6 +375,10 @@ export function rankGroup(ids: string[], allResults: GroupResult[], config: Poin
       // carries goals for football (see the fixture outcome), so goal difference is pointDiff and
       // goals scored is pointsFor.
       ordered = rankBy(active, [(r) => r.points, pointDiff, (r) => r.pointsFor], results, true);
+      break;
+    case "cricket":
+      // Points, then net run rate, then the match between two level sides — the limited-overs order.
+      ordered = rankBy(active, [(r) => r.points, netRunRate], results, true);
       break;
     default:
       ordered = rankBy(active, [(r) => r.points, setDiff, pointDiff], results, true);

@@ -1,5 +1,5 @@
 /**
- * Kabaddi, kho-kho and football matches, flattened into the one shape the home list draws.
+ * Kabaddi, kho-kho, football and cricket matches, flattened into the one shape the home list draws.
  *
  * Each sport keeps its own collection and its own engine, which is right — but a viewer opening
  * the app does not care which collection a match lives in, and until this existed the home page
@@ -8,6 +8,9 @@
 import { footballState } from "./football/engine";
 import { footballResult } from "./football/result";
 import type { FootballMatch } from "./football/types";
+import { cricketState } from "./cricket/engine";
+import { inningsScoreText } from "./cricket/summary";
+import type { CricketMatch } from "./cricket/types";
 import { kabaddiState } from "./kabaddi/engine";
 import { kabaddiResultText } from "./kabaddi/summary";
 import type { KabaddiMatch } from "./kabaddi/types";
@@ -22,7 +25,14 @@ export interface TeamCardMatch {
   href: string;
   label?: string;
   status: "scheduled" | "live" | "closed";
-  sides: { A: { name: string; score: number }; B: { name: string; score: number } };
+  /**
+   * `score` is the number the card compares and colours by. `detail` is for a sport whose score is
+   * not a number — cricket's "164/6 (18.2)" — where the bare runs would hide how long it took.
+   */
+  sides: {
+    A: { name: string; score: number; detail?: string };
+    B: { name: string; score: number; detail?: string };
+  };
   winner: "A" | "B" | null;
   note?: string;
   /** Used only for ordering the lists; never shown. */
@@ -96,15 +106,51 @@ export function footballCards(matches: FootballMatch[]): TeamCardMatch[] {
   });
 }
 
+/**
+ * Cricket cards.
+ *
+ * The one sport whose "score" is not a number: 164/6 off 18.2 cannot be compared as an integer, so
+ * the card carries the innings line as text and leaves the numeric score as the runs, which is what
+ * the list sorts and colours by.
+ */
+export function cricketCards(matches: CricketMatch[]): TeamCardMatch[] {
+  return matches.map((m) => {
+    const state = cricketState(m);
+    const line = (side: "A" | "B") => {
+      const innings = state.innings.find((i) => i.battingSide === side);
+      return innings ? inningsScoreText(innings) : "";
+    };
+    const runs = (side: "A" | "B") =>
+      state.innings.filter((i) => i.battingSide === side).reduce((n, i) => n + i.runs, 0);
+    return {
+      id: m.id,
+      sport: "cricket" as const,
+      href: `/cricket/${m.id}`,
+      label: m.tournament?.label,
+      status: m.status,
+      sides: {
+        A: { name: m.sides.A.name, score: runs("A"), detail: line("A") },
+        B: { name: m.sides.B.name, score: runs("B"), detail: line("B") },
+      },
+      winner: state.winner,
+      note: m.status === "closed" || state.complete ? state.status : undefined,
+      createdAt: m.createdAt,
+      inEvent: !!m.tournament,
+    };
+  });
+}
+
 /** Every team-sport match, newest first, ready for the home list. */
 export function allTeamCards(input: {
   kabaddi?: Record<string, KabaddiMatch> | null;
   khokho?: Record<string, KhoKhoMatch> | null;
   football?: Record<string, FootballMatch> | null;
+  cricket?: Record<string, CricketMatch> | null;
 }): TeamCardMatch[] {
   return [
     ...kabaddiCards(Object.values(input.kabaddi ?? {})),
     ...khoKhoCards(Object.values(input.khokho ?? {})),
     ...footballCards(Object.values(input.football ?? {})),
+    ...cricketCards(Object.values(input.cricket ?? {})),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

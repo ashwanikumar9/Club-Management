@@ -23,6 +23,7 @@ import {
   saveMatch,
   setUser,
   useFootballMatches,
+  useCricketMatches,
   useKabaddiMatches,
   useKhoKhoMatches,
   useMatches,
@@ -179,11 +180,12 @@ function CityPicker({ city, setCity, cities }: { city: string; setCity: (c: stri
 
 export function MatchList() {
   const matches = useMatches();
-  // Kabaddi, kho-kho and football each keep their own collection. A viewer does not care, so the
+  // Kabaddi, kho-kho, football and cricket each keep their own collection. A viewer does not care, so the
   // home list reads all four and sorts them together.
   const kabaddi = useKabaddiMatches();
   const khokho = useKhoKhoMatches();
   const football = useFootballMatches();
+  const cricket = useCricketMatches();
   const tournaments = useTournaments();
   const ties = useTies();
   const meets = useMeets();
@@ -199,7 +201,7 @@ export function MatchList() {
   const myCardIds = cards ? myCards(Object.values(cards), contacts, user).map((c) => c.id) : [];
   const mine = yourEvents(user, meets, tournaments, regs, myCardIds, recent);
   const near = nearYou(city, meets, tournaments).filter((i) => !mine.some((m) => m.id === i.id));
-  const team = allTeamCards({ kabaddi, khokho, football }).filter((m) => !m.inEvent);
+  const team = allTeamCards({ kabaddi, khokho, football, cricket }).filter((m) => !m.inEvent);
   const liveTeam = team.filter((m) => m.status === "live");
   const upcomingTeam = team.filter((m) => m.status === "scheduled");
   const resultsTeam = team.filter((m) => m.status === "closed");

@@ -9,7 +9,9 @@ import type { KabaddiMatch } from "../kabaddi/types";
 import { khoKhoState } from "../khokho/engine";
 import type { KhoKhoMatch } from "../khokho/types";
 import { footballState } from "../football/engine";
+import { cricketState } from "../cricket/engine";
 import type { FootballMatch } from "../football/types";
+import type { CricketMatch } from "../cricket/types";
 
 export type { StandingRow } from "./ranking";
 
@@ -158,6 +160,8 @@ export interface Data {
   khokho?: Record<string, KhoKhoMatch>;
   /** Football matches, likewise. */
   football?: Record<string, FootballMatch>;
+  /** Cricket matches, likewise. */
+  cricket?: Record<string, CricketMatch>;
 }
 
 /** Result of a fixture, whether it is a single match or a team tie. */
@@ -170,8 +174,10 @@ export interface FixtureOutcome {
   score: { A: number; B: number };
   /** Games won: sets for a match, games across all matches for a tie. */
   games: { A: number; B: number };
-  /** Rally points won. */
+  /** Rally points won, or runs in cricket and goals in football. */
   points: { A: number; B: number };
+  /** Legal balls faced on each side, for cricket's net run rate. */
+  balls?: { A: number; B: number };
   /** A single match that ended by retirement or walkover. */
   kind?: "retired" | "walkover";
   team: boolean;
@@ -265,7 +271,44 @@ function footballOutcome(match: FootballMatch): FixtureOutcome {
   };
 }
 
+/**
+ * A cricket fixture read as a tournament outcome.
+ *
+ * `points` carries runs and `balls` the deliveries faced, because a cricket table is ordered by net
+ * run rate and that cannot be recovered from runs alone. A tie is a genuine null winner, as in
+ * football; an abandoned match is a no result, which is also a null winner but with no runs to show.
+ */
+function cricketOutcome(match: CricketMatch): FixtureOutcome {
+  const state = cricketState(match);
+  const [first, second] = state.innings;
+  const bySide = (pick: (i: (typeof state.innings)[number]) => number) => {
+    const out = { A: 0, B: 0 };
+    for (const innings of state.innings) out[innings.battingSide] += pick(innings);
+    return out;
+  };
+  const win = (side: "A" | "B") => (state.winner === side ? 1 : 0);
+  void first;
+  void second;
+  return {
+    entries: { A: match.entryIds?.A, B: match.entryIds?.B },
+    status: match.status,
+    winner: state.winner,
+    score: { A: win("A"), B: win("B") },
+    games: { A: win("A"), B: win("B") },
+    points: bySide((i) => i.runs),
+    balls: bySide((i) => i.legalBalls),
+    kind: match.status === "closed" && match.outcome?.type === "forfeit" ? "walkover" : undefined,
+    team: false,
+    setsToWin: 1,
+    setPoints: 0,
+  };
+}
+
 export function fixtureOutcome(fixture: Fixture, data: Data): FixtureOutcome {
+  if (fixture.cricketId) {
+    const match = data.cricket?.[fixture.cricketId];
+    return match ? cricketOutcome(match) : NONE;
+  }
   if (fixture.footballId) {
     const match = data.football?.[fixture.footballId];
     return match ? footballOutcome(match) : NONE;

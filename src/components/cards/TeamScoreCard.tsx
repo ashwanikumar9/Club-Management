@@ -43,7 +43,9 @@ export function TeamScoreCard({ match }: { match: TeamCardMatch }) {
             {match.sides[side].name}
           </span>
           <span className={`shrink-0 tabular-nums ${match.winner === side ? "font-bold" : ""}`}>
-            {match.sides[side].score}
+            {/* A sport whose score is not a number gives its own line — cricket's "164/6 (18.2)" —
+                because the runs alone would not say how many overs they took. */}
+            {match.sides[side].detail || match.sides[side].score}
           </span>
         </div>
       ))}

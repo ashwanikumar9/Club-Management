@@ -8,11 +8,11 @@ import type { SportKey } from "./rally/types";
  * the engines — the ledger, player records, search, export — where a match is a match whatever
  * produced it.
  *
- * There are four scoring families now: rallies, kabaddi raids, kho-kho turns, and football's goals
- * over periods. Each non-rally sport keeps its own collection, engine and document type; this union
- * is where they meet again.
+ * There are five scoring families now: rallies, kabaddi raids, kho-kho turns, football's goals over
+ * periods, and cricket's ball-by-ball log. Each non-rally sport keeps its own collection, engine and
+ * document type; this union is where they meet again.
  */
-export type AnySport = SportKey | "kabaddi" | "kho_kho" | "football";
+export type AnySport = SportKey | "kabaddi" | "kho_kho" | "football" | "cricket";
 
 export const SPORT_LABEL: Record<AnySport, string> = {
   badminton: "Badminton",
@@ -21,6 +21,7 @@ export const SPORT_LABEL: Record<AnySport, string> = {
   kabaddi: "Kabaddi",
   kho_kho: "Kho-kho",
   football: "Football",
+  cricket: "Cricket",
 };
 
 export const SPORT_ICON: Record<AnySport, string> = {
@@ -30,11 +31,20 @@ export const SPORT_ICON: Record<AnySport, string> = {
   kabaddi: "🤼",
   kho_kho: "🏃",
   football: "⚽",
+  cricket: "🏏",
 };
 
-export const ALL_SPORTS: AnySport[] = ["badminton", "table_tennis", "volleyball", "kabaddi", "kho_kho", "football"];
+export const ALL_SPORTS: AnySport[] = [
+  "badminton",
+  "table_tennis",
+  "volleyball",
+  "kabaddi",
+  "kho_kho",
+  "football",
+  "cricket",
+];
 
-const NON_RALLY = new Set<AnySport>(["kabaddi", "kho_kho", "football"]);
+const NON_RALLY = new Set<AnySport>(["kabaddi", "kho_kho", "football", "cricket"]);
 
 /** The non-rally sports are not scored rally by rally, and each has its own collection and engine. */
 export const isRallySport = (sport: AnySport): sport is SportKey => !NON_RALLY.has(sport);

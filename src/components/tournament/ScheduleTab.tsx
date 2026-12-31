@@ -202,7 +202,7 @@ function ScheduleTools({ t, user, setError }: { t: Tournament; user: string; set
                 restSlots: Number(rest),
                 onlyUnscheduled,
               });
-              return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
+              return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football, cricketMatches: r.cricket };
             });
             setError(err);
             if (!err) setDone("Schedule created.");
@@ -235,7 +235,7 @@ function ScheduleTools({ t, user, setError }: { t: Tournament; user: string; set
           onClick={() => {
             const err = runTournamentAction(t.id, (x, all) => {
               const r = importSchedule(x, user, all, importText);
-              return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
+              return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football, cricketMatches: r.cricket };
             });
             setError(err);
             if (!err) setImportText("");
@@ -269,7 +269,7 @@ function EditSchedule({ t, fixture, user, onClose }: { t: Tournament; fixture: F
         fixture.id,
         clear ? {} : { date, time, venue, court, referees: parseReferees(referees) },
       );
-      return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
+      return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football, cricketMatches: r.cricket };
     });
     setError(err);
     if (!err) onClose();

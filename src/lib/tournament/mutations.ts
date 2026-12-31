@@ -31,6 +31,9 @@ import { createKhoKhoMatch } from "../khokho/mutations";
 import { KHO_KHO_RULES } from "../khokho/rules";
 import type { KhoKhoMatch, KhoKhoRules } from "../khokho/types";
 import { createFootballMatch } from "../football/mutations";
+import { createCricketMatch } from "../cricket/mutations";
+import { CRICKET_RULES } from "../cricket/rules";
+import type { CricketMatch, CricketRules } from "../cricket/types";
 import { FOOTBALL_RULES } from "../football/rules";
 import type { FootballMatch, FootballRules } from "../football/types";
 import { isRallySport, type AnySport } from "../sports";
@@ -47,6 +50,8 @@ export interface NewTournamentInput {
   khoKhoRules?: KhoKhoRules;
   /** Football rules, when the sport is football. */
   footballRules?: FootballRules;
+  /** Cricket rules, when the sport is cricket. */
+  cricketRules?: CricketRules;
   format: MatchFormat;
   venue: string;
   startDate: string;
@@ -85,6 +90,7 @@ export function createTournament(input: NewTournamentInput): Tournament {
   const kabaddi = input.sport === "kabaddi";
   const khoKho = input.sport === "kho_kho";
   const football = input.sport === "football";
+  const cricket = input.sport === "cricket";
   const rules = isRallySport(input.sport) ? input.rules : SPORTS.badminton.rules;
   if (isRallySport(input.sport)) {
     const invalid = validateRules(input.rules);
@@ -112,6 +118,7 @@ export function createTournament(input: NewTournamentInput): Tournament {
     kabaddiRules: kabaddi ? { ...(input.kabaddiRules ?? KABADDI_RULES) } : undefined,
     khoKhoRules: khoKho ? { ...(input.khoKhoRules ?? KHO_KHO_RULES) } : undefined,
     footballRules: football ? { ...(input.footballRules ?? FOOTBALL_RULES) } : undefined,
+    cricketRules: cricket ? { ...(input.cricketRules ?? CRICKET_RULES) } : undefined,
     points: { ...input.points },
     ranking: input.ranking ?? OFFICIAL_RANKING[input.sport],
     legs: input.legs === 2 ? 2 : 1,
@@ -289,7 +296,20 @@ export function addTournamentScorer(t: Tournament, data: Data, by: string, user:
   const football = Object.values(data.football ?? {})
     .filter((m) => m.tournament?.id === t.id && m.status !== "closed" && !m.scorers.some((s) => s.user === user))
     .map((m) => ({ ...m, scorers: [...m.scorers, { user, addedBy: by, addedAt: new Date().toISOString() }] }));
-  return { tournament: { ...t, scorers: [...t.scorers, user] }, matches: updatedMatches, ties, kabaddi, khokho, football };
+  // Cricket keeps its scorers as plain identities rather than as a record of who added whom, so
+  // the same grant is a shorter line here.
+  const cricket = Object.values(data.cricket ?? {})
+    .filter((m) => m.tournament?.id === t.id && m.status !== "closed" && !m.scorers.includes(user))
+    .map((m) => ({ ...m, scorers: [...m.scorers, user] }));
+  return {
+    tournament: { ...t, scorers: [...t.scorers, user] },
+    matches: updatedMatches,
+    ties,
+    kabaddi,
+    khokho,
+    football,
+    cricket,
+  };
 }
 
 export function removeTournamentScorer(t: Tournament, by: string, user: string): Tournament {
@@ -456,6 +476,32 @@ export interface Created {
   khokho?: KhoKhoMatch[];
   /** Football matches created for this tournament's fixtures. */
   football?: FootballMatch[];
+  /** Cricket matches created for this tournament's fixtures. */
+  cricket?: CricketMatch[];
+}
+
+export function cricketForFixture(t: Tournament, f: Fixture, a: string, b: string): CricketMatch {
+  const ea = entryById(t, a);
+  const eb = entryById(t, b);
+  const label = fixtureLabel(t, f);
+  const match = createCricketMatch({
+    title: `${t.name} · ${label}`,
+    venue: t.venue,
+    livestreamUrl: "",
+    rules: t.cricketRules ?? CRICKET_RULES,
+    sides: {
+      A: { name: ea.name, players: ea.players.map((p) => ({ name: p.name, jersey: p.jersey, cardId: p.cardId })) },
+      B: { name: eb.name, players: eb.players.map((p) => ({ name: p.name, jersey: p.jersey, cardId: p.cardId })) },
+    },
+    organiser: t.organiser,
+  });
+  return {
+    ...match,
+    scorers: t.scorers,
+    tournament: { id: t.id, fixtureId: f.id, label },
+    entryIds: { A: a, B: b },
+    schedule: f.schedule,
+  };
 }
 
 /** Creates the match (or team tie) for each fixture whose two sides are now known. */
@@ -465,17 +511,28 @@ export function createReady(t: Tournament, data: Data): Created {
   const kabaddi: KabaddiMatch[] = [];
   const khokho: KhoKhoMatch[] = [];
   const football: FootballMatch[] = [];
+  const cricket: CricketMatch[] = [];
   const all: Data = {
     matches: { ...data.matches },
     ties: { ...data.ties },
     kabaddi: { ...(data.kabaddi ?? {}) },
     khokho: { ...(data.khokho ?? {}) },
     football: { ...(data.football ?? {}) },
+    cricket: { ...(data.cricket ?? {}) },
   };
   const fixtures = t.fixtures.map((f) => ({ ...f }));
   const withFixtures = { ...t, fixtures };
   for (const f of fixtures) {
-    if (f.matchId || f.tieId || f.kabaddiId || f.khoKhoId || f.footballId || isByeFixture(f)) continue;
+    if (
+      f.matchId ||
+      f.tieId ||
+      f.kabaddiId ||
+      f.khoKhoId ||
+      f.footballId ||
+      f.cricketId ||
+      isByeFixture(f)
+    )
+      continue;
     const { a, b } = resolveSides(f, fixtures, all);
     if (!a || !b) continue;
     if (t.sport === "kabaddi") {
@@ -493,6 +550,11 @@ export function createReady(t: Tournament, data: Data): Created {
       f.footballId = match.id;
       all.football![match.id] = match;
       football.push(match);
+    } else if (t.sport === "cricket") {
+      const match = cricketForFixture(withFixtures, f, a, b);
+      f.cricketId = match.id;
+      all.cricket![match.id] = match;
+      cricket.push(match);
     } else if (usesTies(t)) {
       const tie = tieForFixture(withFixtures, f, a, b);
       f.tieId = tie.id;
@@ -505,7 +567,7 @@ export function createReady(t: Tournament, data: Data): Created {
       created.push(match);
     }
   }
-  return { tournament: withFixtures, created, ties, kabaddi, khokho, football };
+  return { tournament: withFixtures, created, ties, kabaddi, khokho, football, cricket };
 }
 
 /** Locks entries and groups and creates the fixtures (and the matches that can be played now). */

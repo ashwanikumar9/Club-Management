@@ -261,7 +261,7 @@ function PhaseBar({
           onClick={() => {
             const err = run((x, all) => {
               const r = startFixtures(x, user, all);
-              return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
+              return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football, cricketMatches: r.cricket };
             });
             if (!err) onAdvanced(t.structure === "knockout" ? "knockout" : "groups");
           }}
@@ -289,7 +289,7 @@ function PhaseBar({
               onClick={() => {
                 const err = run((x, all) => {
                   const r = startKnockout(x, user, all);
-                  return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
+                  return { item: r.tournament, matches: r.created, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football, cricketMatches: r.cricket };
                 });
                 if (!err) onAdvanced("knockout");
               }}
@@ -441,7 +441,7 @@ function EntriesTab({
               onSubmit={(key) =>
                 runTournamentAction(t.id, (x, all) => {
                   const r = addTournamentScorer(x, all, user, key);
-                  return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football };
+                  return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football, cricketMatches: r.cricket };
                 })
               }
             />

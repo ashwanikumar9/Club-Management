@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { search, type ResultKind } from "@/lib/search/search";
 import type { AnySport } from "@/lib/sports";
-import { useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useMatches, useMeets, usePlayers, useTeams, useTournaments } from "@/lib/store";
+import { useCricketMatches,
+  useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useMatches, useMeets, usePlayers, useTeams, useTournaments } from "@/lib/store";
 
 /**
  * One box for "when does Riya play next".
@@ -67,6 +68,7 @@ export function SearchPanel() {
   const kabaddi = useKabaddiMatches();
   const khokho = useKhoKhoMatches();
   const football = useFootballMatches();
+  const cricket = useCricketMatches();
 
   const results = useMemo(
     () =>
@@ -76,6 +78,7 @@ export function SearchPanel() {
           kabaddi: Object.values(kabaddi ?? {}),
           khokho: Object.values(khokho ?? {}),
           football: Object.values(football ?? {}),
+          cricket: Object.values(cricket ?? {}),
           tournaments: Object.values(tournaments ?? {}),
           meets: Object.values(meets ?? {}),
           teams: Object.values(teams ?? {}),
@@ -83,7 +86,7 @@ export function SearchPanel() {
         },
         { text, kind, sport },
       ),
-    [matches, kabaddi, khokho, football, tournaments, meets, teams, players, text, kind, sport],
+    [matches, kabaddi, khokho, football, cricket, tournaments, meets, teams, players, text, kind, sport],
   );
 
   const searching = text.trim().length > 0 || kind !== null || sport !== null;

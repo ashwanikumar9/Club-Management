@@ -33,6 +33,7 @@ import type { Tie } from "./tie/types";
 import type { KabaddiMatch } from "./kabaddi/types";
 import type { KhoKhoMatch } from "./khokho/types";
 import type { FootballMatch } from "./football/types";
+import type { CricketMatch } from "./cricket/types";
 import type { Data } from "./tournament/engine";
 import { syncTournament } from "./tournament/mutations";
 import type { Tournament } from "./tournament/types";
@@ -490,12 +491,14 @@ const kabaddi = collection<KabaddiMatch>("kabaddi", "cm.kabaddi.v1");
 const khokho = collection<KhoKhoMatch>("khokho", "cm.khokho.v1");
 // Football likewise: goals, cards and substitutions over periods is a fourth document shape again.
 const football = collection<FootballMatch>("football", "cm.football.v1");
+// Cricket likewise: a ball-by-ball log with two innings is a fifth document shape again.
+const cricket = collection<CricketMatch>("cricket", "cm.cricket.v1");
 const players = collection<PlayerCard>("players", "cm.players.v1");
 const meets = collection<Meet>("meets", "cm.meets.v1");
 const teams = collection<Team>("teams", "cm.teams.v1");
 // Every synced collection. Leaving one out is silent: it still works on the device that scored the
 // match, because the local copy is written either way, and only fails for everyone else.
-const all = [matches, tournaments, ties, kabaddi, khokho, football, players, meets, teams];
+const all = [matches, tournaments, ties, kabaddi, khokho, football, cricket, players, meets, teams];
 
 let remoteStarted = false;
 
@@ -629,6 +632,7 @@ const readData = (): Data => ({
   kabaddi: kabaddi.read(),
   khokho: khokho.read(),
   football: football.read(),
+  cricket: cricket.read(),
 });
 
 export interface ActionResult<T> {
@@ -641,6 +645,8 @@ export interface ActionResult<T> {
   khoKhoMatches?: KhoKhoMatch[];
   /** Football matches created or changed by the action. */
   footballMatches?: FootballMatch[];
+  /** Cricket matches created or changed by the action. */
+  cricketMatches?: CricketMatch[];
   /** Matches / ties that no longer belong anywhere (e.g. a deleted fixture). */
   deleteMatches?: string[];
   deleteTies?: string[];
@@ -671,6 +677,7 @@ function runAction<T extends Versioned>(
       kabaddi.saveMany(result.kabaddiMatches ?? []);
       khokho.saveMany(result.khoKhoMatches ?? []);
       football.saveMany(result.footballMatches ?? []);
+      cricket.saveMany(result.cricketMatches ?? []);
       for (const id of result.deleteMatches ?? []) matches.remove(id);
       for (const id of result.deleteTies ?? []) ties.remove(id);
       afterSaved?.();
@@ -766,6 +773,31 @@ export function updateFootballMatch(id: string, mutation: (m: FootballMatch) => 
   // As with the other sports: closing is when the record stops changing and starts being read, so it
   // is the last good moment to send anything still owed while the scorer is standing there.
   if (!message && football.read()[id]?.status === "closed") flushPending();
+  return message;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Cricket
+
+export function useCricketMatches(): Collection<CricketMatch> | null {
+  return useSyncExternalStore(subscribe, cricket.get, () => null);
+}
+
+export function useCricketMatch(id: string): CricketMatch | null | undefined {
+  const all = useCricketMatches();
+  if (!all) return undefined;
+  return all[id] ?? null;
+}
+
+export const saveCricketMatch = (match: CricketMatch) => void cricket.saveMany([match]);
+
+/** Applies a change to a cricket match; returns an error message instead of throwing. */
+export function updateCricketMatch(id: string, mutation: (m: CricketMatch) => CricketMatch): string | null {
+  if (!cricket.read()[id]) return "Match not found.";
+  const message = runAction(cricket, id, (m) => ({ item: mutation(m) }));
+  // As with the other sports: closing is when the record stops changing and starts being read, so it
+  // is the last good moment to send anything still owed while the scorer is standing there.
+  if (!message && cricket.read()[id]?.status === "closed") flushPending();
   return message;
 }
 

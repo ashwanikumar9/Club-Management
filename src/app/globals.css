@@ -29,6 +29,8 @@
   --kho_kho-2: #65a30d;
   --football: #16a34a;
   --football-2: #0369a1;
+  --cricket: #0284c7;
+  --cricket-2: #c2410c;
   --tint: #ecfdf5;
 }
 
@@ -160,6 +162,10 @@ input[type="checkbox"] {
 .sport-football {
   --sport-a: var(--football);
   --sport-b: var(--football-2);
+}
+.sport-cricket {
+  --sport-a: var(--cricket);
+  --sport-b: var(--cricket-2);
 }
 /* An unselected sport tile is pale; selecting it fills the gradient. */
 .sport-soft {
