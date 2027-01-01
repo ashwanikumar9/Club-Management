@@ -2,7 +2,7 @@
 
 import { Glyph } from "@/components/Glyph";
 import { useState } from "react";
-import { useInvitedAs, useNames } from "@/lib/directory";
+import { useAddedAs, useNames } from "@/lib/directory";
 import { addScorer, handOverScoring, isOrganiser, oneScorerAtATime, removeScorer, scorersOf, type Scorable } from "@/lib/match/access";
 import type { ScoredCollection } from "@/lib/store";
 import { PersonForm } from "./People";
@@ -31,7 +31,6 @@ export function ScorersPanel({
 }) {
   const [error, setError] = useState<string | null>(null);
   const name = useNames();
-  const invitedAs = useInvitedAs();
   const organiser = isOrganiser(match, user);
   const turns = oneScorerAtATime(match);
   const inControl = turns && match.activeScorer === user;
@@ -39,6 +38,7 @@ export function ScorersPanel({
     { user: match.organiser, note: "Organiser" },
     ...scorersOf(match).map((s) => ({ user: s.user, note: s.addedBy ? `Added by ${name(s.addedBy)}` : "Scorer" })),
   ];
+  const addedAs = useAddedAs(people.map((p) => p.user));
   const run: Change = (mutation) => {
     const message = change(mutation);
     setError(message);
@@ -60,7 +60,7 @@ export function ScorersPanel({
         {people.map((p) => {
           const active = match.activeScorer === p.user;
           const label = name.plain(p.user);
-          const hint = invitedAs(p.user);
+          const hint = addedAs(p.user);
           return (
             <li key={p.user} className="flex items-center gap-2 py-2 text-sm">
               <Glyph name="people" className="h-4 w-4 shrink-0 text-muted" />
@@ -69,7 +69,7 @@ export function ScorersPanel({
                   {label}
                   {p.user === user && <span className="font-normal text-muted"> (you)</span>}
                 </div>
-                <div className="text-xs text-muted">{hint && !label.includes(hint) ? `${p.note} · ${hint}` : p.note}</div>
+                <div className="text-xs text-muted">{hint ? `${p.note} · ${hint}` : p.note}</div>
               </div>
               {active && (
                 <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">Scoring now</span>

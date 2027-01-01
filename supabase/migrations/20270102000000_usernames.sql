@@ -1,12 +1,13 @@
--- People are known by a username. Their mobile number and email stay private.
+-- People are known by their name. Their mobile number and email stay private.
 --
 -- Until now a person's identity was the number or email they sign in with, and that identity is written into
 -- everything they touch: the organiser of a match, its scorers, whoever scored each point. Records can be read
 -- by anybody, so every point scored published the scorer's address. Two screens printed it as well.
 --
--- Now a person is a random id. Records hold only the id. What the id stands for is in two places: a private
--- table with the number or email, which no one can read through the app or around it, and a public one with
--- the username they chose. A username can change without touching a single record.
+-- Now a person is a random id, and records hold only the id. What the id stands for is in a private table that
+-- no one can read through the app or around it: the number or email they sign in with, the username others type
+-- to add them, and their name. Only the name is ever given out, and only for an id that somebody already has,
+-- so there is no list of people to copy. Names and usernames change without touching a single record.
 
 -- ------------------------------------------------------------------------------------------------ people
 
@@ -14,23 +15,17 @@ create table private.people (
   id text primary key default 'u_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
   -- "+919876543210" or "riya@example.com", as the sign-in gives it.
   contact text not null unique,
-  -- False until the person picks a username themselves, so the app knows to ask.
+  -- What others type to add them. Null until they first sign in.
+  username text unique check (username ~ '^[a-z0-9_.]{3,20}$' and username ~ '[a-z]'),
+  -- What everybody sees.
+  name text,
+  -- False until the person has given their name themselves, so the app knows to ask.
   chosen boolean not null default false,
   invited_by text,
   created_at timestamptz not null default now()
 );
 
-create table public.profiles (
-  id text primary key references private.people (id) on delete cascade,
-  username text not null unique check (username ~ '^[a-z0-9_.]{3,20}$' and username ~ '[a-z]'),
-  updated_at timestamptz not null default now()
-);
-
-alter table public.profiles enable row level security;
--- Changes go through set_username(); there is deliberately no policy for writing.
-create policy "Anyone can read usernames" on public.profiles for select using (true);
-
--- A name somebody gave up is kept for a while, so nobody can take it and be mistaken for them.
+-- A username somebody gave up is kept for a while, so nobody can take it and be mistaken for them.
 create table private.old_usernames (
   username text primary key,
   person text not null references private.people (id) on delete cascade,
@@ -83,13 +78,13 @@ language plpgsql volatile
 set search_path = ''
 as $$
 declare
-  name text;
+  fresh text;
 begin
   loop
-    name := 'player_' || substr(translate(md5(gen_random_uuid()::text), '0123456789', 'ghjkmnpqrs'), 1, 6);
-    exit when not exists (select 1 from public.profiles p where p.username = name);
+    fresh := 'player_' || substr(translate(md5(gen_random_uuid()::text), '0123456789', 'ghjkmnpqrs'), 1, 6);
+    exit when not exists (select 1 from private.people p where p.username = fresh);
   end loop;
-  return name;
+  return fresh;
 end
 $$;
 
@@ -101,66 +96,122 @@ as $$
   select case
     when name !~ '^[a-z0-9_.]{3,20}$' then 'Use 3 to 20 letters, numbers, dots or underscores.'
     when name !~ '[a-z]' then 'Use at least one letter.'
-    when name ~ '[0-9]{6}' or length(regexp_replace(name, '[^0-9]', '', 'g')) > 7 then 'That looks like a phone number. Everyone can see a username, so choose something else.'
+    when name ~ '[0-9]{6}' or length(regexp_replace(name, '[^0-9]', '', 'g')) > 7 then 'That looks like a phone number. Choose something else.'
     when name ~ '^(admin|administrator|khelfolio|organiser|organizer|referee|umpire|scorer|support|help|official|moderator|system|null|undefined|you|me|everyone)$' then 'That name is reserved. Choose another.'
     else null
   end
 $$;
 
+-- A name as it is kept: no spaces to spare.
+create or replace function private.tidy_name(name text) returns text
+language sql immutable
+set search_path = ''
+as $$
+  select btrim(regexp_replace(coalesce(name, ''), '[ \t\r\n]+', ' ', 'g'))
+$$;
+
+-- What is wrong with a name, or null. Names are shown to everybody, in any script, so this looks for what should
+-- not be published by mistake, and for characters that would make one name look like another.
+create or replace function private.name_problem(name text) returns text
+language sql immutable
+set search_path = ''
+as $$
+  select case
+    when name ~ '@|://|www\.' or name ~ '[0-9०-९]{5}' or length(regexp_replace(name, '[^0-9०-९]', '', 'g')) > 5 then 'Everyone sees this, so leave out numbers, emails and links.'
+    when name ~ '[\u0001-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069<>]' then 'Leave out symbols.'
+    when length(regexp_replace(name, '[\u0001-\u0040\u005b-\u0060\u007b-\u007f०-९]', '', 'g')) < 2 then 'Enter your name.'
+    when length(name) > 40 then 'Use 40 letters or fewer.'
+    when lower(name) ~ '^(khelfolio|invited|admin$|administrator$|official$|system$|support$|moderator$|organiser$|organizer$|referee$|umpire$|scorer$|null$|undefined$|you$|someone$|everyone$|name not added$)' then 'Enter your own name.'
+    else null
+  end
+$$;
+
+-- The name on a person's own player card, which is public already. Used until they give one themselves.
+create or replace function private.card_name(c text) returns text
+language sql stable
+set search_path = ''
+as $$
+  select n.name from (
+    select private.tidy_name(d.data ->> 'name') as name
+    from public.player_contacts k
+    join public.documents d on d.collection = 'players' and d.id = k.player_id
+    where k.contact = c and coalesce(d.data ->> 'hidden', 'false') <> 'true'
+    order by k.created_at
+    limit 1
+  ) n
+  where private.name_problem(n.name) is null
+$$;
+
 -- Who I am: makes the person the first time they sign in.
-create or replace function public.ensure_me() returns table (person text, handle text, picked boolean)
+create or replace function public.ensure_me() returns table (person text, handle text, full_name text, picked boolean)
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
   c text := public.my_contact();
-  me private.people;
 begin
   if c is null then
     raise exception 'Sign in first.';
   end if;
   insert into private.people (contact) values (c) on conflict (contact) do nothing;
-  select * into me from private.people p where p.contact = c;
-  insert into public.profiles (id, username) values (me.id, private.spare_username()) on conflict (id) do nothing;
-  return query select me.id, f.username, me.chosen from public.profiles f where f.id = me.id;
+  update private.people p set username = private.spare_username() where p.contact = c and p.username is null;
+  update private.people p set name = private.card_name(c) where p.contact = c and p.name is null and private.card_name(c) is not null;
+  return query select p.id, p.username, p.name, p.chosen from private.people p where p.contact = c;
 end
 $$;
 
-create or replace function public.set_username(wanted text) returns text
+-- Saves my name, and the username others add me by. An empty username keeps the one I have.
+create or replace function public.save_profile(full_name text, wanted text) returns table (handle text, saved_name text)
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
   who text;
-  name text := lower(regexp_replace(trim(coalesce(wanted, '')), '^@', ''));
   before text;
-  problem text := private.username_problem(name);
+  known boolean;
+  shown text := private.tidy_name(full_name);
+  uname text := lower(regexp_replace(btrim(coalesce(wanted, '')), '^@', ''));
+  problem text := private.name_problem(shown);
 begin
-  select e.person into who from public.ensure_me() e;
+  select e.person, e.handle, e.picked into who, before, known from public.ensure_me() e;
   if problem is not null then
     raise exception '%', problem;
   end if;
-  select p.username into before from public.profiles p where p.id = who;
-  if name <> before then
-    if exists (select 1 from public.profiles p where p.username = name)
-      or exists (select 1 from private.old_usernames o where o.username = name and o.person <> who and o.released_at > now() - interval '90 days')
+  if uname <> '' and uname <> before then
+    problem := private.username_problem(uname);
+    if problem is not null then
+      raise exception '%', problem;
+    end if;
+    if exists (select 1 from private.people p where p.username = uname)
+      or exists (select 1 from private.old_usernames o where o.username = uname and o.person <> who and o.released_at > now() - interval '90 days')
     then
-      raise exception '@% is taken. Try another.', name;
+      raise exception '@% is taken. Try another.', uname;
     end if;
     begin
-      update public.profiles p set username = name, updated_at = now() where p.id = who;
+      update private.people p set username = uname where p.id = who;
     exception when unique_violation then
-      raise exception '@% is taken. Try another.', name;
+      raise exception '@% is taken. Try another.', uname;
     end;
-    if (select p.chosen from private.people p where p.id = who) then
+    if known then
       insert into private.old_usernames (username, person) values (before, who)
       on conflict (username) do update set person = excluded.person, released_at = now();
     end if;
-    delete from private.old_usernames o where o.username = name;
+    delete from private.old_usernames o where o.username = uname;
   end if;
-  update private.people p set chosen = true where p.id = who;
-  return name;
+  update private.people p set name = shown, chosen = true where p.id = who;
+  return query select p.username, p.name from private.people p where p.id = who;
 end
+$$;
+
+-- The names behind ids that are already in somebody's hands, from a record. Nothing else about them, and no way
+-- to ask for everybody. Somebody who was added and has not signed in yet has no name to give.
+create or replace function public.names_of(ids text[]) returns table (person text, full_name text, joined boolean)
+language sql stable security definer
+set search_path = ''
+as $$
+  select p.id, case when p.username is not null then p.name end, p.username is not null
+  from private.people p
+  where p.id = any (ids[1:200])
 $$;
 
 -- The person behind a username, a mobile number or an email, so they can be given access. Somebody who has never
@@ -178,7 +229,8 @@ begin
     raise exception 'Sign in first.';
   end if;
   if k like '@%' then
-    select p.id into hit from public.profiles p where p.username = substr(k, 2);
+    perform private.count_lookup(who, 'username', 300);
+    select p.id into hit from private.people p where p.username = substr(k, 2);
     if hit is null then
       raise exception 'Nobody has the username %. Check the spelling, or add them by mobile number.', k;
     end if;
@@ -195,10 +247,11 @@ end
 $$;
 
 revoke execute on function public.ensure_me() from public, anon;
-revoke execute on function public.set_username(text) from public, anon;
+revoke execute on function public.save_profile(text, text) from public, anon;
 revoke execute on function public.find_person(text) from public, anon;
 grant execute on function public.ensure_me() to authenticated;
-grant execute on function public.set_username(text) to authenticated;
+grant execute on function public.save_profile(text, text) to authenticated;
+grant execute on function public.names_of(text[]) to anon, authenticated;
 grant execute on function public.find_person(text) to authenticated;
 revoke all on all tables in schema private from public, anon, authenticated;
 revoke execute on all functions in schema private from public, anon, authenticated;
@@ -371,13 +424,13 @@ begin
 end
 $$;
 
--- Everybody with an account is a person with a username from the start.
+-- Everybody with an account is a person from the start, with the name on their player card if they have one.
 insert into private.people (contact)
 select distinct case when coalesce(u.email, '') <> '' then lower(u.email) else '+' || ltrim(u.phone, '+') end
 from auth.users u
 where coalesce(u.email, '') <> '' or coalesce(u.phone, '') <> ''
 on conflict (contact) do nothing;
-insert into public.profiles (id, username) select p.id, private.spare_username() from private.people p on conflict (id) do nothing;
+update private.people p set username = private.spare_username(), name = private.card_name(p.contact);
 
 -- Team codes move before they are dropped from the record. Old links keep working.
 insert into public.scorer_links (collection, doc_id, code, created_by)

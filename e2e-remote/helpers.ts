@@ -46,7 +46,7 @@ export async function rpc(page: Page, name: string, args: object, token?: string
   });
 }
 
-/** What records call the person who signs in with this address, and the name everybody sees. */
+/** What records call the person who signs in with this address, and the username others add them by. */
 export async function personOf(page: Page, email: string): Promise<{ id: string; username: string; token: string }> {
   const token = await tokenFor(page, email);
   const [me] = (await (await rpc(page, "ensure_me", {}, token)).json()) as { person: string; handle: string }[];
@@ -54,7 +54,7 @@ export async function personOf(page: Page, email: string): Promise<{ id: string;
 }
 
 /** The app knows who is holding the phone. Until it has been told once, going offline leaves it signed out. */
-export const recognised = (page: Page) => expect(page.getByRole("button", { name: /^signed in as @/i })).toBeVisible({ timeout: 20_000 });
+export const recognised = (page: Page) => expect(page.getByRole("button", { name: /^signed in/i })).toBeVisible({ timeout: 20_000 });
 
 export function shotter(prefix: string) {
   let n = 0;

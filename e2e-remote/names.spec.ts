@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SCORER_A, SCORER_B, SUPABASE_KEY, SUPABASE_URL, personOf, recognised, rpc, shotter, signInForReal, waitForRow } from "./helpers";
 
-const shot = shotter("remote-usernames");
+const shot = shotter("remote-names");
 
 /**
- * Usernames in front, numbers behind, asked of the real database.
+ * Names in front, numbers behind, asked of the real database.
  *
  * What a page shows is half of it. Every record can be read by anybody with the key that is in the app's own
  * JavaScript, so these look at what comes back from the server as well.
@@ -30,12 +30,18 @@ async function everyRecord(page: Page) {
   }
 }
 
-async function choose(page: Page, name: string) {
-  await page.getByRole("button", { name: /^signed in as/i }).click();
-  const change = page.getByRole("button", { name: /^change$/i });
-  if (await change.count()) await change.click();
-  await page.getByTestId("username-form").getByRole("textbox").fill(name);
-  await page.getByTestId("username-form").getByRole("button", { name: /^save$/i }).click();
+/** Says who they are, whether or not they have been asked before: the test accounts outlive each run. */
+async function call(page: Page, name: string, username: string) {
+  const form = page.getByTestId("profile-form");
+  const add = page.getByRole("button", { name: /add your name/i });
+  if (await add.count()) await add.click();
+  else {
+    await page.getByRole("button", { name: /^signed in as/i }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^change$/i }).click();
+  }
+  await form.getByLabel("Your name").fill(name);
+  await form.getByLabel("Username").fill(username);
+  await form.getByRole("button", { name: /^save$/i }).click();
 }
 
 test("no record anybody can read holds a number, an email or a private detail", async ({ page }) => {
@@ -45,17 +51,19 @@ test("no record anybody can read holds a number, an email or a private detail", 
   expect(leaks).toEqual([]);
 });
 
-test("a visitor can read usernames and nothing behind them", async ({ page }) => {
-  const names = (await (await page.request.get(`${SUPABASE_URL}/rest/v1/profiles?select=*`, { headers: anon })).json()) as object[];
-  expect(names.length).toBeGreaterThan(0);
-  for (const n of names) expect(Object.keys(n).sort()).toEqual(["id", "updated_at", "username"]);
-  expect(JSON.stringify(names)).not.toMatch(/@|\+\d{8}/);
+test("a visitor can turn an id into a name, and into nothing else", async ({ page }) => {
+  const a = await personOf(page, SCORER_A);
+  await rpc(page, "save_profile", { full_name: "Riya Sharma", wanted: "" }, a.token);
+  const asked = await rpc(page, "names_of", { ids: [a.id, "u_nobody000000"] });
+  expect(await asked.json()).toEqual([{ person: a.id, full_name: "Riya Sharma", joined: true }]);
+  // Only somebody who has an id already. There is no asking for everybody.
+  for (const ids of [[], [SCORER_A], [a.username], ["%"]]) expect(await (await rpc(page, "names_of", { ids })).json()).toEqual([]);
 
-  for (const table of ["people", "lookups", "old_usernames"]) {
+  for (const table of ["people", "profiles", "lookups", "old_usernames"]) {
     expect((await page.request.get(`${SUPABASE_URL}/rest/v1/${table}?select=*`, { headers: anon })).ok(), table).toBe(false);
     expect((await page.request.get(`${SUPABASE_URL}/rest/v1/${table}?select=*`, { headers: { ...anon, "Accept-Profile": "private" } })).ok(), table).toBe(false);
   }
-  for (const [name, args] of [["ensure_me", {}], ["set_username", { wanted: "hacked" }], ["find_person", { key: SCORER_A }], ["find_player", { contact_key: SCORER_A }]] as const) {
+  for (const [name, args] of [["ensure_me", {}], ["save_profile", { full_name: "Hacked", wanted: "" }], ["find_person", { key: SCORER_A }], ["find_player", { contact_key: SCORER_A }]] as const) {
     expect((await rpc(page, name, args)).ok(), name).toBe(false);
   }
   for (const table of ["player_contacts", "player_details", "registrations", "scorer_links"]) {
@@ -64,7 +72,7 @@ test("a visitor can read usernames and nothing behind them", async ({ page }) =>
   }
 });
 
-test("a username is chosen, refused when taken, and seen by everybody at once", async ({ browser }) => {
+test("a scorer is found by username, and everybody sees their name", async ({ browser }) => {
   const [one, two] = [`riya_${letters()}`, `arjun_${letters()}`];
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
@@ -75,19 +83,19 @@ test("a username is chosen, refused when taken, and seen by everybody at once", 
   await recognised(a);
   await recognised(b);
 
-  await choose(a, one);
-  await expect(a.getByTestId("my-username")).toHaveText(`@${one}`);
-  await shot(a, "chosen");
-  await choose(b, one);
+  await call(a, "Riya Sharma", one);
+  await expect(a.getByRole("button", { name: "Signed in as Riya Sharma" })).toBeVisible();
+  await shot(a, "named");
+  await call(b, "Arjun Mehta", one);
   await expect(b.getByText(`@${one} is taken. Try another.`)).toBeVisible();
-  await b.getByTestId("username-form").getByRole("textbox").fill(two);
-  await b.getByTestId("username-form").getByRole("button", { name: /^save$/i }).click();
-  await expect(b.getByTestId("my-username")).toHaveText(`@${two}`);
+  await b.getByTestId("profile-form").getByLabel("Username").fill(two);
+  await b.getByTestId("profile-form").getByRole("button", { name: /^save$/i }).click();
+  await expect(b.getByRole("button", { name: "Signed in as Arjun Mehta" })).toBeVisible();
 
   // One adds the other by username, and then is told they are in already when adding them by email.
   await a.goto("/football/new");
-  await a.getByPlaceholder(/home/i).first().fill("Mohun");
-  await a.getByPlaceholder(/away/i).first().fill("Salgaocar");
+  await a.getByPlaceholder("Home team").fill("Mohun");
+  await a.getByPlaceholder("Away team").fill("Salgaocar");
   await a.getByTestId("create-football").click();
   await a.waitForURL(/\/football\/.+\/score/, { timeout: 30_000 });
   const id = a.url().split("/football/")[1].split("/")[0];
@@ -100,21 +108,23 @@ test("a username is chosen, refused when taken, and seen by everybody at once", 
   await add(`@nobody_${letters()}`);
   await expect(panel).toContainText(/Nobody has the username/);
   await add(`@${two}`);
-  await expect(panel.getByRole("button", { name: `Remove @${two}` })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Remove Arjun Mehta" })).toBeVisible();
   await add(SCORER_B);
-  await expect(panel).toContainText(`@${two} already has scoring access.`);
+  await expect(panel).toContainText("Arjun Mehta already has scoring access.");
   await shot(a, "added");
 
   const row = await waitForRow(a, "football", id, (d) => (d.scorers as unknown[]).length === 1);
-  expect(JSON.stringify(row)).not.toMatch(/@/);
+  expect(JSON.stringify(row)).not.toMatch(/@|Arjun|Riya/);
 
-  // The other person is let in, and a stranger sees usernames only.
+  // The other person is let in, and their phone knows who added them.
   await b.goto(`/football/${id}/score`);
   await expect(b.getByTestId("toss-A")).toBeVisible({ timeout: 20_000 });
+  await b.getByTestId("who-can-score").locator("summary").click();
+  await expect(b.getByTestId("scorers-panel")).toContainText("Added by Riya Sharma");
   const stranger = await (await browser.newContext()).newPage();
   await stranger.goto(`/football/${id}`);
   await stranger.waitForTimeout(3000);
-  expect(await stranger.locator("body").innerText()).not.toMatch(/rallyscorer\.app|\bu_[a-z0-9]{12}/);
+  expect(await stranger.locator("body").innerText()).not.toMatch(new RegExp(`rallyscorer\\.app|\\bu_[a-z0-9]{12}|${one}|${two}`));
 });
 
 test("an old copy of the app cannot publish an address again", async ({ page }) => {

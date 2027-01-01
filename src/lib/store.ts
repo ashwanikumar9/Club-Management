@@ -1318,7 +1318,7 @@ function enter(key: string | null): string | null {
     return null;
   }
   const person = localPerson(key, true);
-  setMe({ id: person.id, username: person.username!, chosen: person.chosen, contact: person.contact });
+  setMe({ id: person.id, name: person.name ?? null, username: person.username!, chosen: person.chosen, contact: person.contact });
   return person.id;
 }
 

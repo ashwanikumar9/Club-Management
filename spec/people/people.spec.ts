@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { asSentence, checkUsername, contactsIn, typedAs, isPerson, suggestUsername, withNames, withoutContacts } from "@/lib/people";
+import { asSentence, checkName, checkUsername, contactsIn, typedAs, isPerson, NO_NAME, suggestUsername, usernamesLike, withNames, withoutContacts } from "@/lib/people";
 import { freshDb, type TestDb } from "../db/pglite";
 
 const RIYA = "+919876543210";
@@ -24,17 +24,43 @@ describe("a username", () => {
   it("is told apart from a number by the same rules on the phone and in the database", async () => {
     const t: TestDb = await freshDb();
     await t.person(RIYA);
-    for (const name of ["riya", "Riya.S", "@riya_07", "ab", "abc", "a".repeat(20), "a".repeat(21), "riya sharma", "123", "a12345", "a123456", "a1b2c3d4", "9a8b7c6d5e4f", "admin", "Umpire", "umpire1", "रिया", "r-s", "", "..."]) {
+    for (const name of ["riya", "Riya.S", "@riya_07", "ab", "abc", "a".repeat(20), "a".repeat(21), "riya sharma", "123", "a12345", "a123456", "a1b2c3d4", "9a8b7c6d5e4f", "admin", "Umpire", "umpire1", "रिया", "r-s", "..."]) {
       const here = checkUsername(name);
       await t.signIn(RIYA);
-      const there = await t.db.query("select public.set_username($1)", [name]).then(
-        (r) => ({ ok: true as const, username: (r.rows[0] as { set_username: string }).set_username }),
+      const there = await t.db.query("select handle from public.save_profile('Riya Sharma', $1)", [name]).then(
+        (r) => ({ ok: true as const, username: (r.rows[0] as { handle: string }).handle }),
         (e: Error) => ({ ok: false as const, error: e.message }),
       );
       expect(there, `"${name}"`).toEqual(here);
     }
     await t.close();
   }, 120_000);
+});
+
+describe("a name", () => {
+  it("is checked by the same rules on the phone and in the database", async () => {
+    const t: TestDb = await freshDb();
+    for (const name of [
+      "Riya Sharma", "  Riya \n Sharma ", "रिया शर्मा", "José D'Souza", "Jo", "R", "", " ", "...", "12", "Riya 2", "Riya 12345", "98765 43210", "९८७६५", "1 2 3 4 5 6 Riya",
+      "riya@example.com", "see www.example.com", "https://example.com", "Riya <b>", "Riya\u200b", "\u202eayiR", "R".repeat(40), "R".repeat(41), "😀😀", "李娜",
+      "Umpire", "Umpire Singh", "Khelfolio Official", "you", "Young Kim", "Invited (number ending 0055)", "K. L. Rahul", "राहुल २",
+    ]) {
+      const here = checkName(name);
+      await t.signIn(RIYA);
+      const there = await t.db.query("select saved_name from public.save_profile($1, '')", [name]).then(
+        (r) => ({ ok: true as const, name: (r.rows[0] as { saved_name: string }).saved_name }),
+        (e: Error) => ({ ok: false as const, error: e.message }),
+      );
+      expect(there, JSON.stringify(name)).toEqual(here);
+    }
+    await t.close();
+  }, 120_000);
+
+  it("leads to a username nobody has to think about", () => {
+    const tries = usernamesLike("riya.sharma");
+    expect(tries.slice(0, 3)).toEqual(["riya.sharma", "riya.sharma2", "riya.sharma3"]);
+    for (const long of usernamesLike("venkata.narasimha.ra")) expect(checkUsername(long).ok, long).toBe(true);
+  });
 });
 
 describe("showing people", () => {
@@ -45,17 +71,19 @@ describe("showing people", () => {
 
   it("puts names into a change log written with ids", () => {
     const log = "u_riya00000001 gave scoring access to u_arjun0000001";
-    expect(withNames(log, (id) => (id === ids[RIYA] ? "@riya" : "@arjun"))).toBe("@riya gave scoring access to @arjun");
+    expect(withNames(log, (id) => (id === ids[RIYA] ? "Riya Sharma" : "Arjun Mehta"))).toBe("Riya Sharma gave scoring access to Arjun Mehta");
   });
 
   it("reads as a sentence, whoever is in it", () => {
     const name = (id: string) => (id === ids[RIYA] ? "you" : "Invited (number ending 0055)");
     expect(asSentence("u_riya00000001 gave scoring access to u_arjun0000001", name)).toBe("You gave scoring access to someone invited (number ending 0055)");
+    expect(asSentence("u_arjun0000001 took over scoring from u_riya00000001", (id) => (id === ids[RIYA] ? NO_NAME : "Arjun Mehta"))).toBe("Arjun Mehta took over scoring from someone (no name yet)");
   });
 
   it("reminds only the person who invited somebody which number it was", () => {
     expect(typedAs(RIYA)).toBe("number ending 3210");
     expect(typedAs(ARJUN)).toBe("a•••@example.com");
+    expect(typedAs("@riya")).toBe("@riya");
   });
 });
 

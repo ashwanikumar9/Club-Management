@@ -1,5 +1,5 @@
 /**
- * Usernames in public, numbers in private. See 20270102000000_usernames.sql.
+ * Names in public, numbers in private. See 20270102000000_usernames.sql.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freshDb, type TestDb } from "./pglite";
@@ -15,17 +15,16 @@ describe("a person", () => {
   beforeAll(async () => { t = await freshDb(); }, 120_000);
   afterAll(async () => { await t?.close(); });
 
-  const rename = (to: string) => t.db.query<{ set_username: string }>("select public.set_username($1)", [to]);
+  const save = async (name: string, username = "") => (await t.db.query<{ handle: string; saved_name: string }>("select * from public.save_profile($1, $2)", [name, username])).rows[0];
   const find = async (key: string) => (await t.db.query<{ find_person: string }>("select public.find_person($1)", [key])).rows[0].find_person;
+  const names = async (...ids: string[]) => (await t.db.query<{ person: string; full_name: string | null; joined: boolean }>("select * from public.names_of($1)", [ids])).rows;
+  const me = async () => (await t.db.query<{ person: string; handle: string; full_name: string | null; picked: boolean }>("select * from public.ensure_me()")).rows[0];
 
-  it("has an id and a first username that say nothing about them", async () => {
+  it("starts as an id and a username that say nothing about them, and no name", async () => {
     await t.signIn(RIYA);
-    const r = await t.db.query<{ person: string; handle: string; picked: boolean }>("select * from public.ensure_me()");
-    expect(r.rows[0].person).toMatch(/^u_[0-9a-f]{12}$/);
-    expect(r.rows[0].handle).toMatch(/^player_[a-z]{6}$/);
-    expect(r.rows[0].picked).toBe(false);
-    const again = await t.db.query("select * from public.ensure_me()");
-    expect(again.rows).toEqual(r.rows);
+    const first = await me();
+    expect(first).toEqual({ person: expect.stringMatching(/^u_[0-9a-f]{12}$/), handle: expect.stringMatching(/^player_[a-z]{6}$/), full_name: null, picked: false });
+    expect(await me()).toEqual(first);
   });
 
   it("is who the rules mean by 'me'", async () => {
@@ -33,13 +32,21 @@ describe("a person", () => {
     expect((await t.db.query<{ my_identity: string }>("select public.my_identity()")).rows[0].my_identity).toBe(id);
   });
 
-  it("can choose a username, in any case and with or without the @, and change it later", async () => {
-    await t.person(RIYA);
-    expect((await rename(" @Riya.Sharma ")).rows[0].set_username).toBe("riya.sharma");
-    expect((await t.db.query<{ picked: boolean }>("select picked from public.ensure_me()")).rows[0].picked).toBe(true);
-    await rename("riya");
-    await t.signIn(null);
-    expect((await t.db.query("select username from public.profiles")).rows).toContainEqual({ username: "riya" });
+  it("gives their name, and everybody sees it, signed in or not", async () => {
+    const id = await t.person(RIYA);
+    expect(await save("  Riya   Sharma ", " @Riya.Sharma ")).toEqual({ handle: "riya.sharma", saved_name: "Riya Sharma" });
+    expect((await me()).picked).toBe(true);
+    for (const who of [ARJUN, null]) {
+      await t.signIn(who);
+      expect(await names(id)).toEqual([{ person: id, full_name: "Riya Sharma", joined: true }]);
+    }
+  });
+
+  it("can change either one and keep the other", async () => {
+    const id = await t.person(RIYA);
+    expect(await save("Riya S.")).toEqual({ handle: "riya.sharma", saved_name: "Riya S." });
+    expect(await save("Riya Sharma", "riya")).toEqual({ handle: "riya", saved_name: "Riya Sharma" });
+    expect(await names(id)).toMatchObject([{ full_name: "Riya Sharma" }]);
   });
 
   it.each([
@@ -50,20 +57,46 @@ describe("a person", () => {
     ["riya9876543210", /phone number/],
     ["r98765k43210", /phone number/],
     ["admin", /reserved/],
-    ["", /3 to 20/],
-  ])("cannot be called %s", async (name, why) => {
+  ])("cannot have the username %s", async (username, why) => {
     await t.person(RIYA);
-    await expect(rename(name)).rejects.toThrow(why);
+    await expect(save("Riya Sharma", username)).rejects.toThrow(why);
+    expect((await me()).handle).toBe("riya");
   });
 
-  it("cannot take somebody else's name, nor one just given up", async () => {
-    await t.person(ARJUN);
-    await expect(rename("riya")).rejects.toThrow(/taken/);
-    await expect(rename("RIYA")).rejects.toThrow(/taken/);
-    await expect(rename("riya.sharma")).rejects.toThrow(/taken/);
+  it.each([
+    ["", /Enter your name/],
+    ["R", /Enter your name/],
+    ["12", /Enter your name/],
+    ["...", /Enter your name/],
+    ["9876543210", /leave out numbers/],
+    ["Riya 98765 43210", /leave out numbers/],
+    ["रिया ९८७६५४३२१०", /leave out numbers/],
+    ["riya@example.com", /leave out numbers, emails/],
+    ["www.example.com", /links/],
+    ["Riya <b>", /symbols/],
+    ["Riya\u202Eamrahs", /symbols/],
+    ["Khelfolio Official", /your own name/],
+    ["Umpire", /your own name/],
+    ["R".repeat(41), /40 letters/],
+  ])("cannot be called %j", async (name, why) => {
     await t.person(RIYA);
-    await rename("riya.sharma");
-    await rename("riya");
+    await expect(save(name)).rejects.toThrow(why);
+    expect((await me()).full_name).toBe("Riya Sharma");
+  });
+
+  it.each(["रिया शर्मा", "José D'Souza", "Jo", "K. L. Rahul", "Umpire Singh", "Riya 2", "李娜"])("can be called %s", async (name) => {
+    await t.person(MEERA);
+    expect((await save(name)).saved_name).toBe(name);
+  });
+
+  it("can share a name with somebody, and never a username", async () => {
+    await t.person(ARJUN);
+    expect((await save("Riya Sharma")).saved_name).toBe("Riya Sharma");
+    for (const username of ["riya", "RIYA", "riya.sharma"]) await expect(save("Riya Sharma", username)).rejects.toThrow(/taken/); // the last was given up today
+    await save("Arjun Mehta");
+    await t.person(RIYA);
+    expect((await save("Riya Sharma", "riya.sharma")).handle).toBe("riya.sharma"); // its owner can have it back
+    await save("Riya Sharma", "riya");
   });
 
   it("can be found by username, number or email, and only an id comes back", async () => {
@@ -74,25 +107,39 @@ describe("a person", () => {
     await expect(find("riya")).rejects.toThrow(/Enter a username/);
   });
 
-  it("can be given access before they have ever signed in", async () => {
-    await t.person(RIYA);
-    const waiting = await find(MEERA);
-    expect(await t.person(MEERA)).toBe(waiting);
-  });
-
-  it("has no username until they arrive, and nobody can tell who it is", async () => {
+  it("can be given access before they have ever signed in, and has no name until then", async () => {
     await t.person(RIYA);
     const waiting = await find("+919000000555");
-    const r = await t.db.query("select * from public.profiles where id = $1", [waiting]);
-    expect(r.rows).toEqual([]);
+    expect(await names(waiting)).toEqual([{ person: waiting, full_name: null, joined: false }]);
+    expect(await t.person("+919000000555")).toBe(waiting);
+    expect(await names(waiting)).toEqual([{ person: waiting, full_name: null, joined: true }]);
+  });
+
+  it("starts with the name on their own player card, unless they hid the card", async () => {
+    const riya = await t.person(RIYA);
+    const card = async (id: string, contact: string, data: object) => {
+      await t.db.query("insert into public.documents (collection, id, data) values ('players', $1, $2)", [id, JSON.stringify({ organiser: riya, ...data })]);
+      await t.db.query("insert into public.player_contacts (player_id, contact, added_by) values ($1, $2, $3)", [id, contact, riya]);
+    };
+    await card("c1", "+919000000661", { name: "Karan Rao" });
+    await card("c2", "+919000000662", { name: "Dev Nair", hidden: true });
+    await card("c3", "+919000000663", { name: "9876543210" });
+    await t.signIn("+919000000661");
+    expect(await me()).toMatchObject({ full_name: "Karan Rao", picked: false }); // and is still asked
+    for (const other of ["+919000000662", "+919000000663"]) {
+      await t.signIn(other);
+      expect((await me()).full_name).toBeNull();
+    }
   });
 });
 
-describe("nobody can get from a username to a number", () => {
+describe("nobody can get from a name to a number", () => {
   let t: TestDb;
+  let riya: string;
   beforeAll(async () => {
     t = await freshDb();
-    await t.person(RIYA);
+    riya = await t.person(RIYA);
+    await t.db.query("select * from public.save_profile('Riya Sharma', 'riya')");
     await t.person(ARJUN);
   }, 120_000);
   afterAll(async () => { await t?.close(); });
@@ -104,19 +151,20 @@ describe("nobody can get from a username to a number", () => {
       "select * from private.old_usernames",
       "select * from private.lookups",
       "select private.spare_username()",
-      "select contact from private.people where id = (select id from public.profiles limit 1)",
+      "select private.card_name('x')",
+      "update private.people set name = 'hacked'",
     ]) {
       await expect(t.db.query(sql), sql).rejects.toThrow(/permission denied/);
     }
-    const rows = (await t.db.query("select * from public.profiles")).rows;
-    expect(rows).toHaveLength(2);
-    expect(JSON.stringify(rows)).not.toMatch(anyContact);
-    await expect(t.db.query("update public.profiles set username = 'hacked'").then((r) => { if (!r.affectedRows) throw new Error("nothing changed"); })).rejects.toThrow();
+    // A name, for an id somebody has. Not the username, and not a list of everybody.
+    expect((await t.db.query("select * from public.names_of($1)", [[riya]])).rows).toEqual([{ person: riya, full_name: "Riya Sharma", joined: true }]);
+    for (const nothing of [[], ["riya"], ["%"], [RIYA]]) expect((await t.db.query("select * from public.names_of($1)", [nothing])).rows).toEqual([]);
+    expect((await t.db.query("select * from public.names_of(null)")).rows).toEqual([]);
   });
 
   it("signed out, cannot look anybody up, become anybody, or rename anybody", async () => {
     await t.signIn(null);
-    for (const sql of [`select public.find_person('${RIYA}')`, "select * from public.ensure_me()", "select public.set_username('riya')"]) {
+    for (const sql of [`select public.find_person('${RIYA}')`, "select * from public.ensure_me()", "select * from public.save_profile('Riya', 'riya')"]) {
       await expect(t.db.query(sql), sql).rejects.toThrow(/permission denied/);
     }
   });
@@ -127,13 +175,16 @@ describe("nobody can get from a username to a number", () => {
     await expect(t.db.query("select public.find_person('+918000099999')")).rejects.toThrow(/one hour/);
     // Which player card a number belongs to is counted as well, and apart: a full squad list still goes in.
     expect((await t.db.query<{ find_player: string | null }>("select public.find_player('+918000099999')")).rows[0].find_player).toBeNull();
+    // So are usernames, though there are more of those to go round.
+    expect((await t.db.query<{ find_person: string }>("select public.find_person('@riya')")).rows[0].find_person).toBe(riya);
     await t.asOwner(async () => {
-      await t.db.query("insert into private.lookups (person, kind) select id, 'player' from private.people, generate_series(1, 600) where contact = $1", [ARJUN]);
+      for (const [kind, n] of [["player", 600], ["username", 300]] as const) {
+        await t.db.query("insert into private.lookups (person, kind) select id, $2 from private.people, generate_series(1, $3::int) where contact = $1", [ARJUN, kind, n]);
+      }
     });
     await t.signIn(ARJUN);
     await expect(t.db.query("select public.find_player('+918000099999')")).rejects.toThrow(/one hour/);
-    // Usernames are public, so those are not rationed.
-    await expect(t.db.query("select public.find_person('@nobody')")).rejects.toThrow(/Nobody/);
+    await expect(t.db.query("select public.find_person('@riya')")).rejects.toThrow(/one hour/);
   });
 });
 
@@ -226,6 +277,14 @@ describe("converting records written before this", () => {
     expect(await years(RIYA)).toEqual([2011]);
     expect(await years(ARJUN)).toEqual([]);
     expect(await years(null)).toEqual([]);
+  });
+
+  it("names whoever already has a player card, from the card", async () => {
+    const meera = await t.person(MEERA);
+    const arjun = await t.person(ARJUN);
+    await t.signIn(null);
+    const rows = (await t.db.query<{ person: string; full_name: string | null }>("select person, full_name from public.names_of($1)", [[meera, arjun]])).rows;
+    expect(new Map(rows.map((r) => [r.person, r.full_name]))).toEqual(new Map([[meera, "Asha"], [arjun, null]]));
   });
 
   it("keeps the captain reachable for the organiser, in the private request", async () => {

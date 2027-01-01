@@ -7,14 +7,14 @@ import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { isRemote, onSyncError, sendSignInCode, setUser, useUser, verifySignInCode } from "@/lib/store";
 import type { CodeChannel } from "@/lib/store";
 import { IdentityForm } from "./IdentityForm";
+import { ProfileForm } from "./Profile";
 import { Sheet } from "./Sheet";
-import { UsernameForm } from "./Username";
 
 export function UserMenu() {
   const user = useUser();
   const me = useMe();
   const [open, setOpen] = useState(false);
-  // Right after signing in, somebody without a username is asked for one before the sheet closes.
+  // Right after signing in, somebody new is asked what to call them before the sheet closes.
   const [arriving, setArriving] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const show = open && !(arriving && me?.chosen);
@@ -27,16 +27,20 @@ export function UserMenu() {
 
   return (
     <>
-      {user ? (
+      {user && me?.name ? (
         <button
           type="button"
           onClick={() => start(false)}
-          aria-label={`Signed in as @${me?.username ?? "…"}${me && !me.chosen ? ". Choose a username" : ""}`}
-          title={me ? `@${me.username}` : undefined}
-          className="btn-grad relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold uppercase"
+          aria-label={`Signed in as ${me.name}`}
+          title={me.name}
+          className="btn-grad grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold uppercase"
         >
-          {me?.username.replace(/[^a-z0-9]/g, "").slice(0, 1)}
-          {me && !me.chosen && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-surface bg-live" />}
+          {[...me.name][0]}
+        </button>
+      ) : user ? (
+        // Anything they score says "no name yet" until they do this, so it stays in sight.
+        <button type="button" onClick={() => start(true)} aria-label="Signed in. Add your name" className="shrink-0 rounded-lg border border-accent px-3 py-1.5 text-sm font-semibold text-accent">
+          Add name
         </button>
       ) : (
         <button type="button" onClick={() => start(false)} className="btn-grad shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold">
@@ -47,7 +51,7 @@ export function UserMenu() {
         <Sheet title={arriving ? "Welcome" : user ? "Signed in" : "Sign in"} onClose={close}>
           {arriving ? (
             me ? (
-              <UsernameForm onDone={close} onLater={close} />
+              <ProfileForm onDone={close} />
             ) : (
               <p className="text-sm text-muted">Opening your account…</p>
             )
@@ -56,10 +60,19 @@ export function UserMenu() {
               {user && me && (
                 <div className="mb-4 space-y-3">
                   <div className="flex items-center gap-3">
-                    <p className="min-w-0 flex-1 truncate text-lg font-bold" data-testid="my-username">
-                      @{me.username}
-                    </p>
-                    {me.chosen && !renaming && (
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-lg font-bold" data-testid="my-name">
+                        {me.name}
+                      </p>
+                      <p className="text-sm text-muted">
+                        Your username is{" "}
+                        <span className="font-semibold text-foreground" data-testid="my-username">
+                          @{me.username}
+                        </span>
+                        . Organisers can add you with it.
+                      </p>
+                    </div>
+                    {!renaming && (
                       <button type="button" onClick={() => setRenaming(true)} className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold">
                         Change
                       </button>
@@ -71,7 +84,7 @@ export function UserMenu() {
                       You sign in with <span className="break-all">{me.contact}</span>. Only you can see it.
                     </p>
                   )}
-                  {(!me.chosen || renaming) && <UsernameForm onDone={() => setRenaming(false)} />}
+                  {renaming && <ProfileForm onDone={() => setRenaming(false)} />}
                 </div>
               )}
               {isRemote ? (
@@ -135,10 +148,10 @@ function CodeSignIn({ onDone }: { onDone: () => void }) {
       <>
         <p className="mb-3 text-sm text-muted">
           {byEmail
-            ? "We’ll email you a one-time code. Other people see your username, never your email."
+            ? "We’ll email you a one-time code. Other people see your name, never your email."
             : channel === "whatsapp"
-              ? "We’ll send a one-time code on WhatsApp. Other people see your username, never your number."
-              : "We’ll text you a one-time code. Other people see your username, never your number."}
+              ? "We’ll send a one-time code on WhatsApp. Other people see your name, never your number."
+              : "We’ll text you a one-time code. Other people see your name, never your number."}
         </p>
         {!byEmail && (
           <div className="mb-3 flex gap-2" data-testid="channel-picker">

@@ -207,18 +207,21 @@ export function subscribe(onChange: (event: "upsert" | "delete", row: Row<unknow
 // People (see supabase/migrations/20270102000000_usernames.sql)
 
 /** The signed-in person as records know them, made on their first visit. */
-export async function ensureMe(): Promise<{ id: string; username: string; chosen: boolean }> {
+export async function ensureMe(): Promise<{ id: string; name: string | null; username: string; chosen: boolean }> {
   const { data, error } = await supabase().rpc("ensure_me");
   if (error) throw asError(error);
-  const row = (Array.isArray(data) ? data[0] : data) as { person: string; handle: string; picked: boolean } | undefined;
+  const row = (Array.isArray(data) ? data[0] : data) as { person: string; handle: string; full_name: string | null; picked: boolean } | undefined;
   if (!row) throw new Error("The database did not answer");
-  return { id: row.person, username: row.handle, chosen: row.picked };
+  return { id: row.person, name: row.full_name, username: row.handle, chosen: row.picked };
 }
 
-export async function setUsernameRemote(wanted: string): Promise<string> {
-  const { data, error } = await supabase().rpc("set_username", { wanted });
+/** An empty username keeps the one they have. */
+export async function saveProfileRemote(name: string, username: string): Promise<{ name: string; username: string }> {
+  const { data, error } = await supabase().rpc("save_profile", { full_name: name, wanted: username });
   if (error) throw asError(error);
-  return data as string;
+  const row = (Array.isArray(data) ? data[0] : data) as { handle: string; saved_name: string } | undefined;
+  if (!row) throw new Error("The database did not answer");
+  return { name: row.saved_name, username: row.handle };
 }
 
 /** The id of whoever has this username, mobile number or email. Nothing else about them comes back. */
@@ -228,12 +231,13 @@ export async function findPersonRemote(key: string): Promise<string> {
   return data as string;
 }
 
-export async function loadUsernames(ids: string[]): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  for (let from = 0; from < ids.length; from += 100) {
-    const { data, error } = await supabase().from("profiles").select("id,username").in("id", ids.slice(from, from + 100));
+/** The names behind ids found in records: null for somebody who has not signed in yet, empty for one without a name. */
+export async function loadNames(ids: string[]): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {};
+  for (let from = 0; from < ids.length; from += 200) {
+    const { data, error } = await supabase().rpc("names_of", { ids: ids.slice(from, from + 200) });
     if (error) throw asError(error);
-    for (const row of data as { id: string; username: string }[]) out[row.id] = row.username;
+    for (const row of data as { person: string; full_name: string | null; joined: boolean }[]) out[row.person] = row.joined ? (row.full_name ?? "") : null;
   }
   return out;
 }

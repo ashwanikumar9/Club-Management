@@ -537,7 +537,7 @@ Regulations 3.7.5–3.7.7), FIVB Official Volleyball Rules 2025–2028, FIVB Eve
 - Later: email / push notifications for new requests, online fee payment, a medal tally across the meet
 
 ### Sign-in and email reports
-- **Sign in with a mobile number** (one-time SMS code). Other people see a **username**, never the number or email: records hold a random id for each person, and what it stands for is in a private table (`20270102000000_usernames.sql`).
+- **Sign in with a mobile number** (one-time SMS code). Other people see a person's **name**, never the number or email: records hold a random id for each person, and what it stands for is in a private table (`20270102000000_usernames.sql`). A **username** is only for finding somebody: an organiser types it to add them, and it is not shown on matches.
   While SMS isn't set up for the database, a small "use email instead" link signs in with an email code
 - **Email is for reports, not sign-in**: a person adds an address on My card and confirms it with a code
   emailed to it. Players get a detailed performance report (record, by-sport table, form, medals, winning

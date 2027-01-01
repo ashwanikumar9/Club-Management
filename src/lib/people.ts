@@ -2,8 +2,8 @@
  * People, as records know them and as screens show them.
  *
  * A record never holds a mobile number or email. It holds an id like "u_3f9c1a7be204", which means nothing on
- * its own. The number behind it is in a table nobody can read; the username in front of it is public, and is
- * what every screen shows.
+ * its own. The number behind it is in a table nobody can read. What every screen shows is the person's name; a
+ * username is only what somebody types to find them.
  */
 import { identityKind } from "./identity";
 
@@ -25,13 +25,31 @@ export function checkUsername(input: string): { ok: true; username: string } | {
   if (!/^[a-z0-9_.]{3,20}$/.test(username)) return no("Use 3 to 20 letters, numbers, dots or underscores.");
   if (!/[a-z]/.test(username)) return no("Use at least one letter.");
   if (/\d{6}/.test(username) || username.replace(/\D/g, "").length > 7) {
-    return no("That looks like a phone number. Everyone can see a username, so choose something else.");
+    return no("That looks like a phone number. Choose something else.");
   }
   if (RESERVED.test(username)) return no("That name is reserved. Choose another.");
   return { ok: true, username };
 }
 
-/** "Riya Sharma" → "riya.sharma". Only ever from a name already on a public player card, never from a number or email. */
+/** Checks the name a person gives for everybody to see. The database applies the same rules (name_problem). */
+export function checkName(input: string): { ok: true; name: string } | { ok: false; error: string } {
+  const name = input.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
+  const no = (error: string) => ({ ok: false as const, error });
+  if (/@|:\/\/|www\./.test(name) || /[0-9०-९]{5}/.test(name) || name.replace(/[^0-9०-९]/g, "").length > 5) {
+    return no("Everyone sees this, so leave out numbers, emails and links.");
+  }
+  // Besides brackets, these are characters nobody can see, some of which make one name look like another.
+  if (/[\u0001-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069<>]/.test(name)) return no("Leave out symbols.");
+  if ([...name.replace(/[\u0001-\u0040\u005b-\u0060\u007b-\u007f०-९]/g, "")].length < 2) return no("Enter your name.");
+  if ([...name].length > 40) return no("Use 40 letters or fewer.");
+  if (NOT_A_NAME.test(name.toLowerCase())) return no("Enter your own name.");
+  return { ok: true, name };
+}
+
+const NOT_A_NAME =
+  /^(khelfolio|invited|admin$|administrator$|official$|system$|support$|moderator$|organiser$|organizer$|referee$|umpire$|scorer$|null$|undefined$|you$|someone$|everyone$|name not added$)/;
+
+/** "Riya Sharma" → "riya.sharma". Only ever from a name, never from a number or email. */
 export function suggestUsername(name: string | undefined): string {
   const base = (name ?? "")
     .normalize("NFKD")
@@ -44,14 +62,21 @@ export function suggestUsername(name: string | undefined): string {
   return checkUsername(base).ok ? base : "";
 }
 
-/** The same, as a line of a list: "You gave scoring access to @arjun". */
+/** Usernames to try when the first is taken and nobody chose it themselves: riya.sharma, riya.sharma2, ... */
+export const usernamesLike = (base: string): string[] => [base, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base.slice(0, 19)}${n}`)];
+
+/** What stands in for a name until somebody who has signed in gives one. */
+export const NO_NAME = "Someone (no name yet)";
+
+/** The same, as a line of a list: "You gave scoring access to Arjun Mehta". */
 export function asSentence(text: string, name: (id: string) => string): string {
-  const said = withNames(text, (id) => name(id).replace(/^Invited \(/, "someone invited ("));
+  const said = withNames(text, (id) => name(id).replace(/^Invited \(/, "someone invited (").replace(/^Someone /, "someone "));
   return said.charAt(0).toUpperCase() + said.slice(1);
 }
 
-/** Which number somebody was added by, for the person who typed it. Kept on that phone only. */
+/** What somebody was added by, for the person who typed it. Kept on that phone only. */
 export function typedAs(key: string): string {
+  if (key.startsWith("@")) return key;
   if (identityKind(key) === "email") return `${key.slice(0, 1)}•••${key.slice(key.indexOf("@"))}`;
   return `number ending ${key.slice(-4)}`;
 }

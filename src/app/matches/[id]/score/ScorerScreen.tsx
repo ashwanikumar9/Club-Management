@@ -36,7 +36,7 @@ import {
 import { describeRules } from "@/lib/rally/rules";
 import { SPORTS } from "@/lib/rally/sports";
 import type { ActionCredit, Match, RallyRules, SideKey } from "@/lib/rally/types";
-import { useNames } from "@/lib/directory";
+import { useMe } from "@/lib/directory";
 import { updateMatch, useUser } from "@/lib/store";
 
 type Pending = { eventId: string; side: SideKey; step: "how" | "who"; credit: ActionCredit };
@@ -61,7 +61,7 @@ function Scorer({
   commentary: ReturnType<typeof useMatchView>["commentary"];
 }) {
   const user = useUser();
-  const name = useNames();
+  const me = useMe();
   const by = user ?? "";
   const organiser = isOrganiser(match, user);
   const inControl = !!user && match.activeScorer === user;
@@ -123,7 +123,7 @@ function Scorer({
           <p className="font-semibold">{user ? "You don't have scoring access" : "Sign in to score"}</p>
           <p className="mt-1 text-muted">
             {user
-              ? `Ask the organiser or a scorer of this match to add ${name.plain(user)}.`
+              ? `Ask the organiser or a scorer of this match to add you. Your username is @${me?.username ?? "…"}.`
               : "Sign in (top right) with the mobile number or email you were added with."}
           </p>
         </div>

@@ -1,13 +1,13 @@
 /**
- * Who people are, as far as this phone may know: the signed-in person, and the usernames of everybody else.
+ * Who people are, as far as this phone may know: the signed-in person, and the names of everybody else.
  *
- * Records name people by id (see people.ts). Usernames are fetched for the ids that are actually on screen, a
+ * Records hold people by id (see people.ts). Names are fetched for the ids that are actually on screen, a
  * handful at a time, and kept on the phone so that a page opened without signal still has names on it.
  */
 import { useCallback, useSyncExternalStore } from "react";
 import { worthRetrying } from "./errors/network";
-import { asSentence, checkUsername, isPerson, typedAs } from "./people";
-import { findPersonRemote, loadUsernames, remoteEnabled, setUsernameRemote } from "./remote";
+import { asSentence, checkName, checkUsername, isPerson, NO_NAME, typedAs, usernamesLike } from "./people";
+import { findPersonRemote, loadNames, remoteEnabled, saveProfileRemote } from "./remote";
 
 const listeners = new Set<() => void>();
 const changed = () => {
@@ -37,8 +37,11 @@ function kept<T>(key: string, otherwise: T): T {
 export interface Me {
   /** What records call them. */
   id: string;
+  /** What everybody sees. Null until they give one. */
+  name: string | null;
+  /** What others type to add them. Shown to nobody but them. */
   username: string;
-  /** False while they still have the random name everybody starts with. */
+  /** False until they have given their name themselves. Until then it may be the one on their player card. */
   chosen: boolean;
   /** The number or email they sign in with. Shown to nobody else. Null for a username in prototype mode. */
   contact: string | null;
@@ -55,17 +58,17 @@ export const rememberedMe = (): Me | null => (remoteEnabled ? kept<Me | null>(ME
 export function setMe(next: Me | null) {
   me = next;
   if (remoteEnabled) keep(ME_KEY, next);
-  if (next) learn({ [next.id]: next.username });
+  if (next) learn({ [next.id]: next.name ?? "" });
   changed();
 }
 
 export const useMe = (): Me | null => useSyncExternalStore(subscribe, currentMe, () => null);
 
 // ---------------------------------------------------------------------------------------------------------
-// Everybody's usernames
+// Everybody's names
 
 const NAMES_KEY = "cm.names.v1";
-/** Null: known to exist, and has not signed in yet. */
+/** Null: added by somebody, and has not signed in yet. Empty: signed in, and has not given a name. */
 type Known = Record<string, string | null>;
 let known: Known | null = null;
 const asked = new Set<string>();
@@ -73,7 +76,7 @@ let waiting: string[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let quietUntil = 0;
 
-const names = (): Known => (known ??= remoteEnabled ? kept<Known>(NAMES_KEY, {}) : Object.fromEntries(localPeople().map((p) => [p.id, p.username ?? null])));
+const names = (): Known => (known ??= remoteEnabled ? kept<Known>(NAMES_KEY, {}) : Object.fromEntries(localPeople().map((p) => [p.id, p.username ? (p.name ?? "") : null])));
 
 function learn(found: Known) {
   const now = names();
@@ -83,7 +86,7 @@ function learn(found: Known) {
   changed();
 }
 
-/** Looks a name up once each time the app is opened, so a changed username arrives without asking all day. */
+/** Looks a name up once each time the app is opened, so a changed name arrives without asking all day. */
 function lookUp(id: string) {
   if (!remoteEnabled || asked.has(id) || Date.now() < quietUntil) return;
   asked.add(id);
@@ -92,7 +95,7 @@ function lookUp(id: string) {
     const ids = waiting;
     waiting = [];
     timer = undefined;
-    loadUsernames(ids).then(
+    loadNames(ids).then(
       (found) => learn(Object.fromEntries(ids.map((i) => [i, found[i] ?? null]))),
       () => {
         for (const i of ids) asked.delete(i);
@@ -109,19 +112,20 @@ const invitations = () => (invited ??= kept<Record<string, string>>(INVITED_KEY,
 function nameOf(all: Known, id: string | undefined, viewer: string | null): string {
   if (!id) return "";
   if (id === viewer) return "you";
-  // A username from prototype mode. Anything else here would be somebody's number or email.
-  if (!isPerson(id)) return id.startsWith("@") ? id : "someone";
+  // Anything but an id here would be somebody's number or email.
+  if (!isPerson(id)) return "someone";
   lookUp(id);
   const name = all[id];
-  if (name) return `@${name}`;
+  if (name) return name;
+  if (name === "") return NO_NAME;
   if (name === null) return `Invited (${invitations()[id] ?? "not joined yet"})`;
   return "…";
 }
 
 export interface Names {
-  /** "@riya", or "you" for the person looking. */
+  /** "Riya Sharma", or "you" for the person looking. */
   (id: string | undefined): string;
-  /** "@riya" for everybody, including the person looking. */
+  /** "Riya Sharma" for everybody, including the person looking. */
   plain(id: string | undefined): string;
   /** A sentence with ids in it, such as a line of a change log. */
   inText(text: string): string;
@@ -143,10 +147,18 @@ export function useNames(): Names {
 /** The same outside a component, for a message about to be shown. */
 export const namesInText = (text: string): string => asSentence(text, (id) => nameOf(names(), id, me?.id ?? null));
 
-/** On the phone that added somebody by number: which number that was, since a username may not say. */
-export function useInvitedAs(): (id: string) => string | undefined {
-  useSyncExternalStore(subscribe, names, () => NONE);
-  return (id) => invitations()[id];
+/**
+ * On the phone that added somebody: how they were added, when the name alone may not say who it is. Names are
+ * not unique, and are whatever people call themselves. For a number that is always worth saying; for a username,
+ * only when two people in the same list share a name.
+ */
+export function useAddedAs(list: string[]): (id: string) => string | undefined {
+  const all = useSyncExternalStore(subscribe, names, () => NONE);
+  return (id) => {
+    const typed = invitations()[id];
+    if (!typed || all[id] === null) return undefined; // "Invited (...)" says it already
+    return !typed.startsWith("@") || list.some((other) => other !== id && all[other] === all[id]) ? typed : undefined;
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -173,31 +185,39 @@ export async function findPerson(key: string): Promise<{ id: string } | { error:
 }
 
 function remember(id: string, key: string) {
-  if (key.startsWith("@") || id === me?.id) return;
+  if (id === me?.id) return;
   invited = { ...invitations(), [id]: typedAs(key) };
   keep(INVITED_KEY, invited);
   changed();
 }
 
-/** Changes the signed-in person's username. Returns what is wrong with it, or null. */
-export async function chooseUsername(wanted: string): Promise<string | null> {
-  const checked = checkUsername(wanted);
-  if (!checked.ok) return checked.error;
+/**
+ * Saves the signed-in person's name, and the username others add them by. Returns what is wrong, or null.
+ *
+ * `suggested` means the app made the username up from the name, so when it is taken the next one will do as well.
+ */
+export async function saveProfile(wantedName: string, wantedUsername: string, suggested: boolean): Promise<string | null> {
   if (!me) return "Sign in first.";
-  let username = checked.username;
-  if (remoteEnabled) {
+  const name = checkName(wantedName);
+  if (!name.ok) return name.error;
+  const username = wantedUsername ? checkUsername(wantedUsername) : null;
+  if (username && !username.ok) return username.error;
+
+  // Empty keeps the username they have. It is also where a suggestion ends up if every one like it is taken.
+  const tries = !username ? [""] : suggested && username.username !== me.username ? [...usernamesLike(username.username), ""] : [username.username];
+  let problem: string | null = null;
+  for (const wanted of tries) {
     try {
-      username = await setUsernameRemote(username);
+      const saved = remoteEnabled ? await saveProfileRemote(name.name, wanted) : saveLocalProfile(me, name.name, wanted);
+      if (me) setMe({ ...me, ...saved, chosen: true });
+      return null;
     } catch (e) {
-      return worthRetrying(e) ? "That needs a connection. Try again when there is signal." : e instanceof Error ? e.message : String(e);
+      if (worthRetrying(e)) return "That needs a connection. Try again when there is signal.";
+      problem = e instanceof Error ? e.message : String(e);
+      if (!/ is taken\./.test(problem)) return problem;
     }
-  } else {
-    const all = localPeople();
-    if (all.some((p) => p.username === username && p.id !== me!.id)) return `@${username} is taken. Try another.`;
-    saveLocalPeople(all.map((p) => (p.id === me!.id ? { ...p, username, chosen: true } : p)));
   }
-  if (me) setMe({ ...me, username, chosen: true });
-  return null;
+  return problem;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -207,6 +227,7 @@ interface LocalPerson {
   id: string;
   contact: string | null;
   username?: string;
+  name?: string;
   chosen: boolean;
 }
 
@@ -217,6 +238,14 @@ function saveLocalPeople(all: LocalPerson[]) {
   keep(PEOPLE_KEY, all);
   known = null;
   changed();
+}
+
+function saveLocalProfile(who: Me, name: string, wanted: string): { name: string; username: string } {
+  const all = localPeople();
+  const username = wanted || who.username;
+  if (all.some((p) => p.username === username && p.id !== who.id)) throw new Error(`@${username} is taken. Try another.`);
+  saveLocalPeople(all.map((p) => (p.id === who.id ? { ...p, name, username, chosen: true } : p)));
+  return { name, username };
 }
 
 const letters = (n: number, from: string) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => from[b % from.length]).join("");
@@ -231,6 +260,8 @@ export function localPerson(key: string, arriving: boolean): LocalPerson {
     id: found?.id ?? `u_${letters(12, "abcdefghijklmnopqrstuvwxyz0123456789")}`,
     contact: byName ? null : key,
     username: byName ?? (arriving ? `player_${letters(6, "abcdefghjkmnpqrstuvwxyz")}` : undefined),
+    // Somebody who comes in as "@asha" has said what to call them: there is nobody to ask in a prototype.
+    name: byName ? byName.charAt(0).toUpperCase() + byName.slice(1) : found?.name,
     chosen: !!byName,
   };
   saveLocalPeople([...all.filter((p) => p.id !== person.id), person]);

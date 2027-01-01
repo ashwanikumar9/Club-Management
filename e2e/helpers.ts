@@ -22,13 +22,19 @@ export function shotter(prefix: string) {
 }
 
 /** Signs in. Prototype mode accepts any identity without verification. */
-export async function signIn(page: Page, identity = "+919876543210") {
+export async function signIn(page: Page, identity = "+919876543210", name = "Coach Rao") {
   await page.getByRole("button", { name: /^sign in$/i }).first().click();
   await page.getByPlaceholder(/mobile number, email or username/i).fill(identity);
   await page.getByRole("button", { name: /^sign in$/i }).last().click();
-  await expect(page.getByRole("button", { name: /^signed in as @/i })).toBeVisible();
-  // Somebody who came in by number has a made-up username, and is offered the chance to choose one.
-  if (!identity.startsWith("@")) await page.getByRole("button", { name: /^later$/i }).click();
+  // Somebody who comes in by number is asked their name the first time. "@asha" has said hers.
+  const form = page.getByTestId("profile-form");
+  const named = page.getByRole("button", { name: /^signed in as /i });
+  await expect(form.or(named).first()).toBeVisible();
+  if (await form.isVisible()) {
+    await form.getByLabel("Your name").fill(name);
+    await form.getByRole("button", { name: /^save$/i }).click();
+  }
+  await expect(named).toBeVisible();
   await page.waitForTimeout(300);
 }
 

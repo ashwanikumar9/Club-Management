@@ -166,7 +166,7 @@ test("no record holds a number, an email or a private detail, and neither does a
   }
 });
 
-test("nobody signed out can look a person up, or read who is behind a username", async ({ page }) => {
+test("nobody signed out can look a person up, or list everybody", async ({ page }) => {
   let key = "";
   let url = "";
   page.on("request", (r) => {
@@ -179,9 +179,10 @@ test("nobody signed out can look a person up, or read who is behind a username",
   await expect.poll(() => !!key && !!url).toBe(true);
   const headers = { apikey: key, "Content-Type": "application/json" };
   // Refused before they look at anything, so none of these can change a record.
-  for (const [name, data] of [["ensure_me", {}], ["set_username", { wanted: "nobody" }], ["find_person", { key: "+910000000000" }], ["find_player", { contact_key: "+910000000000" }]] as const) {
+  for (const [name, data] of [["ensure_me", {}], ["save_profile", { full_name: "Nobody", wanted: "" }], ["find_person", { key: "+910000000000" }], ["find_player", { contact_key: "+910000000000" }]] as const) {
     expect((await page.request.post(`${url}/rest/v1/rpc/${name}`, { headers, data })).ok(), name).toBe(false);
   }
-  const names = (await (await page.request.get(`${url}/rest/v1/profiles?select=*`, { headers })).json()) as object[];
-  expect(JSON.stringify(names)).not.toMatch(/@|\+\d{8}/);
+  // Nor ask for everybody: a name comes back for an id, and only for an id.
+  const everybody = await page.request.post(`${url}/rest/v1/rpc/names_of`, { headers, data: { ids: ["%", "+910000000000"] } });
+  expect(await everybody.json()).toEqual([]);
 });
