@@ -44,7 +44,7 @@ export interface NewAthleticsEvent {
   name: string;
   venue: string;
   rules: AthleticsRules;
-  athletes: { bib?: string; name: string; club?: string; contact?: string; cardId?: string }[];
+  athletes: { bib?: string; name: string; club?: string; cardId?: string }[];
   organiser: string;
   heights?: number[];
   schedule?: { date?: string; time?: string; court?: string };
@@ -64,7 +64,6 @@ export function createAthleticsEvent(input: NewAthleticsEvent): AthleticsEvent {
       bib: a.bib?.trim() || String(i + 1),
       name: a.name.trim(),
       club: a.club?.trim() || undefined,
-      contact: a.contact,
       cardId: a.cardId,
     }));
 

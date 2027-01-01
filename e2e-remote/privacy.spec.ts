@@ -76,3 +76,30 @@ test("no mobile number appears on any page a stranger can open", async ({ browse
   await owner.close();
   await stranger.close();
 });
+
+/**
+ * The same promise, asked of the database rather than of the page. A number that no screen shows is still
+ * published if the record behind the screen carries it, and cricket and athletics records did.
+ */
+test("no player's number is in a cricket or athletics record", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  await signInForReal(page, SCORER_A);
+  await page.goto("/cricket/new");
+  await page.getByTestId("team-a").fill("Patna");
+  await page.getByTestId("team-b").fill("Ranchi");
+  await page.getByTestId("squad-a").fill(`7 Asha ${MOBILE_A}`);
+  await page.getByTestId("squad-b").fill(`9 Bina ${MOBILE_B}`);
+  await page.getByTestId("create-cricket").click();
+  await page.waitForURL(/\/cricket\/.+\/score/, { timeout: 30_000 });
+  const match = await waitForRow(page, "cricket", page.url().split("/cricket/")[1].split("/")[0], (d) => !!d.sides);
+  expect(JSON.stringify(match)).toContain("cardId");
+  for (const number of [MOBILE_A, MOBILE_B]) expect(JSON.stringify(match)).not.toContain(number);
+
+  await page.goto("/athletics/new");
+  await page.getByTestId("field-list").fill(`101 Asha ${MOBILE_A}\n102 Bina ${MOBILE_B}`);
+  await page.getByTestId("create-athletics").click();
+  await page.waitForURL(/\/athletics\/.+\/score/, { timeout: 30_000 });
+  const event = await waitForRow(page, "athletics", page.url().split("/athletics/")[1].split("/")[0], (d) => !!d.athletes);
+  expect(JSON.stringify(event)).toContain("cardId");
+  for (const number of [MOBILE_A, MOBILE_B]) expect(JSON.stringify(event)).not.toContain(number);
+});

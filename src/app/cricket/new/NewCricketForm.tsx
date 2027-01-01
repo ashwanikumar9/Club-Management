@@ -55,7 +55,8 @@ export function NewCricketForm() {
           : [];
         let i = 0;
         return rows.map((r) => ({
-          ...r,
+          name: r.name,
+          jersey: r.jersey,
           cardId: r.contact ? linked[i++]?.cardId : undefined,
         }));
       };

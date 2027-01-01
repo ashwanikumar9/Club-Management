@@ -59,7 +59,6 @@ export function NewAthleticsForm() {
         // The number at the start of the line is the bib, as it is the shirt in the team sports.
         bib: r.jersey,
         club: r.club,
-        contact: r.contact,
         cardId: r.contact ? linked[i++]?.cardId : undefined,
       }));
 

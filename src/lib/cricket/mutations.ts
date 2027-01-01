@@ -50,7 +50,7 @@ export interface NewCricketMatch {
   venue: string;
   livestreamUrl: string;
   rules: CricketRules;
-  sides: Record<CricketSide, { name: string; players: { name: string; jersey?: string; contact?: string; cardId?: string }[] }>;
+  sides: Record<CricketSide, { name: string; players: { name: string; jersey?: string; cardId?: string }[] }>;
   organiser: string;
   schedule?: { date?: string; time?: string; court?: string };
   tournament?: { id: string; fixtureId: string; label: string };
@@ -68,7 +68,6 @@ export function createCricketMatch(input: NewCricketMatch): CricketMatch {
         id: newId(),
         name: p.name.trim(),
         jersey: p.jersey?.trim() || undefined,
-        contact: p.contact,
         cardId: p.cardId,
       })),
   });

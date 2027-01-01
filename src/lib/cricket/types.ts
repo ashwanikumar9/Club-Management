@@ -18,7 +18,7 @@ export interface CricketPlayer {
   id: string;
   name: string;
   jersey?: string;
-  contact?: string;
+  /** Their player card. A mobile number is never kept here: a match can be read by anybody. */
   cardId?: string;
   /** Marked by the scorer; shown on the card and the team sheet. */
   captain?: boolean;

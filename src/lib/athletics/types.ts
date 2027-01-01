@@ -37,8 +37,8 @@ export interface Athlete {
   bib: string;
   name: string;
   club?: string;
+  /** Their player card. A mobile number is never kept here: an event can be read by anybody. */
   cardId?: string;
-  contact?: string;
   /** For a relay: the names of the four, in running order. */
   legs?: string[];
 }
