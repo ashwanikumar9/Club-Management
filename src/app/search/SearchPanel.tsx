@@ -1,9 +1,11 @@
 "use client";
 
+import { SportGlyph } from "@/components/SportGlyph";
+import { Glyph, type GlyphName } from "@/components/Glyph";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { search, type ResultKind } from "@/lib/search/search";
-import type { AnySport } from "@/lib/sports";
+import { ALL_SPORTS, SPORT_LABEL, type AnySport } from "@/lib/sports";
 import { useAthleticsEvents, useCricketMatches,
   useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useMatches, useMeets, usePlayers, useTeams, useTournaments } from "@/lib/store";
 
@@ -23,31 +25,16 @@ const KINDS: { key: ResultKind | null; label: string }[] = [
   { key: "meet", label: "Meets" },
 ];
 
-const SPORTS: { key: AnySport | null; label: string }[] = [
-  { key: null, label: "All sports" },
-  { key: "badminton", label: "🏸 Badminton" },
-  { key: "table_tennis", label: "🏓 Table tennis" },
-  { key: "volleyball", label: "🏐 Volleyball" },
-  { key: "kabaddi", label: "🤼 Kabaddi" },
-  { key: "kho_kho", label: "🏃 Kho-kho" },
-  { key: "football", label: "⚽ Football" },
-];
-
-const ICON: Record<ResultKind, string> = {
-  match: "🎯",
-  player: "🪪",
-  team: "👥",
-  tournament: "🏆",
-  meet: "🏅",
-};
+const ICON: Record<ResultKind, GlyphName> = { match: "target", player: "card", team: "people", tournament: "trophy", meet: "medal" };
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
-        active ? "btn-grad text-white" : "border border-border bg-surface text-muted"
+      aria-pressed={active}
+      className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
+        active ? "opt-on" : "border-border bg-surface text-muted"
       }`}
     >
       {children}
@@ -116,9 +103,14 @@ export function SearchPanel() {
       </div>
 
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {SPORTS.map((s) => (
-          <Chip key={s.label} active={sport === s.key} onClick={() => setSport(s.key)}>
-            {s.label}
+        <Chip active={sport === null} onClick={() => setSport(null)}>
+          All sports
+        </Chip>
+        {/* From the app's own list: written out by hand here, it had stopped at six sports of eight. */}
+        {ALL_SPORTS.map((s) => (
+          <Chip key={s} active={sport === s} onClick={() => setSport(s)}>
+            <SportGlyph sport={s} className="h-4 w-4" />
+            {SPORT_LABEL[s]}
           </Chip>
         ))}
       </div>
@@ -139,8 +131,8 @@ export function SearchPanel() {
                 href={r.href}
                 className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3 active:bg-surface-2"
               >
-                <span aria-hidden="true" className="text-lg">
-                  {ICON[r.kind]}
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted">
+                  {r.sport ? <SportGlyph sport={r.sport} className="h-5 w-5" /> : <Glyph name={ICON[r.kind]} className="h-5 w-5" />}
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{r.title}</span>

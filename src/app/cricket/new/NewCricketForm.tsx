@@ -1,5 +1,7 @@
 "use client";
 
+import { SportHeading } from "@/components/SportGlyph";
+import { ErrorNote } from "@/components/Bits";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SquadDraftNumbers } from "@/components/players/SquadDraftNumbers";
@@ -79,7 +81,7 @@ export function NewCricketForm() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-bold tracking-tight">🏏 New cricket match</h1>
+      <SportHeading sport="cricket">New cricket match</SportHeading>
 
       <div className="space-y-2">
         <label className="block text-sm font-semibold">Teams</label>
@@ -132,12 +134,9 @@ export function NewCricketForm() {
         <SquadDraftNumbers text={squadB} onChange={setSquadB} side="b" label={b || "Away"} testid="squad-b-numbers" />
       </div>
 
-      <div className="space-y-2">
-        <label className="block text-sm font-semibold">Format</label>
-        <CricketRulesEditor rules={rules} onChange={setRules} />
-      </div>
+      <CricketRulesEditor rules={rules} onChange={setRules} />
 
-      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
       <button
         type="button"

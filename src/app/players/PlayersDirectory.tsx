@@ -4,20 +4,20 @@ import Link from "next/link";
 import { useState } from "react";
 import { PlayerCardView } from "@/components/cards/PlayerCardView";
 import { ownsCard, searchCards } from "@/lib/players/cards";
+import { overallRecord, projectClosed } from "@/lib/players/overall";
 import { playerStats } from "@/lib/players/stats";
-import { useMatches, usePlayerContacts, usePlayers, useTies, useTournaments, useUser } from "@/lib/store";
+import { usePlayerContacts, usePlayers, useTournamentData, useTournaments, useUser } from "@/lib/store";
 
 /** Every player card, searchable. */
 export function PlayersDirectory() {
   const user = useUser();
   const cards = usePlayers();
   const contacts = usePlayerContacts();
-  const matches = useMatches();
-  const ties = useTies();
+  const data = useTournamentData();
   const tournaments = useTournaments();
   const [query, setQuery] = useState("");
-  if (!cards || !matches || !ties || !tournaments) return <p className="py-10 text-center text-muted">Loading…</p>;
-  const data = { matches, ties };
+  if (!cards || !data || !tournaments) return <p className="py-10 text-center text-muted">Loading…</p>;
+  const rows = projectClosed(data);
   const list = searchCards(Object.values(cards), query, user, contacts);
 
   return (
@@ -39,7 +39,7 @@ export function PlayersDirectory() {
       <ul className="grid gap-3 sm:grid-cols-2">
         {list.map((c) => (
           <li key={c.id}>
-            <PlayerCardView card={c} stats={playerStats(c.id, data, Object.values(tournaments))} href={`/players/${c.id}`} mine={ownsCard(c, contacts, user)} />
+            <PlayerCardView card={c} stats={playerStats(c.id, data, Object.values(tournaments))} overall={overallRecord(rows, c.id)} href={`/players/${c.id}`} mine={ownsCard(c, contacts, user)} />
           </li>
         ))}
       </ul>

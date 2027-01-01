@@ -1,5 +1,6 @@
 "use client";
 
+import { SportGlyph } from "@/components/SportGlyph";
 import type { AthleticsCareer } from "@/lib/athletics/career";
 
 /**
@@ -23,7 +24,9 @@ export function AthleticsCareerCard({ career }: { career: AthleticsCareer }) {
 
   return (
     <section data-testid="athletics-career">
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">🏃‍♀️ Athletics</h2>
+      <h2 className="t-label mb-2 flex items-center gap-2">
+        <SportGlyph sport="athletics" className="h-4 w-4" /> Athletics
+      </h2>
 
       <div className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div className="flex divide-x divide-border border-b border-border">
@@ -47,7 +50,7 @@ export function AthleticsCareerCard({ career }: { career: AthleticsCareer }) {
                     <td className="py-0.5 text-right">
                       <span className="font-semibold tabular-nums">{b.mark}</span>
                       {b.windAssisted && (
-                        <span className="ml-1 text-[10px] font-bold text-amber-700" title="over the wind limit">
+                        <span className="ml-1 text-[10px] font-bold text-warn" title="over the wind limit">
                           w
                         </span>
                       )}

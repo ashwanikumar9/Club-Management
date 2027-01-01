@@ -1,5 +1,7 @@
 "use client";
 
+import { SportHeading } from "@/components/SportGlyph";
+import { ErrorNote } from "@/components/Bits";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { parseSquad } from "@/lib/players/squad";
@@ -39,7 +41,10 @@ export function NewAthleticsForm() {
   const create = async () => {
     setBusy(true);
     try {
-      const rows = parseSquad(field);
+      // "101 Asha 9876543210, Red House": the house comes after a comma, so it can be any words at all.
+      const lines = field.split(/\r?\n/).filter((l) => l.trim());
+      const clubs = lines.map((l) => (l.includes(",") ? l.slice(l.indexOf(",") + 1).trim() : undefined));
+      const rows = lines.flatMap((l, i) => parseSquad(l.split(",")[0]).map((r) => ({ ...r, club: clubs[i] })));
       const carded = rows.filter((r) => r.contact);
       const linked = carded.length
         ? await ensureCards(
@@ -53,6 +58,7 @@ export function NewAthleticsForm() {
         name: r.name,
         // The number at the start of the line is the bib, as it is the shirt in the team sports.
         bib: r.jersey,
+        club: r.club,
         contact: r.contact,
         cardId: r.contact ? linked[i++]?.cardId : undefined,
       }));
@@ -82,7 +88,7 @@ export function NewAthleticsForm() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-bold tracking-tight">🏃‍♀️ New athletics event</h1>
+      <SportHeading sport="athletics">New athletics event</SportHeading>
 
       <div className="space-y-2">
         <label className="block text-sm font-semibold">Event</label>
@@ -96,8 +102,9 @@ export function NewAthleticsForm() {
                   type="button"
                   onClick={() => setPresetKey(p.key)}
                   data-testid={`event-${p.key}`}
-                  className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                    presetKey === p.key ? "border-accent bg-accent/10 text-accent" : "border-border"
+                  aria-pressed={presetKey === p.key}
+                  className={`min-h-9 rounded-full border px-3 text-xs font-semibold ${
+                    presetKey === p.key ? "opt-on" : "border-border bg-surface"
                   }`}
                 >
                   {p.name}
@@ -137,28 +144,28 @@ export function NewAthleticsForm() {
             data-testid="heights"
             className="w-full rounded-xl border border-border bg-surface px-4 py-3 tabular-nums"
           />
-          <p className="text-xs text-muted">You can add more as the bar goes up.</p>
+          <p className="text-xs text-muted">Just the first will do. You set each new height as the bar goes up.</p>
         </div>
       )}
 
       <div className="space-y-2">
         <label className="block text-sm font-semibold">Field</label>
         <p className="text-xs text-muted">
-          One athlete per line: <code>101 Asha 9876543210</code>. The number at the start is the bib,
-          the one at the end is the mobile, which links them to their card. Bibs are given if you
-          leave them out.
+          One athlete per line: <code>101 Asha 9876543210, Red House</code>. The number at the start is
+          the bib and the one at the end is the mobile, which links them to their card. A house, school
+          or club goes after a comma. Only the name is needed.
         </p>
         <textarea
           value={field}
           onChange={(e) => setField(e.target.value)}
           rows={6}
           data-testid="field-list"
-          placeholder={"101 Asha\n102 Bina\n103 Chitra"}
+          placeholder={"101 Asha, Red\n102 Bina, Blue\n103 Chitra, Green"}
           className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm"
         />
       </div>
 
-      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
       <button
         type="button"

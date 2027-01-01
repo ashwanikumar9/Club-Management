@@ -17,7 +17,6 @@ export const CRICKET_RULES: CricketRules = {
   noBallRuns: 1,
   freeHitAfterNoBall: true,
   lastManStands: false,
-  superOverOnTie: false,
   powerplayOvers: 6,
 };
 
@@ -106,14 +105,31 @@ export function runRate(runs: number, legalBalls: number, ballsPerOver: number):
 /** The format in a sentence, for the Info tab and the match card. */
 export function describeCricketRules(r: CricketRules): string {
   const parts = [
-    `${r.oversPerInnings} overs`,
+    `${r.oversPerInnings} over${r.oversPerInnings === 1 ? "" : "s"}`,
     `${r.playersPerSide} a side`,
-    r.maxOversPerBowler > 0 ? `${r.maxOversPerBowler} overs a bowler` : "no bowling limit",
+    r.maxOversPerBowler > 0 ? `${r.maxOversPerBowler} over${r.maxOversPerBowler === 1 ? "" : "s"} a bowler` : "no bowling limit",
   ];
   if (r.ballsPerOver !== 6) parts.push(`${r.ballsPerOver}-ball overs`);
   if (r.freeHitAfterNoBall) parts.push("free hit");
   if (r.lastManStands) parts.push("last man stands");
   return parts.join(" · ");
+}
+
+/**
+ * The rules after one of them is changed, with the ones that depend on it kept possible.
+ *
+ * Cutting a twenty-over match to two overs used to leave a six-over powerplay and four overs a bowler
+ * behind, and the form then refused a rule nobody had touched. Shortening an innings shortens what
+ * sits inside it.
+ */
+export function fitCricketRules(r: CricketRules): CricketRules {
+  const overs = r.oversPerInnings;
+  if (!Number.isFinite(overs) || overs < 1) return r;
+  return {
+    ...r,
+    powerplayOvers: Math.min(r.powerplayOvers, overs),
+    maxOversPerBowler: Math.min(r.maxOversPerBowler, overs),
+  };
 }
 
 /** What a scorer may set by hand, with the bounds that keep a match scoreable. */

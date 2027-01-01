@@ -14,7 +14,7 @@ import type {
   Dismissal,
   ExtraKind,
 } from "./types";
-import { otherSide } from "./types";
+import { EXTRA_NAME, otherSide } from "./types";
 
 /** Refusals the scorer is shown: a MutationError so the store surfaces it rather than throwing. */
 export class CricketError extends MutationError {}
@@ -142,6 +142,29 @@ export function setBatters(
   });
 }
 
+/**
+ * Adds somebody to a side while the match is on.
+ *
+ * Squads are optional when a match is made, and at a ground half the names arrive with the players.
+ * Without this a match with no squads could be started and then never scored: the first thing it asks
+ * for is the opening batter, and there was nobody to choose.
+ */
+export function addCricketPlayer(match: CricketMatch, by: string, side: CricketSide, name: string, jersey?: string): CricketMatch {
+  requireAccess(match, by);
+  if (match.status === "closed") throw new CricketError("This match is closed.");
+  const clean = name.trim();
+  if (!clean) throw new CricketError("Type the player's name.");
+  const players = match.sides[side].players;
+  if (players.length >= 20) throw new CricketError("Twenty players is as many as a side can have.");
+  if (players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) throw new CricketError(`${clean} is already in ${match.sides[side].name}.`);
+  const player: CricketPlayer = { id: newId(), name: clean, jersey: jersey?.trim() || undefined };
+  return {
+    ...match,
+    sides: { ...match.sides, [side]: { ...match.sides[side], players: [...players, player] } },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 /** Who bowls the next over. */
 export function setBowler(match: CricketMatch, by: string, bowlerId: string): CricketMatch {
   requireAccess(match, by);
@@ -163,6 +186,9 @@ export function setBowler(match: CricketMatch, by: string, bowlerId: string): Cr
   }
   return append(match, { ...stamp(match, by), kind: "bowler", innings: match.innings, bowlerId });
 }
+
+/** The only ways out on a free hit, which are the ways out off a no ball. */
+export const FREE_HIT_WICKETS: Dismissal["how"][] = ["run_out", "obstructing", "hit_twice"];
 
 export interface NewBall {
   batRuns?: number;
@@ -201,8 +227,8 @@ export function recordBall(match: CricketMatch, by: string, ball: NewBall): { ma
     throw new CricketError("A six has to be six runs.");
   }
   if (ball.wicket) {
-    if (innings.freeHit && ball.wicket.how !== "run_out") {
-      throw new CricketError("On a free hit only a run out can dismiss the batter.");
+    if (innings.freeHit && !FREE_HIT_WICKETS.includes(ball.wicket.how)) {
+      throw new CricketError("On a free hit a batter can only be run out, obstructing, or hit the ball twice.");
     }
     if (ball.extra === "wide" && !["run_out", "stumped", "hit_wicket", "obstructing"].includes(ball.wicket.how)) {
       throw new CricketError("Off a wide a batter can only be run out, stumped, hit wicket, or obstructing.");
@@ -239,6 +265,62 @@ export function undoLastCricket(match: CricketMatch, targetId: string, by: strin
     throw new CricketError("That entry has already been taken back.");
   }
   return append(match, { ...stamp(match, by), kind: "undo", targetId });
+}
+
+/**
+ * What undo would take back, in words, or null when there is nothing.
+ *
+ * A button that says "undo" and not what makes the scorer press it to find out. Starting the second
+ * innings counts as a step too: it is the last thing that happened, so it is the first to go back.
+ */
+export function nextCricketUndo(match: CricketMatch): string | null {
+  if (match.status !== "live") return null;
+  const last = activeEvents(match.events).at(-1);
+  if (match.innings > 1 && !activeEvents(match.events).some((e) => e.innings === match.innings)) {
+    return "the start of the second innings";
+  }
+  if (!last) return null;
+  const name = (id?: string) => [...match.sides.A.players, ...match.sides.B.players].find((p) => p.id === id)?.name ?? "a player";
+  switch (last.kind) {
+    case "batters":
+      return `${name(last.nonStrikerId && !last.strikerId ? last.nonStrikerId : last.strikerId)} at the crease`;
+    case "bowler":
+      return `${name(last.bowlerId)} to bowl`;
+    case "retire":
+      return `${name(last.playerId)} retiring`;
+    case "penalty":
+      return `${last.runs} penalty runs to ${match.sides[last.side].name}`;
+    case "innings_end":
+      return "the end of the innings";
+    case "ball": {
+      if (last.wicket) return "the wicket";
+      if (last.extra) return `the ${EXTRA_NAME[last.extra].toLowerCase()}`;
+      return last.batRuns === 0 ? "the dot ball" : `the ${last.batRuns}`;
+    }
+  }
+}
+
+/** Takes back the last thing that happened, including moving on to the second innings. */
+export function stepBackCricket(match: CricketMatch, by: string): CricketMatch {
+  requireAccess(match, by);
+  requireLive(match);
+  const active = activeEvents(match.events);
+  // The change of innings is not in the log, so it is undone by going back rather than by naming an
+  // event. Undoing the last ball of the first innings from inside the second would rewrite a target
+  // the other side is already chasing.
+  if (match.innings > 1 && !active.some((e) => e.innings === match.innings)) {
+    return { ...match, innings: match.innings - 1, updatedAt: new Date().toISOString() };
+  }
+  const last = active.at(-1);
+  if (!last) throw new CricketError("There is nothing to take back.");
+  return undoLastCricket(match, last.id, by);
+}
+
+/** Opens a closed match again, for the mistake somebody notices on the way home. */
+export function reopenCricketMatch(match: CricketMatch, by: string): CricketMatch {
+  if (match.organiser !== by) throw new CricketError("Only the organiser can re-open a closed match.");
+  if (match.status !== "closed") throw new CricketError("This match is not closed.");
+  return { ...match, status: "live", outcome: undefined, updatedAt: new Date().toISOString() };
 }
 
 /** A batter walks off: retired hurt, who may return, or retired out, who may not. */

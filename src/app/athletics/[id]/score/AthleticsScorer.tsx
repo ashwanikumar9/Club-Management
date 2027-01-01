@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { ErrorNote, StatusPill } from "@/components/Bits";
+import { Glyph } from "@/components/Glyph";
 import { use, useState } from "react";
 import { ResultTable } from "@/components/athletics/ResultTable";
 import { MatchMissing } from "@/components/match/MatchMissing";
@@ -8,19 +9,30 @@ import { MatchTabs, TabEmpty, TabSection } from "@/components/match/MatchTabs";
 import { InfoTab } from "@/components/match/InfoTab";
 import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { ControlButton, NextStep } from "@/components/scorer/Controls";
-import { athleticsState, barStatus, nextAttempt, qualifiers } from "@/lib/athletics/engine";
+import { athleticsState, ATTEMPTS_BEFORE_CUT, barStatus, nextAttempt, qualifiers } from "@/lib/athletics/engine";
+import { ReopenMatch } from "@/components/scorer/Settle";
+import { CombinedPanel } from "@/components/athletics/CombinedPanel";
+import { AthleteEntry, HouseInput } from "@/components/athletics/Entry";
 import {
   addAthlete,
   closeAthleticsEvent,
   hasAthleticsAccess,
+  heatPlan,
+  makeFinal,
   recordAttempt,
+  recordCombined,
   recordHeight,
   recordStatus,
   recordTime,
+  removeAthlete,
+  reopenAthleticsEvent,
+  setAthleteClub,
   setAthleticsOfficials,
   setHeights,
+  setJumpOffWinner,
   setLane,
   setRoundWind,
+  splitIntoHeats,
   startAthleticsEvent,
   undoLastAthletics,
 } from "@/lib/athletics/mutations";
@@ -28,6 +40,8 @@ import { lastUndoable } from "@/lib/athletics/engine";
 import { describeEvent, formatMark, formatTime, parseMark, parseTime } from "@/lib/athletics/rules";
 import type { AthleticsEvent, MarkStatus } from "@/lib/athletics/types";
 import { updateAthleticsEvent, useAthleticsEvent, useUser } from "@/lib/store";
+import { ScorersPanel, type Change } from "@/components/ScorersPanel";
+import { ScreenTop } from "@/components/scorer/ScreenTop";
 
 /**
  * Scoring an athletics event.
@@ -39,27 +53,36 @@ import { updateAthleticsEvent, useAthleticsEvent, useUser } from "@/lib/store";
  * Building one screen that covered all three would have meant a screen that suited none of them,
  * so there are three, and the event's own rules decide which the official sees.
  */
-export function AthleticsScorer({ params }: { params: Promise<{ id: string }> }) {
+/** `viewing` is the public page: what everybody else sees, even for somebody who may score it. */
+export function AthleticsScorer({ params, viewing = false }: { params: Promise<{ id: string }>; viewing?: boolean }) {
   const { id } = use(params);
   const event = useAthleticsEvent(id);
   if (event === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
   if (event === null) return <MatchMissing sport="athletics" />;
-  return <Scorer event={event} />;
+  return <Scorer event={event} viewing={viewing} />;
 }
 
-function Scorer({ event }: { event: AthleticsEvent }) {
+function Scorer({ event, viewing }: { event: AthleticsEvent; viewing: boolean }) {
   const user = useUser();
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<string | undefined>();
-  const [newName, setNewName] = useState("");
-  const [newBib, setNewBib] = useState("");
+  const [roundId, setRoundId] = useState<string | undefined>();
   const [heightText, setHeightText] = useState("");
 
   const state = athleticsState(event);
-  const canScore = !!user && hasAthleticsAccess(event, user);
-  const round = state.current;
   const { discipline } = event.rules;
+  const allowed = !!user && hasAthleticsAccess(event, user);
+  const canScore = allowed && !viewing;
+  const change: Change = (mutation) => updateAthleticsEvent(event.id, mutation);
+  // The next race by default; a scorer whose second heat ran first can pick it.
+  const round = state.rounds.find((r) => r.round.id === roundId) ?? state.current;
+  const plan = heatPlan(event);
+  const heats = state.rounds.filter((r) => r.round.kind === "heat");
+  const readyForFinal = heats.length > 0 && heats.every((h) => h.complete) && !state.rounds.some((r) => r.round.kind === "final");
+  const houses = [...new Set(event.athletes.map((a) => a.club).filter((c): c is string => !!c))];
+  // Asked without the jump-off already recorded, so the answer can still be changed.
+  const tiedFirst = discipline === "vertical" ? athleticsState({ ...event, jumpOffWinnerId: undefined }).overall.filter((p) => p.place === 1) : [];
 
   const run = (mutation: (e: AthleticsEvent) => AthleticsEvent) => {
     const message = updateAthleticsEvent(event.id, mutation);
@@ -67,9 +90,8 @@ function Scorer({ event }: { event: AthleticsEvent }) {
     if (!message) {
       setText("");
       setPicked(undefined);
-      setNewName("");
-      setNewBib("");
     }
+    return !message;
   };
 
   const undoId = lastUndoable(event.marks);
@@ -84,16 +106,23 @@ function Scorer({ event }: { event: AthleticsEvent }) {
         ? "Add the athletes, then tap Start event."
         : "Tap Start event when the athletes are on their marks.";
     }
+    if (readyForFinal) return "Every heat is finished. Make the final, or close the event to rank everyone on their heat times.";
     if (!round) return "Add a round to record results in.";
+    if (discipline === "combined") return "Pick an event, then type each athlete\u2019s mark. The points are worked out for you.";
     if (discipline === "vertical") {
       if (!event.heights?.length) return "Set the heights the bar will go to.";
-      return bar?.heightCm
+      if (state.complete) {
+        return tiedFirst.length > 1
+          ? "Two are level for first. They can share it, or you can record a jump-off."
+          : "Everyone is out. Close the event to publish the result.";
+      }
+      return bar?.heightCm && bar.remaining.length > 0
         ? `Bar at ${formatMark(bar.heightCm)}. Tap an athlete, then cleared, failed or passed.`
-        : "Every athlete has finished at the heights set. Add another height or close the event.";
+        : "Everyone still in has finished at this height. Set the next one.";
     }
     if (discipline === "horizontal") {
       return up
-        ? `Attempt ${up.attempt} — ${event.athletes.find((a) => a.id === up.athleteId)?.name}. Enter the distance, or record a foul.`
+        ? `Attempt ${up.attempt}, ${event.athletes.find((a) => a.id === up.athleteId)?.name}. Enter the distance, or record a foul.`
         : "Every attempt is in. Close the event to publish the result.";
     }
     const left = round.placings.filter((p) => p.mark === "—").length;
@@ -112,21 +141,12 @@ function Scorer({ event }: { event: AthleticsEvent }) {
 
   return (
     <section className="space-y-4 pb-10">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-sm text-muted">Athletics{event.venue ? ` · ${event.venue}` : ""}</h1>
-        {canScore && (
-          <Link href={`/athletics/${event.id}`} className="text-sm font-medium text-side-a">
-            Public view →
-          </Link>
-        )}
-      </div>
+      <ScreenTop sport="Athletics" venue={event.venue} base={`/athletics/${event.id}`} allowed={!!allowed} viewing={viewing} />
 
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center justify-between text-xs text-muted">
           <span data-testid="athletics-round">{round?.round.name ?? "No round"}</span>
-          <span data-testid="athletics-status">
-            {event.status === "live" ? "● Live" : event.status === "closed" ? "Final" : "Not started"}
-          </span>
+          <StatusPill status={event.status} testid="athletics-status" over="Finished" />
         </div>
         <h2 className="mt-1 text-xl font-bold tracking-tight" data-testid="athletics-name">
           {event.name}
@@ -142,6 +162,7 @@ function Scorer({ event }: { event: AthleticsEvent }) {
             <input
               type="number"
               step="0.1"
+              key={round.round.id}
               defaultValue={round.round.wind ?? ""}
               data-testid="wind-input"
               onBlur={(e) => {
@@ -171,9 +192,9 @@ function Scorer({ event }: { event: AthleticsEvent }) {
       </div>
 
       {canScore && step && <NextStep>{step}</NextStep>}
-      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-      {!canScore && (
+      {!allowed && !viewing && (
         <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted">
           You can watch, but you do not have scoring access.
         </p>
@@ -186,40 +207,44 @@ function Scorer({ event }: { event: AthleticsEvent }) {
           <p className="mt-0.5 text-xs text-muted">
             A bib number is how an official calls an athlete, so one is given if you leave it blank.
           </p>
-          <ul className="mt-2 space-y-1">
+          <ul className="mt-2 divide-y divide-border">
             {event.athletes.map((a) => (
-              <li key={a.id} className="flex items-baseline gap-2 text-sm" data-testid={`entrant-${a.bib}`}>
+              <li key={a.id} className="flex items-center gap-2 py-1.5 text-sm" data-testid={`entrant-${a.bib}`}>
                 <span className="w-9 shrink-0 tabular-nums text-muted">{a.bib}</span>
-                <span className="font-medium">{a.name}</span>
-                {a.club && <span className="text-xs text-muted">{a.club}</span>}
+                <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
+                <HouseInput name={a.name} bib={a.bib} value={a.club ?? ""} houses={houses} onSave={(club) => run((e) => setAthleteClub(e, user!, a.id, club))} />
+                <button
+                  type="button"
+                  aria-label={`Remove ${a.name}`}
+                  onClick={() => run((e) => removeAthlete(e, user!, a.id))}
+                  className="grid h-9 w-8 shrink-0 place-items-center text-muted"
+                >
+                  <Glyph name="close" className="h-4 w-4" />
+                </button>
               </li>
             ))}
-            {event.athletes.length === 0 && <li className="text-sm text-muted">Nobody entered yet.</li>}
+            {event.athletes.length === 0 && <li className="py-1.5 text-sm text-muted">Nobody entered yet.</li>}
           </ul>
-          <div className="mt-3 flex gap-2">
-            <input
-              value={newBib}
-              onChange={(e) => setNewBib(e.target.value)}
-              placeholder="Bib"
-              data-testid="new-bib"
-              className="w-16 rounded-lg border border-border bg-surface px-2 py-2 text-sm tabular-nums"
-            />
-            <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Name"
-              data-testid="new-athlete"
-              className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 py-2 text-sm"
-            />
-            <button
-              type="button"
-              onClick={() => run((e) => addAthlete(e, user!, { name: newName, bib: newBib }))}
-              data-testid="add-athlete"
-              className="shrink-0 rounded-lg border border-border px-3 py-2 text-sm font-semibold"
-            >
-              Add
-            </button>
-          </div>
+          <AthleteEntry houses={houses} onAdd={(a) => run((e) => addAthlete(e, user!, a))} />
+
+          {heats.length > 0 ? (
+            <p className="mt-3 border-t border-border pt-3 text-xs text-muted" data-testid="heats-set">
+              {heats.length} heats drawn: {heats.map((h) => h.round.athleteIds.length).join(", ")} athletes. First {event.rules.qualifyByPlace} in each
+              {event.rules.qualifyByTime > 0 ? ` and the next ${event.rules.qualifyByTime} fastest` : ""} go to the final.
+            </p>
+          ) : (
+            plan && (
+              <div className="mt-3 border-t border-border pt-3">
+                <ControlButton
+                  testid="split-heats"
+                  label={`Split into ${plan.heats} heats`}
+                  hint={`${event.athletes.length} athletes on ${event.rules.lanes} lanes. First ${plan.byPlace} in each heat${plan.byTime > 0 ? ` and the next ${plan.byTime} fastest` : ""} go to the final.`}
+                  tone="primary"
+                  onClick={() => run((e) => splitIntoHeats(e, user!))}
+                />
+              </div>
+            )
+          )}
 
           {discipline === "vertical" && (
             <div className="mt-3 border-t border-border pt-3">
@@ -263,11 +288,64 @@ function Scorer({ event }: { event: AthleticsEvent }) {
           <ControlButton
             testid="start-event"
             label="Start event"
-            confirm="Tap again to start"
+            tone="primary"
+            confirm="start"
             disabled={event.athletes.length === 0}
             onClick={() => run((e) => startAthleticsEvent(e, user!))}
           />
         </div>
+      )}
+
+      {/* More than one race: which one is being recorded. */}
+      {canScore && event.status === "live" && state.rounds.length > 1 && (
+        <div className="flex gap-2 overflow-x-auto" data-testid="round-picker">
+          {state.rounds.map((r) => (
+            <button
+              key={r.round.id}
+              type="button"
+              aria-pressed={round?.round.id === r.round.id}
+              onClick={() => {
+                setRoundId(r.round.id);
+                setPicked(undefined);
+              }}
+              data-testid={`pick-round-${r.round.number}`}
+              className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
+                round?.round.id === r.round.id ? "opt-on" : "border-border bg-surface"
+              }`}
+            >
+              {r.complete && <Glyph name="check" className="h-3.5 w-3.5" />}
+              {r.round.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {canScore && event.status === "live" && readyForFinal && (
+        <div className="rounded-2xl border-2 border-accent bg-surface p-4" data-testid="final-panel">
+          <h2 className="font-semibold">Ready for the final</h2>
+          <p className="mt-0.5 text-sm text-muted">
+            {through.map((q) => `${athleteName(q.athleteId)} (${q.how === "place" ? "Q" : "q"})`).join(", ")}
+          </p>
+          <p className="mt-1 text-xs text-muted">Q went through on place, q on time. The fastest get the middle lanes.</p>
+          <div className="mt-3">
+            <ControlButton
+              testid="make-final"
+              label={`Make the final with ${through.length}`}
+              tone="primary"
+              onClick={() => {
+                if (run((e) => makeFinal(e, user!))) setRoundId(undefined);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {canScore && event.status === "live" && round && discipline === "combined" && (
+        <CombinedPanel
+          event={event}
+          placings={round.placings}
+          onError={setError}
+          onSave={(athleteId, key, value) => run((e) => recordCombined(e, user!, { roundId: round.round.id, athleteId, event: key, value }))}
+        />
       )}
 
       {/* A race: one time per athlete. */}
@@ -302,6 +380,7 @@ function Scorer({ event }: { event: AthleticsEvent }) {
                     type="number"
                     min={1}
                     max={event.rules.lanes}
+                    key={`${round.round.id}-${p.lane ?? ""}`}
                     defaultValue={p.lane ?? ""}
                     aria-label={`Lane for ${p.name}`}
                     data-testid={`lane-${p.bib}`}
@@ -340,7 +419,7 @@ function Scorer({ event }: { event: AthleticsEvent }) {
                     run((e) => recordTime(e, user!, { roundId: round.round.id, athleteId: picked, ms }));
                   }}
                   data-testid="save-time"
-                  className="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white"
+                  className="shrink-0 rounded-lg bg-accent-fill px-3 py-2 text-sm font-semibold text-white"
                 >
                   Record
                 </button>
@@ -369,10 +448,12 @@ function Scorer({ event }: { event: AthleticsEvent }) {
           {up ? (
             <>
               <h2 className="font-semibold">
-                Attempt {up.attempt} — {athleteName(up.athleteId)}
+                Attempt {up.attempt}: {athleteName(up.athleteId)}
               </h2>
               <p className="mt-0.5 text-xs text-muted">
-                Everyone takes this attempt before anybody takes the next, which is how the event is run.
+                {up.attempt > ATTEMPTS_BEFORE_CUT && round.placings.length > event.rules.cutTo && event.rules.cutTo > 0
+                  ? `The best ${event.rules.cutTo} after three attempts, with the leader last.`
+                  : "Everyone takes this attempt before anybody takes the next."}
               </p>
               <div className="mt-2 flex gap-2">
                 <input
@@ -402,7 +483,7 @@ function Scorer({ event }: { event: AthleticsEvent }) {
                     );
                   }}
                   data-testid="save-mark"
-                  className="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white"
+                  className="shrink-0 rounded-lg bg-accent-fill px-3 py-2 text-sm font-semibold text-white"
                 >
                   Record
                 </button>
@@ -425,7 +506,7 @@ function Scorer({ event }: { event: AthleticsEvent }) {
                     }
                     data-testid={`attempt-${r}`}
                     className={`flex-1 rounded-lg border py-2 text-sm font-semibold ${
-                      r === "foul" ? "border-red-300 bg-red-50 text-red-700" : "border-border"
+                      r === "foul" ? "border-danger/40 bg-danger/10 text-danger" : "border-border"
                     }`}
                   >
                     {r === "foul" ? "Foul" : "Pass"}
@@ -446,10 +527,10 @@ function Scorer({ event }: { event: AthleticsEvent }) {
             Bar at {bar?.heightCm ? formatMark(bar.heightCm) : "—"}
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Three failures at a height and that athlete is out, so each attempt is recorded, not just the best.
+            {event.rules.failuresAllowed} failures in a row, at one height or across several, and that athlete is out.
           </p>
-          {!event.heights?.length && (
-            <p className="mt-2 text-sm text-muted">Set the heights first, on the entry screen.</p>
+          {(bar?.remaining.length ?? 0) === 0 && !state.complete && (
+            <NextHeight heights={event.heights ?? []} onSet={(cm) => run((e) => setHeights(e, user!, [...(e.heights ?? []), cm]))} />
           )}
           <ul className="mt-2 space-y-1.5">
             {(bar?.remaining ?? []).map((p) => (
@@ -478,21 +559,59 @@ function Scorer({ event }: { event: AthleticsEvent }) {
                       r === "clear"
                         ? "border-accent/40 bg-accent/10 text-accent"
                         : r === "fail"
-                          ? "border-red-300 bg-red-50 text-red-700"
+                          ? "border-danger/40 bg-danger/10 text-danger"
                           : "border-border text-muted"
                     }`}
                   >
-                    {r === "clear" ? "O" : r === "fail" ? "X" : "–"}
+                    <span className="sr-only">{`${p.name} ${r === "clear" ? "cleared it" : r === "fail" ? "failed" : "passes"}`}</span>
+                    <span aria-hidden="true">{r === "clear" ? "O" : r === "fail" ? "X" : "–"}</span>
                   </button>
                 ))}
               </li>
             ))}
-            {bar && bar.remaining.length === 0 && (
-              <li className="text-sm text-muted">Every athlete has finished.</li>
-            )}
+            {state.complete && <li className="text-sm text-muted">Everyone is out.</li>}
           </ul>
         </div>
       )}
+
+      {canScore && event.status !== "scheduled" && discipline === "vertical" && state.complete && tiedFirst.length > 1 && (
+        <div className="rounded-2xl border-2 border-accent bg-surface p-4" data-testid="jump-off">
+          <h2 className="font-semibold">Level for first on {tiedFirst[0].mark}</h2>
+          <p className="mt-0.5 text-xs text-muted">They can share it, or hold a jump-off. If there was one, tap who won it.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={!event.jumpOffWinnerId}
+              onClick={() => run((e) => setJumpOffWinner(e, user!, null))}
+              data-testid="share-first"
+              className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${!event.jumpOffWinnerId ? "opt-on" : "border-border"}`}
+            >
+              Share first place
+            </button>
+            {tiedFirst.map((p) => (
+              <button
+                key={p.athleteId}
+                type="button"
+                aria-pressed={event.jumpOffWinnerId === p.athleteId}
+                onClick={() => run((e) => setJumpOffWinner(e, user!, p.athleteId))}
+                data-testid={`jump-off-${p.bib}`}
+                className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${event.jumpOffWinnerId === p.athleteId ? "opt-on" : "border-border"}`}
+              >
+                {p.name} won it
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {canScore && event.status === "live" && (
+        <details className="rounded-2xl border border-border bg-surface p-4" data-testid="late-entry">
+          <summary className="cursor-pointer text-sm font-semibold">Somebody arrived late?</summary>
+          <AthleteEntry houses={houses} onAdd={(a) => run((e) => addAthlete(e, user!, a))} />
+        </details>
+      )}
+
+      {canScore && user === event.organiser && event.status === "closed" && <ReopenMatch onReopen={() => run((e) => reopenAthleticsEvent(e, user!))} />}
 
       {canScore && event.status === "live" && (
         <div className="space-y-2">
@@ -500,17 +619,26 @@ function Scorer({ event }: { event: AthleticsEvent }) {
             <ControlButton
               testid="athletics-undo"
               label="Undo the last entry"
-              confirm="Tap again to undo"
+              confirm="undo"
               onClick={() => run((e) => undoLastAthletics(e, undoId, user!))}
             />
           )}
           <ControlButton
             testid="close-event"
             label="Close the event"
-            confirm="Tap again to close"
+            confirm="close"
             onClick={() => run((e) => closeAthleticsEvent(e, user!))}
           />
         </div>
+      )}
+
+      {allowed && !viewing && user && (
+        <details className="rounded-2xl border border-border bg-surface p-4" data-testid="who-can-score">
+          <summary className="cursor-pointer text-sm font-semibold">Who can score this</summary>
+          <div className="mt-2">
+            <ScorersPanel bare match={event} user={user} collection="athletics" change={change} />
+          </div>
+        </details>
       )}
 
       <MatchTabs
@@ -573,11 +701,15 @@ function Scorer({ event }: { event: AthleticsEvent }) {
                   {event.athletes.map((a) => (
                     <li
                       key={a.id}
-                      className="flex items-baseline gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                      className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
                     >
                       <span className="w-9 shrink-0 tabular-nums text-muted">{a.bib}</span>
                       <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
-                      {a.club && <span className="shrink-0 text-xs text-muted">{a.club}</span>}
+                      {canScore ? (
+                        <HouseInput name={a.name} bib={a.bib} value={a.club ?? ""} houses={houses} onSave={(club) => run((e) => setAthleteClub(e, user!, a.id, club))} />
+                      ) : (
+                        a.club && <span className="shrink-0 text-xs text-muted">{a.club}</span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -594,6 +726,7 @@ function Scorer({ event }: { event: AthleticsEvent }) {
                 schedule={event.schedule}
                 officials={event.officials}
                 officialLabels={{ referee: "Referee", assistants: "Judges", tableOfficial: "Starter" }}
+                toss={null}
                 format={describeEvent(event.rules)}
                 extra={[
                   { label: "Event", value: event.name },
@@ -617,3 +750,30 @@ export const winningMark = (event: AthleticsEvent) =>
   athleticsState(event).overall.find((p) => p.place === 1)?.mark ?? "—";
 
 export { formatTime };
+
+/** The next bar, offered at the step the last two heights were apart. */
+function NextHeight({ heights, onSet }: { heights: number[]; onSet: (cm: number) => boolean }) {
+  const last = heights.at(-1);
+  const gap = heights.length > 1 ? heights[heights.length - 1] - heights[heights.length - 2] : 5;
+  const [text, setText] = useState("");
+  const value = text || (last ? String(last + gap) : "");
+  return (
+    <form
+      className="mt-3 flex items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        // Typed the way it is called out: 155, or 1.55.
+        const n = Number(value);
+        if (onSet(Math.round(n > 0 && n < 10 ? n * 100 : n))) setText("");
+      }}
+    >
+      <label className="min-w-0 flex-1">
+        <span className="text-xs font-semibold">{last ? "Raise the bar to (cm)" : "First height (cm)"}</span>
+        <input value={value} onChange={(e) => setText(e.target.value)} inputMode="decimal" placeholder="150" data-testid="next-height" className="mt-1 tabular-nums" />
+      </label>
+      <button type="submit" data-testid="set-next-height" className="btn-grad shrink-0 rounded-lg px-4 py-2.5 text-sm font-semibold">
+        Set
+      </button>
+    </form>
+  );
+}

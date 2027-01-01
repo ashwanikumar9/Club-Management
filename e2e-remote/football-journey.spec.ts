@@ -92,7 +92,7 @@ test("create, score, settle on penalties and re-read a football match", async ({
   await confirmTap(page, "close-football");
   await expect(page.getByTestId("football-status")).toContainText("Final");
   // The thing the result module exists for, end to end against a real database.
-  await expect(page.getByTestId("football-result")).toHaveText(`1–1 (${teamA} won 3–0 on penalties)`);
+  await expect(page.getByTestId("football-result")).toHaveText(`Drawn 1–1. ${teamA} won 3–0 on penalties.`);
   const closed = await waitForRow(page, "football", id, (d) => d.status === "closed");
   expect((closed.events as unknown[]).length).toBe(9);
   await shot(page, "final");
@@ -132,7 +132,7 @@ test("a spectator with no account sees the finished football match", async ({ pa
   // was pointed at a deployment.
   const base = test.info().project.use.baseURL ?? "http://localhost:3125";
   await guestPage.goto(`${base}/football/${id}`);
-  await expect(guestPage.getByTestId("football-result")).toHaveText("1–0");
+  await expect(guestPage.getByTestId("football-result")).toHaveText(/ won 1–0$/);
   // A finished match opens on the summary; commentary is one tab away, for a guest too.
   await guestPage.getByTestId("tab-commentary").click();
   await expect(guestPage.getByTestId("football-feed")).toContainText("Sunil");

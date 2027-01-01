@@ -1,10 +1,8 @@
 import { canManageMeet, managedEvents } from "@/lib/meet/meet";
 import type { Meet, Registration } from "@/lib/meet/types";
 import type { PlayerCard } from "@/lib/players/cards";
-import type { Match } from "@/lib/rally/types";
 import { meetReport, playerReport, tournamentReport, type Email } from "@/lib/reports/report";
-import { caller, db, json, loadDocs, missingSetup, secret, sendEmail } from "@/lib/reports/server";
-import type { Tie } from "@/lib/tie/types";
+import { caller, db, json, loadDocs, loadResults, missingSetup, secret, sendEmail } from "@/lib/reports/server";
 import { canManageTournament } from "@/lib/tournament/access";
 import type { Tournament } from "@/lib/tournament/types";
 
@@ -24,8 +22,8 @@ export async function POST(request: Request) {
   const doc = async <T,>(collection: string) =>
     (await mine.from("documents").select("data").eq("collection", collection).eq("id", id).maybeSingle()).data?.data as T | undefined;
   const all = async () => {
-    const [matches, ties, tournaments] = await Promise.all([loadDocs<Match>(mine, "matches"), loadDocs<Tie>(mine, "ties"), loadDocs<Tournament>(mine, "tournaments")]);
-    return { data: { matches: Object.fromEntries(matches.map((m) => [m.id, m])), ties: Object.fromEntries(ties.map((t) => [t.id, t])) }, tournaments };
+    const [data, tournaments] = await Promise.all([loadResults(mine), loadDocs<Tournament>(mine, "tournaments")]);
+    return { data, tournaments };
   };
   const base = new URL(request.url).origin;
 

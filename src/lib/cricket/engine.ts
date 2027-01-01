@@ -120,6 +120,10 @@ export interface InningsState {
   partnership: Partnership | null;
   /** Only a run-out can dismiss the striker on the next ball. */
   freeHit: boolean;
+  /** Last man stands, and this is the last one: they bat on with nobody at the other end. */
+  alone: boolean;
+  /** A batter has to come in before another ball can be bowled. */
+  needsBatter: boolean;
   closed: boolean;
   closedReason?: string;
   /** Balls left in the innings, or null when it is over. */
@@ -182,7 +186,10 @@ const EXTRA_MARK: Record<ExtraKind, string> = { wide: "wd", no_ball: "nb", bye: 
 export function ballNotation(b: CricketBall): string {
   if (b.wicket && b.wicket.how !== "retired_out") {
     const runs = b.batRuns + b.extraRuns;
-    return runs > 0 ? `${runs}W` : "W";
+    // A wicket off a wide or a no ball is not one of the six, and a scorer counting the over has to
+    // be able to see that.
+    const off = b.extra === "wide" || b.extra === "no_ball" ? EXTRA_MARK[b.extra] : "";
+    return `${runs > 0 ? runs : ""}W${off}`;
   }
   if (b.extra === "wide") return b.extraRuns > 0 ? `wd${b.extraRuns}` : "wd";
   if (b.extra === "no_ball") {
@@ -244,8 +251,28 @@ interface WorkingBatter {
   joinedAtRuns: number;
 }
 
-/** The state of one innings, walked ball by ball. */
-function buildInnings(match: CricketMatch, number: number, events: ReturnType<typeof activeEvents>): InningsState {
+/**
+ * How many wickets end an innings.
+ *
+ * The rules say how many are in a side, and that is what counts: a squad typed with eight names in an
+ * eleven-a-side match may be a side of eight or a scorer who has not finished typing, and the app
+ * cannot tell which. When the names run out the scorer is asked instead. Last man stands is the
+ * exception, because there the last name on the list really does bat on alone.
+ */
+export function wicketsToEnd(match: CricketMatch, side: CricketSide): number {
+  const { rules } = match;
+  if (!rules.lastManStands) return rules.playersPerSide - 1;
+  const named = match.sides[side].players.length;
+  return named > 0 ? Math.min(rules.playersPerSide, named) : rules.playersPerSide;
+}
+
+/** The state of one innings, walked ball by ball. `target` is what this side needs to win, if it is chasing. */
+function buildInnings(
+  match: CricketMatch,
+  number: number,
+  events: ReturnType<typeof activeEvents>,
+  target: number | null = null,
+): InningsState {
   const { rules } = match;
   const battingSide = battingSideOf(match, number);
   const bowlingSide = otherSide(battingSide);
@@ -270,6 +297,28 @@ function buildInnings(match: CricketMatch, number: number, events: ReturnType<ty
   let closedReason: string | undefined;
   let partnershipRuns = 0;
   let partnershipBalls = 0;
+
+  const allOutAt = wicketsToEnd(match, battingSide);
+  const alone = () => rules.lastManStands && wickets === allOutAt - 1;
+  /** The batters change ends. Somebody batting alone has nobody to change with, so they keep the strike. */
+  const swapEnds = () => {
+    if (alone()) {
+      strikerId = strikerId ?? nonStrikerId;
+      nonStrikerId = undefined;
+      return;
+    }
+    [strikerId, nonStrikerId] = [nonStrikerId, strikerId];
+  };
+
+  // Penalty runs go to a side, not to an innings. Awarded to the side in the field they count in its
+  // own innings: the one it has finished, or the one it is still to play.
+  const carried = events.filter((e) => e.kind === "penalty" && e.side === battingSide && e.innings !== number);
+  const addPenalty = (n: number) => {
+    runs += n;
+    extras.penalty += n;
+    extras.total += n;
+  };
+  for (const e of carried) if (e.kind === "penalty" && e.innings < number) addPenalty(e.runs);
 
   let over: OverSummary | null = null;
   let overRunsOffBowler = 0;
@@ -336,7 +385,7 @@ function buildInnings(match: CricketMatch, number: number, events: ReturnType<ty
     previousBowlerId = bowlerId;
     bowlerId = undefined;
     // Ends change, so the batters swap.
-    [strikerId, nonStrikerId] = [nonStrikerId, strikerId];
+    swapEnds();
   };
 
   for (const e of events) {
@@ -345,11 +394,18 @@ function buildInnings(match: CricketMatch, number: number, events: ReturnType<ty
     if (e.kind === "batters") {
       // The incoming batter takes strike where the scorer says; this is also how a run-out that
       // crossed is recorded, since either batter can end up at either end.
+      const joins = (id: string) => {
+        const { card } = batterCard(id);
+        // Somebody who went off hurt and has come back picks their innings up where they left it.
+        card.atCrease = true;
+        card.retiredHurt = false;
+        if (!card.out) card.howOut = "not out";
+      };
       strikerId = e.strikerId;
-      batterCard(e.strikerId);
+      joins(e.strikerId);
       if (e.nonStrikerId) {
         nonStrikerId = e.nonStrikerId;
-        batterCard(e.nonStrikerId);
+        joins(e.nonStrikerId);
       }
       continue;
     }
@@ -393,15 +449,15 @@ function buildInnings(match: CricketMatch, number: number, events: ReturnType<ty
       }
       if (strikerId === e.playerId) strikerId = undefined;
       if (nonStrikerId === e.playerId) nonStrikerId = undefined;
+      // A new pair is a new stand, whichever way the last one ended.
+      partnershipRuns = 0;
+      partnershipBalls = 0;
+      if (alone()) swapEnds();
       continue;
     }
 
     if (e.kind === "penalty") {
-      if (e.side === battingSide) {
-        runs += e.runs;
-        extras.penalty += e.runs;
-        extras.total += e.runs;
-      }
+      if (e.side === battingSide) addPenalty(e.runs);
       continue;
     }
 
@@ -497,19 +553,24 @@ function buildInnings(match: CricketMatch, number: number, events: ReturnType<ty
     }
 
     // Strike changes on an odd number of runs actually run.
-    if (runsCompleted(b) % 2 === 1) [strikerId, nonStrikerId] = [nonStrikerId, strikerId];
+    if (runsCompleted(b) % 2 === 1) swapEnds();
+    else if (b.wicket && alone()) swapEnds();
 
-    freeHit = rules.freeHitAfterNoBall && b.extra === "no_ball";
+    // A free hit that is itself a wide or another no ball has not been used: the next ball is one too.
+    freeHit = rules.freeHitAfterNoBall && (b.extra === "no_ball" || (freeHit && b.extra === "wide"));
 
     if (isLegal(b) && legalBalls % rules.ballsPerOver === 0) endOver();
   }
 
+  for (const e of carried) if (e.kind === "penalty" && e.innings > number) addPenalty(e.runs);
+
   const totalBalls = ballsInInnings(rules);
-  // Last man stands means ten wickets is not the end: the eleventh bats on alone.
-  const allOutAt = rules.lastManStands ? rules.playersPerSide : rules.playersPerSide - 1;
   const outOfBalls = legalBalls >= totalBalls;
   const allOut = wickets >= allOutAt;
-  const finished = closed || outOfBalls || allOut;
+  // The chase is over the moment the target is passed. Waiting for the overs or the wickets to run
+  // out left the scorer with a live scoring pad on a match that had already been won.
+  const reached = target !== null && runs >= target;
+  const finished = closed || outOfBalls || allOut || reached;
 
   const battingCards = [...batting.values()].map((w) => ({
     ...w.card,
@@ -561,9 +622,11 @@ function buildInnings(match: CricketMatch, number: number, events: ReturnType<ty
       strikerId && nonStrikerId
         ? { runs: partnershipRuns, balls: partnershipBalls, batters: [strikerId, nonStrikerId] }
         : null,
-    freeHit,
+    freeHit: freeHit && !finished,
+    alone: !finished && alone(),
+    needsBatter: !finished && !alone() && (!strikerId || !nonStrikerId),
     closed: finished,
-    closedReason: closed ? closedReason : outOfBalls ? "overs" : allOut ? "all_out" : undefined,
+    closedReason: reached ? "target" : allOut ? "all_out" : closed ? closedReason : outOfBalls ? "overs" : undefined,
     ballsLeft: finished ? null : totalBalls - legalBalls,
   };
 }
@@ -622,10 +685,10 @@ function collectOvers(
 export function cricketState(match: CricketMatch): CricketState {
   const events = activeEvents(match.events);
   const played = Math.max(1, match.innings);
-  const innings: InningsState[] = [];
-  for (let i = 1; i <= played; i++) innings.push(buildInnings(match, i, events));
+  const first = buildInnings(match, 1, events);
+  const innings: InningsState[] = [first];
+  for (let i = 2; i <= played; i++) innings.push(buildInnings(match, i, events, i === 2 ? first.runs + 1 : null));
 
-  const first = innings[0];
   const second = innings[1];
   const target = first && (first.closed || played > 1) ? first.runs + 1 : null;
 
@@ -679,7 +742,7 @@ function describeStatus(
   if (match.outcome?.type === "no_result") return "No result";
   if (match.outcome?.type === "abandoned") return "Match abandoned";
   if (match.outcome?.type === "forfeit" && match.outcome.winner) {
-    return `${name(match.outcome.winner)} win by forfeit`;
+    return `${name(match.outcome.winner)} win by walkover`;
   }
 
   const second = innings[1];
@@ -688,7 +751,7 @@ function describeStatus(
   if (complete && first && second) {
     if (tied) return `Match tied — ${first.runs} each`;
     if (winner === second.battingSide) {
-      const wicketsLeft = (match.rules.playersPerSide - 1) - second.wickets;
+      const wicketsLeft = Math.max(1, wicketsToEnd(match, second.battingSide) - second.wickets);
       const ballsLeft = ballsInInnings(match.rules) - second.legalBalls;
       return `${name(winner)} win by ${wicketsLeft} wicket${wicketsLeft === 1 ? "" : "s"}${
         ballsLeft > 0 ? ` with ${ballsLeft} ball${ballsLeft === 1 ? "" : "s"} to spare` : ""
@@ -735,11 +798,16 @@ export function availableBowlers(
   });
 }
 
-/** Batters who can come in: in the squad, not out, not already at the crease. */
+/** Batters who can come in: in the squad, not out, not already at the crease. Retired hurt may return. */
 export function availableBatters(match: CricketMatch, innings: InningsState) {
-  const used = new Set(innings.batting.filter((b) => b.out || b.retiredHurt).map((b) => b.playerId));
+  const out = new Set(innings.batting.filter((b) => b.out).map((b) => b.playerId));
+  const hurt = new Set(innings.batting.filter((b) => b.retiredHurt).map((b) => b.playerId));
   const atCrease = new Set([innings.strikerId, innings.nonStrikerId].filter(Boolean));
-  return match.sides[innings.battingSide].players.filter((p) => !used.has(p.id) && !atCrease.has(p.id));
+  // Retired hurt is not out: they may come back, and are listed last because they usually do not.
+  return match.sides[innings.battingSide].players
+    .filter((p) => !out.has(p.id) && !atCrease.has(p.id))
+    .map((p) => ({ ...p, retiredHurt: hurt.has(p.id) }))
+    .sort((a, b) => Number(a.retiredHurt) - Number(b.retiredHurt));
 }
 
 /** The over in progress, for the strip of balls above the scoring buttons. */

@@ -16,19 +16,36 @@
   --muted: #5b6471;
   --side-a: #1d5fd6;
   --side-a-soft: #e3ecfb;
-  --side-b: #d4500f;
+  --side-b: #bf460b;
   --side-b-soft: #fbe9df;
-  --accent: #0f7a4f;
-  --danger: #c2262e;
-  --live: #d92d20;
+  /* These sit as small text on their own ten-per-cent tint, so each is dark enough to pass there
+     (4.5:1), not only on white. */
+  --accent: #0b6844;
+  --danger: #b3202a;
+  --live: #c0261a;
+  /* Solid fills under white text. In the dark theme the side colours are lightened to be read *as*
+     text, which made white on top of them unreadable, so the fills are their own tokens. */
+  --side-a-fill: #1d5fd6;
+  --side-b-fill: #c2480c;
+  --accent-fill: #0b6844;
+  --danger-fill: #b3202a;
+  --gold: #8a5a00;
+  --gold-soft: #fdf0cf;
+  --silver: #4b5563;
+  --silver-soft: #e6e9ee;
+  --bronze: #8a3d12;
+  --bronze-soft: #f8e2d4;
+  --warn: #8a5300;
   /* Brand gradient (selections, main buttons) and one gradient per sport. */
-  --brand: #059669;
-  --brand-2: #0284c7;
+  --brand: #047857;
+  --brand-2: #0369a1;
+  --brand-ink: #047857;
+  --brand-ink-2: #0369a1;
   --badminton: #10b981;
   --badminton-2: #0ea5e9;
   --table_tennis: #f97316;
   --table_tennis-2: #e11d48;
-  --volleyball: #eab308;
+  --volleyball: #b7791f;
   --volleyball-2: #2563eb;
   --kabaddi: #f43f5e;
   --kabaddi-2: #7c3aed;
@@ -56,11 +73,25 @@
     --side-a-soft: #1a2740;
     --side-b: #f07a3e;
     --side-b-soft: #3a2316;
-    --accent: #34b37c;
-    --danger: #ef5a5f;
-    --live: #f04438;
-    --brand: #10b981;
-    --brand-2: #0ea5e9;
+    --accent: #3cc08a;
+    --danger: #ff7b80;
+    --live: #ff6f61;
+    --side-a-fill: #2b62c9;
+    --side-b-fill: #b8470f;
+    --accent-fill: #157a50;
+    --danger-fill: #c2303a;
+    --gold: #f2c867;
+    --gold-soft: #3a2d0e;
+    --silver: #c8d0db;
+    --silver-soft: #2b313b;
+    --bronze: #eda477;
+    --bronze-soft: #3b2214;
+    --warn: #f0b95a;
+    --brand: #0c8a63;
+    --brand-2: #0b76b0;
+    /* Lettering needs more light than a filled button does. */
+    --brand-ink: #34c997;
+    --brand-ink-2: #4db5ec;
     --tint: #0f2a24;
   }
 }
@@ -80,6 +111,11 @@
   --color-accent: var(--accent);
   --color-danger: var(--danger);
   --color-live: var(--live);
+  --color-side-a-fill: var(--side-a-fill);
+  --color-side-b-fill: var(--side-b-fill);
+  --color-accent-fill: var(--accent-fill);
+  --color-danger-fill: var(--danger-fill);
+  --color-warn: var(--warn);
 }
 
 body {
@@ -226,6 +262,63 @@ input[type="checkbox"] {
   --sport-a: var(--athletics);
   --sport-b: var(--athletics-2);
 }
+/*
+ * The sport's colour on a small square, with its mark in white.
+ *
+ * Whole rows used to be filled with the gradient, so a screen offering eight sports was eight bright
+ * banners and no way to tell what mattered. The colour is now a badge beside the words.
+ */
+.sport-badge {
+  background-image: linear-gradient(140deg, color-mix(in srgb, var(--sport-a) 88%, #000), color-mix(in srgb, var(--sport-b) 88%, #000));
+  color: #fff;
+}
+.sport-pick {
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.sport-pick[aria-pressed="true"] {
+  border-color: var(--sport-a);
+  background: color-mix(in srgb, var(--sport-a) 9%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--sport-a);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.pill-live {
+  background: color-mix(in srgb, var(--live) 11%, var(--surface));
+  color: var(--live);
+}
+
+.place {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.place-1 { background: var(--gold-soft); color: var(--gold); }
+.place-2 { background: var(--silver-soft); color: var(--silver); }
+.place-3 { background: var(--bronze-soft); color: var(--bronze); }
+
+/* The result of a match or a tournament: who won it. */
+.winner-card {
+  border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+  background: linear-gradient(180deg, var(--gold-soft), var(--surface) 70%);
+}
+
 /* An unselected sport tile is pale; selecting it fills the gradient. */
 .sport-soft {
   background-image: linear-gradient(135deg, color-mix(in srgb, var(--sport-a) 14%, var(--surface)), color-mix(in srgb, var(--sport-b) 14%, var(--surface)));
@@ -233,7 +326,7 @@ input[type="checkbox"] {
 }
 
 .brand-text {
-  background-image: linear-gradient(135deg, var(--brand), var(--brand-2));
+  background-image: linear-gradient(135deg, var(--brand-ink), var(--brand-ink-2));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -542,3 +635,7 @@ main :is(section, [data-testid]) {
   color: var(--muted);
   font-size: 0.875rem;
 }
+
+/* Football's cards, in their own colours in either theme. */
+.card-yellow { border: 2px solid #c99a00; background: color-mix(in srgb, #f5c400 18%, var(--surface)); color: var(--gold); }
+.card-red { border: 2px solid var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }

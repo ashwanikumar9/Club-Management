@@ -19,7 +19,26 @@ export type GlyphName =
   | "chart"
   | "clock"
   | "pin"
-  | "chevron";
+  | "chevron"
+  | "back"
+  | "menu"
+  | "close"
+  | "bell"
+  | "edit"
+  | "mail"
+  | "card"
+  | "check"
+  | "warning"
+  | "undo"
+  | "coin"
+  | "shield"
+  | "shirt"
+  | "pulse"
+  | "target"
+  | "settings"
+  | "swap"
+  | "phone"
+  | "star";
 
 const PATHS: Record<GlyphName, React.ReactNode> = {
   // A plus, for starting something.
@@ -77,6 +96,58 @@ const PATHS: Record<GlyphName, React.ReactNode> = {
     </>
   ),
   chevron: <path d="m9 5 7 7-7 7" />,
+  back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16ZM10 21h4" />,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" />,
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m4 7 8 6 8-6" />
+    </>
+  ),
+  // A player's card: a portrait beside two lines.
+  card: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="8.5" cy="11" r="2" />
+      <path d="M5.5 16a3 3 0 0 1 6 0M14.5 10H18M14.5 14H18" />
+    </>
+  ),
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  warning: <path d="M12 4 2.8 19.5h18.4L12 4ZM12 10v4.5M12 17.2v.1" />,
+  undo: <path d="M4 9h10a5 5 0 0 1 0 10h-3M4 9l4-4M4 9l4 4" />,
+  coin: (
+    <>
+      <ellipse cx="12" cy="12" rx="8" ry="8" />
+      <path d="M9 9h6M9 12h6M9 9c5 0 5 5 0 5l4.5 3.5" />
+    </>
+  ),
+  shield: <path d="M12 3 5 6v5.5c0 4.5 3 7.7 7 9.5 4-1.8 7-5 7-9.5V6l-7-3Z" />,
+  shirt: <path d="M8 4 12 6l4-2 5 3.5-2.2 3.8L17 10.2V20H7v-9.8l-1.8 1.1L3 7.5 8 4Z" />,
+  pulse: <path d="M3 12h4l2.5-6 4 12L16 12h5" />,
+  target: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3.5" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 8h10M18 8h2M4 16h2M10 16h10" />
+      <circle cx="16" cy="8" r="2" />
+      <circle cx="8" cy="16" r="2" />
+    </>
+  ),
+  swap: <path d="M7 4v14M7 18l-3-3M7 18l3-3M17 20V6M17 6l-3 3M17 6l3 3" />,
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 18h2" />
+    </>
+  ),
+  star: <path d="m12 4 2.4 5 5.5.7-4 3.8 1 5.5-4.9-2.7L7.1 19l1-5.5-4-3.8 5.5-.7L12 4Z" />,
 };
 
 export function Glyph({ name, className = "h-[1.15em] w-[1.15em]" }: { name: GlyphName; className?: string }) {

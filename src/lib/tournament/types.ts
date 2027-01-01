@@ -157,6 +157,8 @@ export interface Tournament {
   structure: Structure;
   /** Times each pair meets in a league or group: 1, or 2 for home and away. Missing = 1. */
   legs?: 1 | 2;
+  /** The organiser ended the league with some pairs never having met, so the table as it stands is final. */
+  finishedEarly?: boolean;
   /** Teams per group that go through to the knockout (groups → knockout only). */
   qualifiersPerGroup: number;
   /** Knockout includes a third-place match between the semi-final losers. */

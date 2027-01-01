@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ErrorNote, StatusPill } from "@/components/Bits";
 import { use, useState } from "react";
 import { CricketMatchDetail, requiredRate } from "@/components/cricket/MatchDetail";
 import { CricketRulesEditor } from "@/components/cricket/RulesEditor";
@@ -14,35 +14,44 @@ import {
   availableBowlers,
   cricketState,
   currentOver,
-  lastUndoable,
 } from "@/lib/cricket/engine";
+import { KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
+import { withTieBreak } from "@/lib/match/tiebreak";
 import {
+  addCricketPlayer,
   changeCricketRules,
   closeCricketMatch,
   endInnings,
+  FREE_HIT_WICKETS,
   hasCricketAccess,
+  nextCricketUndo,
   recordBall,
   recordPenalty,
+  reopenCricketMatch,
   retireBatter,
   setBatters,
+  setCricketOutcome,
   setBowler,
   setMatchOfficials,
   setPlayerJersey,
   setToss,
   startCricketMatch,
   startNextInnings,
-  undoLastCricket,
+  stepBackCricket,
 } from "@/lib/cricket/mutations";
 import { describeCricketRules, runRate } from "@/lib/cricket/rules";
 import { battingLine, bowlingFigures } from "@/lib/cricket/summary";
 import {
   DISMISSAL_NAME,
+  EXTRA_NAME,
   type CricketMatch,
   type CricketSide,
   type DismissalKind,
   type ExtraKind,
 } from "@/lib/cricket/types";
 import { updateCricketMatch, useCricketMatch, useUser } from "@/lib/store";
+import { ScorersPanel, type Change } from "@/components/ScorersPanel";
+import { ScreenTop } from "@/components/scorer/ScreenTop";
 
 /**
  * Scoring a cricket match.
@@ -55,12 +64,13 @@ import { updateCricketMatch, useCricketMatch, useUser } from "@/lib/store";
  * the screen refuses to take a ball until it has been answered. That refusal is the feature: a ball
  * scored against the wrong striker is invisible until somebody checks the card at tea.
  */
-export function CricketScorer({ params }: { params: Promise<{ id: string }> }) {
+/** `viewing` is the public page: what everybody else sees, even for somebody who may score it. */
+export function CricketScorer({ params, viewing = false }: { params: Promise<{ id: string }>; viewing?: boolean }) {
   const { id } = use(params);
   const match = useCricketMatch(id);
   if (match === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
   if (match === null) return <MatchMissing sport="cricket" />;
-  return <Scorer match={match} />;
+  return <Scorer match={match} viewing={viewing} />;
 }
 
 type Panel = "runs" | "wicket" | "extra" | "more";
@@ -72,7 +82,7 @@ const PANEL_HINT: Record<Panel, string> = {
   more: "Penalty runs, a retirement, and ending the innings.",
 };
 
-function Scorer({ match }: { match: CricketMatch }) {
+function Scorer({ match, viewing }: { match: CricketMatch; viewing: boolean }) {
   const user = useUser();
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("runs");
@@ -81,12 +91,21 @@ function Scorer({ match }: { match: CricketMatch }) {
   const [outId, setOutId] = useState<string | undefined>();
   const [extra, setExtra] = useState<ExtraKind>("wide");
   const [extraRuns, setExtraRuns] = useState(0);
+  // A wicket can fall on a ball that also scored: a run out going for the second, or a stumping off a wide.
+  const [ranFirst, setRanFirst] = useState(0);
+  const [offExtra, setOffExtra] = useState<ExtraKind | undefined>();
+  const [newFaces, setNewFaces] = useState<boolean | undefined>();
   const [editingRules, setEditingRules] = useState(false);
   const [pickStriker, setPickStriker] = useState<string | undefined>();
 
   const state = cricketState(match);
   const innings = state.current;
-  const canScore = !!user && hasCricketAccess(match, user);
+  const allowed = !!user && hasCricketAccess(match, user);
+  const canScore = allowed && !viewing;
+  const change: Change = (mutation) => updateCricketMatch(match.id, mutation);
+  const knockout = useKnockoutMatch(match.tournament);
+  const undecided = knockout && state.tied && !match.tieBreak;
+  const names = { A: match.sides.A.name, B: match.sides.B.name };
   const per = match.rules.ballsPerOver;
 
   const run = (mutation: (m: CricketMatch) => CricketMatch) => {
@@ -96,6 +115,9 @@ function Scorer({ match }: { match: CricketMatch }) {
       setFielderId(undefined);
       setOutId(undefined);
       setExtraRuns(0);
+      setRanFirst(0);
+      setOffExtra(undefined);
+      setNewFaces(undefined);
       setPickStriker(undefined);
       setPanel("runs");
     }
@@ -111,6 +133,8 @@ function Scorer({ match }: { match: CricketMatch }) {
   const bowlerCard = innings?.bowling.find((c) => c.playerId === innings.bowlerId);
   const over = innings ? currentOver(innings) : null;
 
+  const strikerName = nameOf(innings?.strikerId);
+
   /** What to tap next. A scorer new to the app should never have to guess. */
   const step = (() => {
     if (!canScore || match.status === "closed") return null;
@@ -121,29 +145,47 @@ function Scorer({ match }: { match: CricketMatch }) {
     }
     if (!innings) return null;
     if (innings.closed) {
-      if (state.complete) return "The match is decided — close it to record the result.";
+      if (state.complete) {
+        return undecided
+          ? "The scores are level and this is a knockout. Say who goes through, then close the match."
+          : "The match is decided. Close it to record the result.";
+      }
       return match.innings < 2
         ? `Innings over. Tap Start second innings — ${state.target} to win.`
         : "Close the match to record the result.";
     }
-    if (!innings.strikerId || !innings.nonStrikerId) {
-      return innings.wickets === 0 && !innings.strikerId
-        ? "Tap the two opening batters, striker first."
+    if (innings.needsBatter) {
+      return !innings.strikerId && !innings.nonStrikerId
+        ? "Tap the two batters, the one facing first."
         : "Tap the batter coming in.";
     }
     if (!innings.bowlerId) return "Tap who is bowling this over.";
-    if (innings.freeHit) return "Free hit — only a run out can dismiss the batter on this ball.";
+    if (innings.freeHit) return "Free hit. Only a run out can dismiss the batter on this ball.";
+    if (innings.alone) return `${strikerName} bats on alone. Tap the runs off each ball.`;
     return "Tap the runs off each ball. Extras and wickets have their own tabs.";
   })();
 
-  const needBatters = !!innings && !innings.closed && (!innings.strikerId || !innings.nonStrikerId);
-  const needBowler = !!innings && !innings.closed && !!innings.strikerId && !innings.bowlerId;
-  const canBall = !!innings && !innings.closed && !!innings.strikerId && !!innings.bowlerId;
+  const live = match.status === "live";
+  const needBatters = live && !!innings?.needsBatter;
+  const needBowler = live && !!innings && !innings.closed && !needBatters && !innings.bowlerId;
+  const canBall = live && !!innings && !innings.closed && !needBatters && !!innings.strikerId && !!innings.bowlerId;
+  const waiting = innings ? availableBatters(match, innings) : [];
+
+  const pairNeeded = !!innings && !innings.strikerId && !innings.nonStrikerId;
+  // The engine leaves the empty place at the end the wicket fell, which is where the new batter goes.
+  const newComerFaces = newFaces ?? !innings?.strikerId;
+
+  /** A change that is not a step in the match, so the panel and what was half-filled stay as they are. */
+  const keep = (mutation: (m: CricketMatch) => CricketMatch) => {
+    const message = updateCricketMatch(match.id, mutation);
+    setError(message);
+    return !message;
+  };
 
   const ball = (input: Parameters<typeof recordBall>[2]) =>
     run((m) => recordBall(m, user!, input).match);
 
-  const undoId = lastUndoable(match.events);
+  const undo = canScore ? nextCricketUndo(match) : null;
 
   // Shown only when it says more than the scoreboard does.
   const statusLine = (() => {
@@ -156,29 +198,36 @@ function Scorer({ match }: { match: CricketMatch }) {
 
   return (
     <section className="space-y-4 pb-10">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-sm text-muted">Cricket{match.venue ? ` · ${match.venue}` : ""}</h1>
-        {canScore && (
-          <Link href={`/cricket/${match.id}`} className="text-sm font-medium text-side-a">
-            Public view →
-          </Link>
-        )}
-      </div>
+      <ScreenTop sport="Cricket" venue={match.venue} base={`/cricket/${match.id}`} allowed={!!allowed} viewing={viewing} />
 
       {/* The scoreboard: the score, the overs, who is in and who is bowling. Everything a
           spectator glances at, in the order they glance at it. */}
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center justify-between text-xs text-muted">
           <span data-testid="cricket-innings">
-            {innings ? `${match.sides[innings.battingSide].name} batting` : "Not started"}
-            {match.innings > 1 ? " · 2nd innings" : ""}
+            {match.status === "closed"
+              ? "Result"
+              : innings
+                ? `${match.sides[innings.battingSide].name} batting${match.innings > 1 ? " · 2nd innings" : ""}`
+                : "Not started"}
           </span>
-          <span data-testid="cricket-status">
-            {match.status === "live" ? "● Live" : match.status === "closed" ? "Final" : "Not started"}
-          </span>
+          <StatusPill status={match.status} testid="cricket-status" />
         </div>
 
-        {innings && (
+        {/* Once there is a second innings, the first one's total is half the story. When it is all over
+            both are shown alike, and the run rate goes: nobody needs the rate of a finished match. */}
+        {match.status === "closed"
+          ? state.innings.map((i) => <InningsTotal key={i.battingSide} name={match.sides[i.battingSide].name} side={i.battingSide} innings={i} final />)
+          : match.innings > 1 &&
+            state.innings[0] && (
+              <InningsTotal
+                name={match.sides[state.innings[0].battingSide].name}
+                side={state.innings[0].battingSide}
+                innings={state.innings[0]}
+              />
+            )}
+
+        {innings && match.status !== "closed" && (
           <div className="mt-2 flex items-end gap-3">
             <span className="text-3xl font-bold tabular-nums" data-testid="cricket-score">
               {innings.runs}/{innings.wickets}
@@ -208,8 +257,9 @@ function Scorer({ match }: { match: CricketMatch }) {
             {statusLine}
           </p>
         )}
+        <TieBreakLine names={names} tieBreak={state.tied ? match.tieBreak : undefined} />
 
-        {innings && !innings.closed && (
+        {innings && !innings.closed && (innings.strikerId || innings.nonStrikerId) && (
           <div className="mt-3 space-y-1 border-t border-border pt-3 text-sm">
             <div className="flex justify-between" data-testid="at-crease-striker">
               <span>
@@ -219,7 +269,7 @@ function Scorer({ match }: { match: CricketMatch }) {
               <span className="tabular-nums text-muted">{strikerCard ? battingLine(strikerCard) : "—"}</span>
             </div>
             <div className="flex justify-between text-muted" data-testid="at-crease-non-striker">
-              <span className="pl-4">{nameOf(innings.nonStrikerId)}</span>
+              <span className="pl-4">{innings.alone ? "Batting alone" : nameOf(innings.nonStrikerId)}</span>
               <span className="tabular-nums">{nonStrikerCard ? battingLine(nonStrikerCard) : "—"}</span>
             </div>
             <div className="flex justify-between border-t border-border pt-1 text-muted" data-testid="current-bowler">
@@ -240,7 +290,7 @@ function Scorer({ match }: { match: CricketMatch }) {
                 // rendering slip, and a scorer counting the over needs all six to look alike.
                 className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-2 text-xs font-bold ${
                   b.includes("W")
-                    ? "border-red-200 bg-red-100 text-red-700"
+                    ? "border-danger/30 bg-danger/15 text-danger"
                     : b === "4" || b === "6"
                       ? "border-accent/30 bg-accent/15 text-accent"
                       : b.startsWith("wd") || b.startsWith("nb")
@@ -312,9 +362,9 @@ function Scorer({ match }: { match: CricketMatch }) {
       </div>
 
       {canScore && step && <NextStep>{step}</NextStep>}
-      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-      {!canScore && (
+      {!allowed && !viewing && (
         <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted">
           You can watch, but you do not have scoring access.
         </p>
@@ -355,7 +405,8 @@ function Scorer({ match }: { match: CricketMatch }) {
           <ControlButton
             testid="start-match"
             label="Start match"
-            confirm="Tap again to start"
+            tone="primary"
+            confirm="start"
             disabled={!match.toss}
             onClick={() => run((m) => startCricketMatch(m, user!))}
           />
@@ -366,36 +417,79 @@ function Scorer({ match }: { match: CricketMatch }) {
           to take a ball — so there is never a moment where both are possible. */}
       {canScore && needBatters && innings && (
         <div className="rounded-2xl border border-border bg-surface p-4" data-testid="batters-panel">
-          <h2 className="font-semibold">{!innings.strikerId && !innings.nonStrikerId ? "Opening pair" : "Next batter"}</h2>
+          <h2 className="font-semibold">{pairNeeded ? (innings.batting.some((c) => c.batted) ? "New pair" : "Opening pair") : "Next batter"}</h2>
           <p className="mt-0.5 text-xs text-muted">
-            {!innings.strikerId && !innings.nonStrikerId
-              ? "Tap the striker, then the non-striker."
-              : "Tap the batter coming to the crease."}
+            {pairNeeded
+              ? "Tap the one facing the first ball, then the other."
+              : waiting.length > 0
+                ? "Tap the batter coming to the crease."
+                : "Everyone named has batted. Add another name, or end the innings."}
           </p>
+          {waiting.some((p) => p.retiredHurt) && (
+            <p className="mt-1 text-xs text-muted">
+              {waiting.filter((p) => p.retiredHurt).map((p) => p.name).join(", ")} retired hurt and can come back in.
+            </p>
+          )}
+          {/* After a run out either batter can be at either end, and only the scorer saw which. */}
+          {!pairNeeded && waiting.length > 0 && (
+            <div className="mt-3">
+              <p className="text-xs font-semibold">Who faces the next ball</p>
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                {[true, false].map((fresh) => (
+                  <button
+                    key={String(fresh)}
+                    type="button"
+                    aria-pressed={newComerFaces === fresh}
+                    onClick={() => setNewFaces(fresh)}
+                    data-testid={fresh ? "faces-new" : "faces-other"}
+                    className={`rounded-xl border px-3 py-2 text-sm font-semibold ${newComerFaces === fresh ? "opt-on" : "border-border"}`}
+                  >
+                    {fresh ? "The new batter" : nameOf(innings.strikerId ?? innings.nonStrikerId)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="mt-2">
             <JerseyPicker
-              players={availableBatters(match, innings)}
+              players={waiting}
               selected={pickStriker}
               label="Batters"
               testid="batter-pick"
-              side="a"
+              side={innings.battingSide === "A" ? "a" : "b"}
               onPick={(id) => {
-                if (!id) return;
-                if (!innings.strikerId && !innings.nonStrikerId) {
+                if (!id) return setPickStriker(undefined);
+                if (pairNeeded) {
                   if (!pickStriker) setPickStriker(id);
                   else run((m) => setBatters(m, user!, pickStriker, id));
-                } else if (!innings.strikerId) {
-                  run((m) => setBatters(m, user!, id, innings.nonStrikerId));
-                } else {
-                  run((m) => setBatters(m, user!, innings.strikerId!, id));
+                  return;
                 }
+                const other = (innings.strikerId ?? innings.nonStrikerId)!;
+                run((m) => (newComerFaces ? setBatters(m, user!, id, other) : setBatters(m, user!, other, id)));
               }}
             />
           </div>
           {pickStriker && (
             <p className="mt-2 text-xs text-muted" data-testid="striker-chosen">
-              {nameOf(pickStriker)} on strike. Now tap the non-striker.
+              {nameOf(pickStriker)} faces first. Now tap the other batter.
             </p>
+          )}
+          <AddPlayer
+            key={`bat-${batters.length}`}
+            team={match.sides[innings.battingSide].name}
+            onAdd={(name, jersey) => keep((m) => addCricketPlayer(m, user!, innings.battingSide, name, jersey))}
+          />
+          {innings.wickets > 0 && (
+            <div className="mt-3">
+              <ControlButton
+                testid="all-out"
+                label="All out"
+                hint="Nobody else is going to bat. Ends the innings."
+                tone={waiting.length === 0 ? "primary" : "plain"}
+                confirm="end the innings, all out"
+                onClick={() => run((m) => endInnings(m, user!, "all_out"))}
+              />
+            </div>
           )}
         </div>
       )}
@@ -412,6 +506,7 @@ function Scorer({ match }: { match: CricketMatch }) {
                   disabled={!!b.reason}
                   onClick={() => run((m) => setBowler(m, user!, b.playerId))}
                   data-testid={`bowler-${b.playerId}`}
+                  aria-label={`${b.name}${b.jersey ? `, shirt ${b.jersey}` : ""}${b.reason ? `, ${b.reason}` : ""}`}
                   className={`flex w-full items-baseline justify-between rounded-lg border px-3 py-2 text-left text-sm ${
                     b.reason ? "border-border text-muted opacity-50" : "border-border font-semibold"
                   }`}
@@ -430,6 +525,11 @@ function Scorer({ match }: { match: CricketMatch }) {
               </li>
             ))}
           </ul>
+          <AddPlayer
+            key={`bowl-${fielders.length}`}
+            team={match.sides[innings.bowlingSide].name}
+            onAdd={(name, jersey) => keep((m) => addCricketPlayer(m, user!, innings.bowlingSide, name, jersey))}
+          />
         </div>
       )}
 
@@ -487,7 +587,7 @@ function Scorer({ match }: { match: CricketMatch }) {
                 type="button"
                 onClick={() => setPanel("wicket")}
                 data-testid="open-wicket"
-                className="rounded-xl border border-red-300 bg-red-50 py-3 text-sm font-bold text-red-700"
+                className="rounded-xl border border-danger/40 bg-danger/10 py-3 text-sm font-bold text-danger"
               >
                 Out
               </button>
@@ -579,15 +679,21 @@ function Scorer({ match }: { match: CricketMatch }) {
                       "hit_wicket",
                       "obstructing",
                       "hit_twice",
-                      "timed_out",
                     ] as DismissalKind[]
-                  ).map((k) => (
+                  )
+                    .filter((k) => !innings.freeHit || FREE_HIT_WICKETS.includes(k))
+                    .map((k) => (
                     <button
                       key={k}
                       type="button"
-                      onClick={() => setHow(k)}
+                      onClick={() => {
+                        setHow(k);
+                        setRanFirst(0);
+                        setOffExtra(undefined);
+                      }}
+                      aria-pressed={how === k}
                       data-testid={`how-${k}`}
-                      className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                      className={`min-h-9 rounded-full border px-3 text-xs font-semibold ${
                         how === k ? "border-accent bg-accent/10 text-accent" : "border-border"
                       }`}
                     >
@@ -598,7 +704,7 @@ function Scorer({ match }: { match: CricketMatch }) {
               </div>
 
               {/* A run-out can take either batter, so it is the one dismissal that has to ask. */}
-              {how === "run_out" && (
+              {["run_out", "obstructing"].includes(how) && !innings.alone && (
                 <div>
                   <p className="text-xs font-semibold">Who is out</p>
                   <div className="mt-1 flex gap-2">
@@ -608,11 +714,52 @@ function Scorer({ match }: { match: CricketMatch }) {
                         type="button"
                         onClick={() => setOutId(id)}
                         data-testid={`out-${id}`}
+                        aria-pressed={(outId ?? innings.strikerId) === id}
                         className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold ${
-                          outId === id ? "border-accent bg-accent/10 text-accent" : "border-border"
+                          (outId ?? innings.strikerId) === id ? "border-accent bg-accent/10 text-accent" : "border-border"
                         }`}
                       >
                         {nameOf(id)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {["run_out", "obstructing"].includes(how) && (
+                <div>
+                  <p className="text-xs font-semibold">Runs completed before the wicket</p>
+                  <div className="mt-1 grid grid-cols-4 gap-2">
+                    {[0, 1, 2, 3].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={ranFirst === n}
+                        onClick={() => setRanFirst(n)}
+                        data-testid={`ran-${n}`}
+                        className={`rounded-xl border py-2 text-sm font-bold tabular-nums ${ranFirst === n ? "border-accent bg-accent/10 text-accent" : "border-border"}`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {offChoices(how).length > 0 && (
+                <div>
+                  <p className="text-xs font-semibold">The ball was</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {[undefined, ...offChoices(how)].map((k) => (
+                      <button
+                        key={k ?? "fair"}
+                        type="button"
+                        aria-pressed={offExtra === k}
+                        onClick={() => setOffExtra(k)}
+                        data-testid={`off-${k ?? "fair"}`}
+                        className={`min-h-9 rounded-full border px-3 text-xs font-semibold ${offExtra === k ? "border-accent bg-accent/10 text-accent" : "border-border"}`}
+                      >
+                        {k ? EXTRA_NAME[k] : "An ordinary ball"}
                       </button>
                     ))}
                   </div>
@@ -640,12 +787,16 @@ function Scorer({ match }: { match: CricketMatch }) {
               <ControlButton
                 testid="record-wicket"
                 label={`Record ${DISMISSAL_NAME[how].toLowerCase()}`}
-                confirm="Tap again to record the wicket"
+                confirm="record the wicket"
                 onClick={() =>
                   ball({
+                    // Runs off the bat unless the ball was a wide or a bye, where nobody hit it.
+                    batRuns: !offExtra || offExtra === "no_ball" ? ranFirst : 0,
+                    extraRuns: offExtra && offExtra !== "no_ball" ? ranFirst : 0,
+                    extra: offExtra,
                     wicket: {
                       how,
-                      playerId: how === "run_out" ? (outId ?? innings.strikerId) : undefined,
+                      playerId: ["run_out", "obstructing"].includes(how) ? (outId ?? innings.strikerId) : undefined,
                       fielderId,
                     },
                   })
@@ -658,18 +809,29 @@ function Scorer({ match }: { match: CricketMatch }) {
             <div className="mt-3 space-y-3" data-testid="more-panel">
               <div>
                 <p className="text-xs font-semibold">Penalty runs</p>
+                <p className="text-[11px] text-muted">
+                  Given by the umpire. Runs to the fielding side count in their own innings.
+                </p>
                 <div className="mt-1 flex gap-2">
                   {(["A", "B"] as CricketSide[]).map((s) => (
                     <ControlButton
                       key={s}
                       testid={`penalty-${s}`}
                       label={`5 to ${match.sides[s].name}`}
-                      confirm="Tap again to award"
+                      confirm="award"
                       onClick={() => run((m) => recordPenalty(m, user!, s, 5))}
                     />
                   ))}
                 </div>
               </div>
+              {!innings.alone && (
+                <ControlButton
+                  testid="swap-strike"
+                  label={`Put ${nameOf(innings.nonStrikerId)} on strike`}
+                  hint="For when the wrong batter is shown facing."
+                  onClick={() => run((m) => setBatters(m, user!, innings.nonStrikerId!, innings.strikerId))}
+                />
+              )}
               <div>
                 <p className="text-xs font-semibold">Retire</p>
                 <div className="mt-1 space-y-1.5">
@@ -678,7 +840,8 @@ function Scorer({ match }: { match: CricketMatch }) {
                       key={id}
                       testid={`retire-${id}`}
                       label={`${nameOf(id)} retires hurt`}
-                      confirm="Tap again to retire"
+                      hint="They can come back in later."
+                      confirm="retire"
                       onClick={() => run((m) => retireBatter(m, user!, id!, false))}
                     />
                   ))}
@@ -687,23 +850,33 @@ function Scorer({ match }: { match: CricketMatch }) {
               <ControlButton
                 testid="end-innings"
                 label="End the innings"
-                confirm="Tap again to end it"
+                confirm="end it"
                 onClick={() => run((m) => endInnings(m, user!, "declared"))}
               />
             </div>
           )}
-
-          {undoId && (
-            <div className="mt-3 border-t border-border pt-3">
-              <ControlButton
-                testid="cricket-undo"
-                label="Undo the last entry"
-                confirm="Tap again to undo"
-                onClick={() => run((m) => undoLastCricket(m, undoId, user!))}
-              />
-            </div>
-          )}
         </div>
+      )}
+
+      {/* Undo sits outside the pad on purpose. The pad goes away whenever a batter, a bowler or the next
+          innings is being chosen, and that is exactly when a scorer sees the last ball was wrong. */}
+      {undo && (
+        <ControlButton
+          testid="cricket-undo"
+          label={`Undo ${undo}`}
+          confirm={`undo ${undo}`}
+          onClick={() => run((m) => stepBackCricket(m, user!))}
+        />
+      )}
+
+      {canScore && knockout && state.tied && (
+        <KnockoutDecider
+          sport="cricket"
+          names={names}
+          score={String(state.innings[0]?.runs ?? 0)}
+          tieBreak={match.tieBreak}
+          onChoose={(choice) => keep((m) => withTieBreak(m, user!, choice))}
+        />
       )}
 
       {/* Between the innings, and at the end. */}
@@ -719,7 +892,8 @@ function Scorer({ match }: { match: CricketMatch }) {
               <ControlButton
                 testid="start-second-innings"
                 label="Start second innings"
-                confirm="Tap again to start"
+                tone="primary"
+                confirm="start"
                 onClick={() => run((m) => startNextInnings(m, user!))}
               />
             </>
@@ -730,7 +904,10 @@ function Scorer({ match }: { match: CricketMatch }) {
               <ControlButton
                 testid="close-match"
                 label="Close the match"
-                confirm="Tap again to close"
+                hint={undecided ? "Say who goes through first, just above." : "Writes the result into every player\u2019s record."}
+                tone="primary"
+                disabled={undecided}
+                confirm="close"
                 onClick={() => run((m) => closeCricketMatch(m, user!))}
               />
             </>
@@ -738,7 +915,105 @@ function Scorer({ match }: { match: CricketMatch }) {
         </div>
       )}
 
+      {canScore && match.status !== "closed" && !innings?.closed && (
+        <NotPlayedOut
+          names={names}
+          started={match.events.length > 0}
+          onEnd={(o) => run((m) => setCricketOutcome(m, user!, o))}
+        />
+      )}
+      {canScore && user === match.organiser && match.status === "closed" && (
+        <ReopenMatch onReopen={() => run((m) => reopenCricketMatch(m, user!))} />
+      )}
+
+      {allowed && !viewing && user && (
+        <details className="rounded-2xl border border-border bg-surface p-4" data-testid="who-can-score">
+          <summary className="cursor-pointer text-sm font-semibold">Who can score this</summary>
+          <div className="mt-2">
+            <ScorersPanel bare match={match} user={user} collection="cricket" change={change} />
+          </div>
+        </details>
+      )}
+
       <CricketMatchDetail match={match} />
     </section>
+  );
+}
+
+/** What kind of ball a wicket can also have fallen on, by how the batter was out. */
+function offChoices(how: DismissalKind): ExtraKind[] {
+  if (how === "run_out") return ["wide", "no_ball", "bye", "leg_bye"];
+  if (how === "stumped" || how === "hit_wicket") return ["wide"];
+  if (how === "obstructing") return ["wide", "no_ball"];
+  return [];
+}
+
+/** A name typed in as the player walks out, for a side whose squad was not entered. */
+function AddPlayer({ team, onAdd }: { team: string; onAdd: (name: string, jersey: string) => boolean }) {
+  const [name, setName] = useState("");
+  const [jersey, setJersey] = useState("");
+  return (
+    <form
+      className="mt-3 border-t border-border pt-3"
+      data-testid="add-player"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (onAdd(name, jersey)) {
+          setName("");
+          setJersey("");
+        }
+      }}
+    >
+      <p className="text-xs font-semibold">Not on the list? Add them to {team}</p>
+      <div className="mt-1 flex gap-2">
+        <input
+          value={jersey}
+          onChange={(e) => setJersey(e.target.value)}
+          placeholder="#"
+          aria-label="Shirt number"
+          inputMode="numeric"
+          data-testid="add-player-number"
+          className="w-14 shrink-0 text-center"
+        />
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name"
+          aria-label="Player name"
+          data-testid="add-player-name"
+          className="min-w-0 flex-1"
+        />
+        <button type="submit" data-testid="add-player-save" className="shrink-0 rounded-lg border border-border px-3 text-sm font-semibold">
+          Add
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** One side's innings as a line: who, how many, in how long. */
+function InningsTotal({
+  name,
+  side,
+  innings,
+  final = false,
+}: {
+  name: string;
+  side: CricketSide;
+  innings: { runs: number; wickets: number; overs: string };
+  final?: boolean;
+}) {
+  return (
+    <div
+      data-testid={`innings-total-${side}`}
+      className={`mt-2 flex items-center gap-2 ${final ? "" : "text-sm text-muted"}`}
+    >
+      <span className={`w-1 rounded ${final ? "h-6" : "h-4"} ${side === "A" ? "bg-side-a" : "bg-side-b"}`} />
+      <span className={final ? "font-bold" : "font-medium"}>{name}</span>
+      <span className={`ml-auto tabular-nums ${final ? "text-2xl font-bold" : "font-semibold"}`}>
+        {innings.runs}/{innings.wickets}
+      </span>
+      <span className="w-12 text-right text-xs tabular-nums text-muted">({innings.overs})</span>
+    </div>
   );
 }

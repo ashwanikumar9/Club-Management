@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { RulesFields } from "@/components/RulesFields";
@@ -17,7 +18,7 @@ import { TEMPLATES, type TournamentTemplate } from "@/lib/tournament/presets";
 import { OFFICIAL_RANKING, RANKINGS, type RankingKey } from "@/lib/tournament/ranking";
 import type { Structure } from "@/lib/tournament/types";
 import { saveTournament, useUser } from "@/lib/store";
-import { isRallySport, type AnySport } from "@/lib/sports";
+import { ALL_SPORTS, isHeadToHead, isRallySport, type AnySport } from "@/lib/sports";
 import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
 import { KhoKhoRulesEditor } from "@/components/khokho/RulesEditor";
@@ -41,8 +42,10 @@ export const STRUCTURES: { key: Structure; title: string; text: string }[] = [
 export function rankingChoices(sport: AnySport | undefined): RankingKey[] {
   // Neither kabaddi nor kho-kho has an official group-ranking regulation at this level, so only the
   // organiser's own points are offered rather than a borrowed racket-sport rule.
-  if (!sport || !isRallySport(sport)) return ["custom"];
-  return [OFFICIAL_RANKING[sport], "custom"];
+  // Football and cricket do have a table everyone knows, and it has to be on the list: without it, tapping
+  // "Custom" once could never be undone.
+  if (!sport) return ["custom"];
+  return [...new Set<RankingKey>([OFFICIAL_RANKING[sport], "custom"])];
 }
 
 export function TournamentForm() {
@@ -119,6 +122,7 @@ export function TournamentForm() {
     setRanking(s.ranking);
     setWin(String(s.points.win));
     setLoss(String(s.points.loss));
+    setDraw(String(s.points.draw ?? 1));
     setThirdPlace(s.thirdPlace);
     setLegs(s.legs);
     if (s.team) setFormat("team");
@@ -133,8 +137,13 @@ export function TournamentForm() {
     const points = canDraw
       ? { win: Number(win), draw: Number(draw), loss: Number(loss) }
       : { win: Number(win), loss: Number(loss) };
-    if (ranking === "custom" && (!Number.isInteger(points.win) || !Number.isInteger(points.loss) || points.win <= points.loss)) {
+    const ownPoints = ranking === "custom" || ranking === "football" || ranking === "cricket";
+    if (structure !== "knockout" && ownPoints && (!Number.isInteger(points.win) || !Number.isInteger(points.loss) || points.win <= points.loss)) {
       setError("Points for a win must be a whole number higher than points for a loss.");
+      return;
+    }
+    if (structure !== "knockout" && ownPoints && canDraw && (!Number.isInteger(Number(draw)) || Number(draw) > points.win || Number(draw) < points.loss)) {
+      setError("Points for a draw must be a whole number between a loss and a win.");
       return;
     }
     try {
@@ -146,7 +155,7 @@ export function TournamentForm() {
         startDate,
         organiser: user!,
         rules,
-        points: ranking === "custom" ? points : { win: 2, loss: 0 },
+        points: ownPoints ? points : { win: 2, loss: 0 },
         ranking,
         legs: structure === "knockout" ? 1 : legs,
         structure,
@@ -210,7 +219,14 @@ export function TournamentForm() {
 
       {step === 1 && (
         <>
-          <SportPicker value={sport} onChange={chooseSport} />
+          <SportPicker value={sport} onChange={chooseSport} sports={ALL_SPORTS.filter(isHeadToHead)} />
+          <p className="text-xs text-muted">
+            Running athletics? A race has no fixtures between two sides, so make a{" "}
+            <Link href="/meets/new" className="font-medium text-side-a underline underline-offset-2">
+              sports meet
+            </Link>{" "}
+            instead.
+          </p>
           <section className="space-y-2">
             <h2 className="font-semibold">Start from a template</h2>
             <div className="grid grid-cols-2 gap-2">
@@ -240,7 +256,7 @@ export function TournamentForm() {
         <section className="space-y-3 rounded-2xl border border-border bg-surface p-4">
           <label className="block">
             <span className="mb-1 block text-sm font-medium">Tournament name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Inter-College Sports Meet 2026" autoFocus />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Inter-College Sports Meet" autoFocus />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
@@ -375,7 +391,7 @@ export function TournamentForm() {
               <p className="text-xs text-muted">
                 {RANKINGS[ranking].points} {RANKINGS[ranking].order}.
               </p>
-              {(ranking === "custom" || ranking === "football") && (
+              {(ranking === "custom" || ranking === "football" || ranking === "cricket") && (
                 <div className={`grid gap-3 ${canDraw ? "grid-cols-3" : "grid-cols-2"}`}>
                   <label className="block">
                     <span className="mb-1 block text-sm font-medium">Win</span>

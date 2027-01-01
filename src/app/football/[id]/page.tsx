@@ -2,13 +2,13 @@ import { Suspense } from "react";
 import { FootballScorer } from "./score/FootballScorer";
 
 /**
- * The public view. The same component: it hides every control from someone without scoring access,
- * so a spectator sees the scoreboard, the result and the commentary feed and nothing else.
+ * The public view: the scorer's own component with every control left out, whoever is looking. Somebody
+ * who may score it gets a link across.
  */
 export default function FootballMatchPage({ params }: PageProps<"/football/[id]">) {
   return (
     <Suspense fallback={<p className="py-10 text-center text-muted">Loading…</p>}>
-      <FootballScorer params={params} />
+      <FootballScorer params={params} viewing />
     </Suspense>
   );
 }

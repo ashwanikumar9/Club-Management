@@ -13,10 +13,10 @@ const SPORT_LABEL: Record<string, string> = {
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 
 const FORM_COLOUR: Record<FormResult, string> = {
-  W: "bg-emerald-600",
-  L: "bg-red-500",
+  W: "bg-accent-fill",
+  L: "bg-danger-fill",
   // A draw is its own outcome, not a pale loss: kabaddi ties outside knockouts.
-  D: "bg-muted",
+  D: "bg-[#5b6471]",
 };
 
 function Form({ form }: { form: FormResult[] }) {

@@ -117,7 +117,9 @@ test("a signed-in stranger can read a cricket match but not score it", async ({ 
   // They can follow the match: the scoreboard is public.
   await expect(strangerPage.getByTestId("cricket-score")).toBeVisible();
   await expect(strangerPage.locator(`text=${teamA}`).first()).toBeVisible();
-  // But nothing is theirs to tap.
+  // But nothing is theirs to tap, there or on the scoring screen, which says why.
+  await expect(strangerPage.getByTestId("scoring-pad")).toHaveCount(0);
+  await strangerPage.goto(`/cricket/${id}/score`);
   await expect(strangerPage.locator("text=do not have scoring access")).toBeVisible();
   await expect(strangerPage.getByTestId("scoring-pad")).toHaveCount(0);
   await shot(strangerPage, "stranger");

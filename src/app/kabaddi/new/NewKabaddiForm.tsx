@@ -1,5 +1,7 @@
 "use client";
 
+import { SportHeading } from "@/components/SportGlyph";
+import { ErrorNote } from "@/components/Bits";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SquadDraftNumbers } from "@/components/players/SquadDraftNumbers";
@@ -75,7 +77,7 @@ export function NewKabaddiForm() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-bold tracking-tight">🤼 New kabaddi match</h1>
+      <SportHeading sport="kabaddi">New kabaddi match</SportHeading>
 
       <div className="space-y-2">
         <label className="block text-sm font-semibold">Teams</label>
@@ -133,7 +135,7 @@ export function NewKabaddiForm() {
         <KabaddiRulesEditor rules={rules} onChange={setRules} />
       </div>
 
-      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
       <button
         type="button"

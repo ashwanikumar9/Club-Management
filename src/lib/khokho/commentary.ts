@@ -138,7 +138,7 @@ function describeOut(match: KhoKhoMatch, turn: TurnState, result: OutResult): { 
           `${chaser} runs ${runner} down.`,
           `Touch! ${chaser} gets ${runner}.`,
           `${runner} is caught by ${chaser}.`,
-          `${chaser} chases ${runner} onto the pole and touches him.`,
+          `${chaser} chases ${runner} onto the pole and gets the touch.`,
         ],
         seed,
       ),

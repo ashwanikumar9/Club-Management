@@ -1,5 +1,7 @@
 "use client";
 
+import { SportBadge } from "@/components/SportGlyph";
+import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -12,7 +14,7 @@ import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { createMatch } from "@/lib/rally/mutations";
 import { validateRules } from "@/lib/rally/rules";
 import { sportFormats } from "@/lib/tournament/mutations";
-import { FORMAT_LABELS, SPORT_ICON, SPORT_LIST, SPORTS } from "@/lib/rally/sports";
+import { FORMAT_LABELS, SPORT_LIST, SPORTS } from "@/lib/rally/sports";
 import type { MatchFormat, RallyRules, SideKey, SportKey } from "@/lib/rally/types";
 import { saveMatch, useUser } from "@/lib/store";
 
@@ -39,13 +41,13 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 /** The team sports, which have squads and their own scorers, listed beside the rally sports. */
 const TEAM_SPORTS = [
-  { key: "kabaddi", href: "/kabaddi/new", icon: "🤼", name: "Kabaddi", hint: "Raid by raid · 7 a side" },
-  { key: "kho_kho", href: "/khokho/new", icon: "🏃", name: "Kho-kho", hint: "Turn by turn · 9 a side" },
-  { key: "football", href: "/football/new", icon: "⚽", name: "Football", hint: "Goals, cards and subs · 11 a side" },
-  { key: "cricket", href: "/cricket/new", icon: "🏏", name: "Cricket", hint: "Ball by ball · 11 a side" },
+  { key: "kabaddi", href: "/kabaddi/new", name: "Kabaddi", hint: "Raid by raid · 7 a side" },
+  { key: "kho_kho", href: "/khokho/new", name: "Kho-kho", hint: "Turn by turn · 9 a side" },
+  { key: "football", href: "/football/new", name: "Football", hint: "Goals, cards and subs · 11 a side" },
+  { key: "cricket", href: "/cricket/new", name: "Cricket", hint: "Ball by ball · 11 a side" },
   // Athletics is here because this is where people look for "a new thing to score", even though an
   // event is a field of athletes rather than a match between two sides.
-  { key: "athletics", href: "/athletics/new", icon: "🏃‍♀️", name: "Athletics", hint: "Track and field · times, distances, heights" },
+  { key: "athletics", href: "/athletics/new", name: "Athletics", hint: "Track and field · times, distances, heights" },
 ] as const;
 
 export function NewMatchForm() {
@@ -166,7 +168,7 @@ export function NewMatchForm() {
       />
 
       {step === 1 && (
-        <section className="grid gap-3">
+        <section className="grid gap-2 sm:grid-cols-2">
           {SPORT_LIST.map((s) => (
             <button
               key={s.key}
@@ -175,15 +177,14 @@ export function NewMatchForm() {
                 if (s.key !== sport) chooseSport(s.key);
                 setStep(2);
               }}
-              className={`sport-${s.key} sport-tile flex items-center gap-4 rounded-2xl p-4 text-left shadow-sm active:scale-[0.99]`}
+              className={`sport-${s.key} sport-pick flex items-center gap-4 rounded-2xl p-3 text-left active:scale-[0.99]`}
             >
-              <span className="text-4xl" aria-hidden>
-                {SPORT_ICON[s.key]}
-              </span>
-              <span>
+              <SportBadge sport={s.key} size="lg" />
+              <span className="min-w-0 flex-1">
                 <span className="block text-lg font-semibold">{s.name}</span>
                 <span className="block text-sm text-muted">{s.formats.map((f) => FORMAT_LABELS[f]).join(" · ")}</span>
               </span>
+              <Glyph name="chevron" className="h-5 w-5 shrink-0 text-muted" />
             </button>
           ))}
 
@@ -195,15 +196,14 @@ export function NewMatchForm() {
               key={s.href}
               href={s.href}
               data-testid={`sport-${s.key}`}
-              className={`sport-${s.key} sport-tile flex items-center gap-4 rounded-2xl p-4 text-left shadow-sm active:scale-[0.99]`}
+              className={`sport-${s.key} sport-pick flex items-center gap-4 rounded-2xl p-3 text-left active:scale-[0.99]`}
             >
-              <span className="text-4xl" aria-hidden>
-                {s.icon}
-              </span>
-              <span>
+              <SportBadge sport={s.key} size="lg" />
+              <span className="min-w-0 flex-1">
                 <span className="block text-lg font-semibold">{s.name}</span>
                 <span className="block text-sm text-muted">{s.hint}</span>
               </span>
+              <Glyph name="chevron" className="h-5 w-5 shrink-0 text-muted" />
             </Link>
           ))}
         </section>
@@ -308,14 +308,14 @@ export function NewMatchForm() {
                 <ul className="flex flex-wrap gap-2">
                   {scorers.map((s) => (
                     <li key={s} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
-                      {IDENTITY_ICON[identityKind(s)]} {s}
+                      <Glyph name={IDENTITY_ICON[identityKind(s)]} className="h-4 w-4" /> {s}
                       <button
                         type="button"
                         aria-label={`Remove ${s}`}
                         onClick={() => setScorers(scorers.filter((x) => x !== s))}
                         className="rounded-full px-2 text-muted"
                       >
-                        ✕
+                        <Glyph name="close" className="h-4 w-4" />
                       </button>
                     </li>
                   ))}

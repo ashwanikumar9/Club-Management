@@ -1,6 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { kabaddiResultText } from "@/lib/kabaddi/summary";
+import { withTieBreak } from "@/lib/match/tiebreak";
+import { KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
+import { ErrorNote, StatusPill } from "@/components/Bits";
 import { use, useEffect, useState } from "react";
 import { formatClock, matchClock } from "@/lib/kabaddi/clock";
 import { bonusAvailable, kabaddiState, otherSide } from "@/lib/kabaddi/engine";
@@ -17,6 +20,7 @@ import {
   closeKabaddiMatch,
   hasKabaddiAccess,
   nextHalf,
+  reopenKabaddiMatch,
   recordRaid,
   recordTechnical,
   setFirstRaider,
@@ -30,6 +34,9 @@ import {
 } from "@/lib/kabaddi/mutations";
 import type { KabaddiMatch, KabaddiSide } from "@/lib/kabaddi/types";
 import { updateKabaddiMatch, useKabaddiMatch, useUser } from "@/lib/store";
+import { Takeover } from "@/components/Takeover";
+import { ScorersPanel, type Change } from "@/components/ScorersPanel";
+import { ScreenTop } from "@/components/scorer/ScreenTop";
 
 /**
  * Scoring a kabaddi match.
@@ -39,15 +46,16 @@ import { updateKabaddiMatch, useKabaddiMatch, useUser } from "@/lib/store";
  * tackle was a super tackle, whether that raid caused an all out, whether the next raid is
  * do-or-die. A scorer at a noisy mat should be answering what they saw, not doing bookkeeping.
  */
-export function KabaddiScorer({ params }: { params: Promise<{ id: string }> }) {
+/** `viewing` is the public page: what everybody else sees, even for somebody who may score it. */
+export function KabaddiScorer({ params, viewing = false }: { params: Promise<{ id: string }>; viewing?: boolean }) {
   const { id } = use(params);
   const match = useKabaddiMatch(id);
   if (match === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
   if (match === null) return <MatchMissing sport="kabaddi" />;
-  return <Scorer match={match} />;
+  return <Scorer match={match} viewing={viewing} />;
 }
 
-function Scorer({ match }: { match: KabaddiMatch }) {
+function Scorer({ match, viewing }: { match: KabaddiMatch; viewing: boolean }) {
   const user = useUser();
   const [error, setError] = useState<string | null>(null);
   const [touches, setTouches] = useState(0);
@@ -55,6 +63,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
   const [raiderId, setRaiderId] = useState<string | undefined>();
   const [tacklerIds, setTacklerIds] = useState<string[]>([]);
   const [editingRules, setEditingRules] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   const state = kabaddiState(match);
   // What to tap next, so a volunteer handed the phone at the toss can follow the match unaided.
@@ -65,7 +74,9 @@ function Scorer({ match }: { match: KabaddiMatch }) {
         ? match.firstRaider
           ? "Tap Start match to begin the first half."
           : "Tap the team raiding first, then Start match."
-        : "Set the touches and bonus for this raid, tap the raider and any tacklers, then record how it ended.";
+        : state.nextIsDoOrDie
+          ? "Do-or-die: two empty raids in a row, so this one has to score or the raider is out."
+          : "Set the touches and bonus for this raid, tap the raider and any tacklers, then record how it ended.";
   const run = (mutation: (m: KabaddiMatch) => KabaddiMatch) => {
     const message = updateKabaddiMatch(match.id, mutation);
     setError(message);
@@ -77,33 +88,33 @@ function Scorer({ match }: { match: KabaddiMatch }) {
     }
   };
 
-  const canScore = user && hasKabaddiAccess(match, user);
+  const allowed = user && hasKabaddiAccess(match, user);
+  // One person scores at a time. Everybody else with access is offered the chance to take over, rather than
+  // a full set of buttons that each answer "somebody else is scoring".
+  const inControl = match.status !== "live" || match.activeScorer === user;
+  const canScore = allowed && !viewing && inControl;
+  const change: Change = (mutation) => updateKabaddiMatch(match.id, mutation);
+  const names = { A: match.sides.A.name, B: match.sides.B.name };
+  const knockout = useKnockoutMatch(match.tournament);
+  const level = state.leader === null;
+  const undecided = knockout && level && !match.tieBreak;
+  // Nothing touched, no bonus, and the raid has to score: "home safe" would be the wrong thing to offer.
+  const mustScore = state.nextIsDoOrDie && touches === 0 && !bonus;
   const raiding = state.nextRaider;
   const live = match.events.filter((e) => !e.undoneAt && !e.deletedAt).sort((a, b) => a.order - b.order);
   const lastId = live.at(-1)?.id;
 
   return (
     <section className="space-y-4 pb-10">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-sm text-muted">Kabaddi{match.venue ? ` · ${match.venue}` : ""}</h1>
-        {/* A spectator is already on the public view; the link is only useful to a scorer who
-            wants to see what everyone else sees. */}
-        {canScore && (
-          <Link href={`/kabaddi/${match.id}`} className="text-sm font-medium text-side-a">
-            Public view →
-          </Link>
-        )}
-      </div>
+      <ScreenTop sport="Kabaddi" venue={match.venue} base={`/kabaddi/${match.id}`} allowed={!!allowed} viewing={viewing} />
 
       {/* Scoreboard: score, who is on the mat, and whose raid it is. */}
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center justify-between text-xs text-muted">
           <span>
-            Half {match.half} of {match.rules.halves}
+            {match.status === "closed" ? "Full time" : `Half ${match.half} of ${match.rules.halves}`}
           </span>
-          <span data-testid="kabaddi-status">
-            {match.status === "live" ? "● Live" : match.status === "closed" ? "Final" : "Not started"}
-          </span>
+          <StatusPill status={match.status} testid="kabaddi-status" />
         </div>
         {(["A", "B"] as KabaddiSide[]).map((side) => (
           <div key={side} className="mt-2 flex items-center gap-2">
@@ -112,15 +123,25 @@ function Scorer({ match }: { match: KabaddiMatch }) {
             {raiding === side && match.status === "live" && (
               <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent">Raiding</span>
             )}
-            <span className="ml-auto text-xs text-muted" data-testid={`on-mat-${side}`}>
-              {state.onMat[side]} on mat
-            </span>
-            <span className="w-10 text-right text-2xl font-bold tabular-nums" data-testid={`score-${side}`}>
+            {match.status !== "closed" && (
+              <span className="ml-auto text-xs text-muted" data-testid={`on-mat-${side}`}>
+                {state.onMat[side]} on mat
+              </span>
+            )}
+            <span className="ml-auto w-10 text-right text-2xl font-bold tabular-nums" data-testid={`score-${side}`}>
               {state.score[side]}
             </span>
           </div>
         ))}
-        <MatchClock match={match} canScore={!!canScore} onToggle={() => run((m) => toggleKabaddiClock(m, user!))} />
+        {match.status === "closed" && (
+          <p className="mt-3 border-t border-border pt-3 text-sm font-semibold" data-testid="kabaddi-result">
+            {kabaddiResultText(match, state)}
+          </p>
+        )}
+        <TieBreakLine names={names} tieBreak={level ? match.tieBreak : undefined} />
+        {match.status !== "closed" && (
+          <MatchClock match={match} canScore={!!canScore} onToggle={() => run((m) => toggleKabaddiClock(m, user!))} />
+        )}
 
         {canScore && (
           <div className="mt-3 border-t border-border pt-3">
@@ -175,9 +196,10 @@ function Scorer({ match }: { match: KabaddiMatch }) {
 
       {canScore && kabaddiNextStep && <NextStep>{kabaddiNextStep}</NextStep>}
 
-      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {allowed && !viewing && user && <Takeover match={match} user={user} change={change} />}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-      {!canScore && <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted">You can watch, but you do not have scoring access.</p>}
+      {!allowed && !viewing && <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted">You can watch, but you do not have scoring access.</p>}
 
       {canScore && match.status === "scheduled" && (
         <div className="rounded-2xl border border-border bg-surface p-4">
@@ -237,14 +259,14 @@ function Scorer({ match }: { match: KabaddiMatch }) {
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">{match.sides[raiding].name} raiding</h2>
             {state.nextIsDoOrDie && (
-              <span data-testid="do-or-die" className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">
+              <span data-testid="do-or-die" className="rounded-full bg-danger/15 px-2.5 py-0.5 text-xs font-bold text-danger">
                 DO OR DIE
               </span>
             )}
           </div>
           <p className="mt-0.5 text-xs text-muted">
-            {state.onMat[otherSide(raiding)]} defender(s) on the mat
-            {state.onMat[otherSide(raiding)] <= match.rules.superTackleAt ? " · a tackle here is a super tackle" : ""}
+            {state.onMat[otherSide(raiding)]} defender{state.onMat[otherSide(raiding)] === 1 ? "" : "s"} on the mat
+            {state.onMat[otherSide(raiding)] <= match.rules.superTackleAt ? ". A tackle here is a super tackle." : ""}
           </p>
 
           <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Defenders touched</p>
@@ -294,7 +316,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
                 bonus ? "border-accent bg-accent/10" : "border-border"
               }`}
             >
-              {bonus ? "✓ Bonus taken" : "Bonus point"}
+              {bonus ? "Bonus taken" : "Bonus point"}
             </button>
           )}
 
@@ -305,7 +327,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
               data-testid="raider-safe"
               className="btn-grad rounded-xl py-3 text-sm font-semibold text-white"
             >
-              Raider home safe
+              {mustScore ? "Back with nothing: out" : "Raider home safe"}
             </button>
             <button
               type="button"
@@ -313,7 +335,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
               data-testid="raider-out"
               className="rounded-xl border-2 border-side-b py-3 text-sm font-semibold text-side-b"
             >
-              Raider out
+              {mustScore ? "Tackled: out" : "Raider out"}
             </button>
           </div>
 
@@ -322,7 +344,7 @@ function Scorer({ match }: { match: KabaddiMatch }) {
 
             {lastId && (
               <ControlButton
-                label="↶ Undo the last raid"
+                label="Undo the last raid"
                 hint="Takes back the raid just recorded, with its points and any players it revived."
                 onClick={() => run((m) => undoLastKabaddi(m, lastId, user!))}
                 testid="kabaddi-undo"
@@ -356,13 +378,40 @@ function Scorer({ match }: { match: KabaddiMatch }) {
 
             <ControlButton
               label="Close the match"
-              hint="Writes the result as it stands into every player's record. Nothing more can be scored after this."
-              confirm="close the match"
-              onClick={() => run((m) => closeKabaddiMatch(m, user!))}
+              hint={
+                undecided
+                  ? "The scores are level and this is a knockout, so you will be asked who goes through."
+                  : "Writes the result as it stands into every player's record."
+              }
+              confirm={undecided ? undefined : "close the match"}
+              onClick={() => (undecided ? setAsking(true) : run((m) => closeKabaddiMatch(m, user!)))}
               testid="close-kabaddi"
             />
           </div>
         </div>
+      )}
+
+      {canScore && knockout && level && (asking || match.tieBreak || match.status === "closed") && (
+        <KnockoutDecider
+          sport="kabaddi"
+          names={names}
+          score={`${state.score.A}–${state.score.B}`}
+          tieBreak={match.tieBreak}
+          onChoose={(choice) => run((m) => withTieBreak(m, user!, choice))}
+        />
+      )}
+      {canScore && match.status !== "closed" && (
+        <NotPlayedOut names={names} started={match.events.length > 0} onEnd={(o) => run((m) => closeKabaddiMatch(m, user!, o))} />
+      )}
+      {canScore && user === match.organiser && match.status === "closed" && <ReopenMatch onReopen={() => run((m) => reopenKabaddiMatch(m, user!))} />}
+
+      {allowed && !viewing && user && (
+        <details className="rounded-2xl border border-border bg-surface p-4" data-testid="who-can-score">
+          <summary className="cursor-pointer text-sm font-semibold">Who can score this</summary>
+          <div className="mt-2">
+            <ScorersPanel bare match={match} user={user} collection="kabaddi" change={change} />
+          </div>
+        </details>
       )}
 
       <KabaddiMatchDetail match={match} />

@@ -1,3 +1,4 @@
+import type { TakeoverRequest } from "../rally/types";
 import type { Officials } from "../officials";
 /**
  * Kho-kho: a turn-based chase, and the third scoring family in this app.
@@ -22,6 +23,7 @@ import type { Officials } from "../officials";
  * with seven on the field and no rulebook in the room.
  */
 import type { KhoKhoClockEvent } from "./clock";
+import type { TieBreak } from "../match/tiebreak";
 
 export type KhoKhoSide = "A" | "B";
 
@@ -188,13 +190,16 @@ export interface KhoKhoMatch {
   tossWonBy?: KhoKhoSide;
   /** The tournament fixture this match is played for, when it belongs to one. */
   tournament?: { id: string; fixtureId: string; label: string };
+  /** Who goes through when a knockout match finishes level. The score itself stays a draw. */
+  tieBreak?: TieBreak;
   /** Tournament entry on each side, so a points table can attribute the result. */
   entryIds?: Partial<Record<KhoKhoSide, string>>;
   schedule?: { date?: string; time?: string; court?: string };
   organiser: string;
   scorers: { user: string; addedBy: string; addedAt: string }[];
   activeScorer?: string;
-  scorerCode?: string;
+  /** Somebody waiting to take over from `activeScorer`. */
+  takeoverRequest?: TakeoverRequest;
   status: "scheduled" | "live" | "closed";
   /** Turn in play, 1-based across the match. Turn 1 and 2 are innings 1, turns 3 and 4 innings 2. */
   turn: number;

@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import { useState } from "react";
 import { clashesIfAdded } from "@/lib/tournament/clashes";
 import { knownReferees, parseReferees } from "@/lib/tournament/schedule";
@@ -36,8 +37,7 @@ export function runRounds(t: Tournament, action: (x: Tournament, data: Data) => 
       kabaddiMatches: r.kabaddi,
       khoKhoMatches: r.khokho,
       footballMatches: r.football, cricketMatches: r.cricket,
-      deleteMatches: r.deleteMatches,
-      deleteTies: r.deleteTies,
+      deleteDocs: r.deleteDocs,
     };
   });
 }
@@ -125,7 +125,7 @@ export function FixtureList({
             </div>
             {organiser && !isByeFixture(f) && (
               <button type="button" onClick={() => onEdit(f)} aria-label={`Edit ${fixtureLabel(t, f)}`} className="shrink-0 rounded-lg border border-border px-2 text-sm">
-                ✎
+                <Glyph name="edit" className="h-4 w-4" />
               </button>
             )}
           </li>
@@ -254,7 +254,10 @@ export function AddMatch({
       {wouldClash.length > 0 && (
         <ul className="mt-2 space-y-1 rounded-lg border border-danger/40 bg-danger/5 p-2 text-xs text-danger" data-testid="add-clash">
           {wouldClash.map((c) => (
-            <li key={c.kind}>⚠ {c.text}</li>
+            <li key={c.kind} className="flex gap-1.5">
+              <Glyph name="warning" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{c.text}</span>
+            </li>
           ))}
         </ul>
       )}

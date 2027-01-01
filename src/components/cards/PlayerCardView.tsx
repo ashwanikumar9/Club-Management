@@ -1,12 +1,12 @@
 "use client";
 
+import { SportGlyph } from "@/components/SportGlyph";
+import { Place } from "@/components/Bits";
 import Link from "next/link";
 import { ageOf, initials, profileSummary, type PlayerCard } from "@/lib/players/cards";
 import type { PlayerStats } from "@/lib/players/stats";
 
-import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
-
-const MEDAL = { 1: "🥇", 2: "🥈", 3: "🥉" } as const;
+import { SPORT_LABEL } from "@/lib/sports";
 
 /** A player's card: who they are, their sports and their record. Used on profiles and in the directory. */
 export function PlayerCardView({
@@ -33,7 +33,7 @@ export function PlayerCardView({
   const form = overall?.form ?? stats.form;
   const rate = played ? Math.round((won / played) * 100) : null;
   const body = (
-    <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+    <div className="overflow-hidden rounded-2xl border border-border bg-surface ">
       <div className="flex items-center gap-3 p-4">
         <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-accent/15 text-xl font-bold text-accent">{initials(card.name)}</span>
         <div className="min-w-0 flex-1">
@@ -46,11 +46,10 @@ export function PlayerCardView({
           </p>
         </div>
         {stats.medals.length > 0 && (
-          <span className="shrink-0 text-lg" aria-label={`${stats.medals.length} medals`}>
-            {stats.medals
-              .slice(0, 3)
-              .map((m) => MEDAL[m.place])
-              .join("")}
+          <span className="flex shrink-0 gap-1" role="img" aria-label={`${stats.medals.length} medal${stats.medals.length === 1 ? "" : "s"}`}>
+            {stats.medals.slice(0, 3).map((m, i) => (
+              <Place key={i} place={m.place} />
+            ))}
           </span>
         )}
       </div>
@@ -58,8 +57,8 @@ export function PlayerCardView({
         <ul className="space-y-1 px-4 pb-3">
           {card.sports.map((s) => (
             <li key={s} className="flex min-w-0 items-center gap-2 text-xs">
-              <span className={`sport-${s} sport-soft shrink-0 rounded-full border px-2 py-0.5 font-semibold`}>
-                {ANY_SPORT_ICON[s]} {SPORT_LABEL[s]}
+              <span className={`sport-${s} sport-soft inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-semibold`}>
+                <SportGlyph sport={s} className="h-3.5 w-3.5" /> {SPORT_LABEL[s]}
               </span>
               <span className="truncate text-muted">{profileSummary(card, s)}</span>
             </li>
@@ -83,11 +82,13 @@ export function PlayerCardView({
         <span className="mr-1">Form</span>
         {form.length === 0 && <span>No results yet</span>}
         {form.map((r, i) => (
-          <span key={i} className={`grid h-5 w-5 place-items-center rounded text-[10px] font-bold text-white ${r === "W" ? "bg-accent" : r === "D" ? "bg-muted" : "bg-danger"}`}>
+          <span key={i} className={`grid h-5 w-5 place-items-center rounded text-[10px] font-bold text-white ${r === "W" ? "bg-accent-fill" : r === "D" ? "bg-[#5b6471]" : "bg-danger-fill"}`}>
             {r}
           </span>
         ))}
-        {stats.live.length > 0 && <span className="ml-auto font-semibold text-live">● Playing now</span>}
+        {stats.live.length > 0 && <span className="pill pill-live ml-auto">
+            <span className="live-dot" aria-hidden="true" /> Playing now
+          </span>}
       </div>
     </div>
   );

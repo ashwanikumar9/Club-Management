@@ -1,8 +1,9 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { use, useState } from "react";
-import { MatchGate, Scoreboard, matchSubtitle, sideBg, useMatchView } from "@/components/match-ui";
+import { MatchGate, Scoreboard, matchSubtitle, sideFill, useMatchView } from "@/components/match-ui";
 import { describePoint, playerName } from "@/lib/rally/commentary";
 import { other, type MatchState, type PointResult } from "@/lib/rally/engine";
 import { OutcomePicker } from "@/components/OutcomePicker";
@@ -131,7 +132,7 @@ function InsertButtons({ match, onInsert, label = "Insert missed point here" }: 
               onInsert(side);
               (e.currentTarget.closest("details") as HTMLDetailsElement).open = false;
             }}
-            className={`rounded-lg py-2 text-sm font-semibold text-white ${sideBg[side]}`}
+            className={`rounded-lg py-2 text-sm font-semibold text-white ${sideFill[side]}`}
           >
             Point to {match.sides[side].name}
           </button>
@@ -168,7 +169,7 @@ function PointRow({
           type="button"
           title="Switch side"
           onClick={() => run((m) => editPoint(m, by, event.id, { side: other(event.side) }))}
-          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold text-white ${sideBg[event.side]}`}
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold text-white ${sideFill[event.side]}`}
         >
           {match.sides[event.side].name} ⇄
         </button>
@@ -181,7 +182,7 @@ function PointRow({
           className="rounded px-2 text-danger"
           aria-label="Delete point"
         >
-          ✕
+          <Glyph name="close" className="h-4 w-4" />
         </button>
       </div>
       <p className="mt-1 text-sm">

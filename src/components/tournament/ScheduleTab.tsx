@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { useState } from "react";
 import { Sheet } from "@/components/Sheet";
@@ -110,7 +111,8 @@ export function ScheduleTab({ t, data, organiser, user }: { t: Tournament; data:
                       organiser fixing it is looking at the row, not the summary. */}
                   {clashesFor(clashes, f.id).map((c) => (
                     <p key={c.kind} className="mt-1 text-xs font-medium text-danger" data-testid={`clash-${f.id}`}>
-                      ⚠ {c.text}
+                      <Glyph name="warning" className="mr-1 inline h-3.5 w-3.5" />
+                      {c.text}
                     </p>
                   ))}
                 </div>
@@ -121,7 +123,7 @@ export function ScheduleTab({ t, data, organiser, user }: { t: Tournament; data:
                     aria-label={`Change time for ${fixtureLabel(t, f)}`}
                     className="shrink-0 rounded-lg border border-border px-2 text-sm"
                   >
-                    🕑
+                    <Glyph name="clock" className="h-4 w-4" />
                   </button>
                 )}
               </li>

@@ -7,7 +7,8 @@ import type { KhoKhoMatch } from "../khokho/types";
 import type { Tie } from "../tie/types";
 import { buildKnockout, fixtureOutcome, resolveSides, roundRobin, snakeAssign, type Data } from "./engine";
 import { canManageTournament } from "./access";
-import { createReady, matchForFixture, tieForFixture } from "./mutations";
+import { fixtureLink, type FixtureLink } from "./links";
+import { createReady, newBundle, repairFixture } from "./mutations";
 import { cleanSchedule } from "./schedule";
 import type { Fixture, Group, Schedule, Stage, Tournament } from "./types";
 
@@ -31,8 +32,8 @@ export interface RoundsResult {
   khokho: KhoKhoMatch[];
   football: FootballMatch[];
   cricket: CricketMatch[];
-  deleteMatches: string[];
-  deleteTies: string[];
+  /** Matches and ties that no longer belong to any fixture, in whichever collection they live. */
+  deleteDocs: FixtureLink[];
 }
 
 function requireOrganiser(t: Tournament, by: string) {
@@ -59,8 +60,7 @@ function finish(t: Tournament, data: Data, removed: Fixture[] = []): RoundsResul
     khokho: ready.khokho ?? [],
     football: ready.football ?? [],
     cricket: ready.cricket ?? [],
-    deleteMatches: removed.map((f) => f.matchId).filter((id): id is string => !!id),
-    deleteTies: removed.map((f) => f.tieId).filter((id): id is string => !!id),
+    deleteDocs: removed.map(fixtureLink).filter((l): l is FixtureLink => !!l),
   };
 }
 
@@ -196,14 +196,9 @@ export function setFixtureSides(t: Tournament, by: string, data: Data, fixtureId
   const updated: Fixture = { ...f, a: { type: "entry", entryId: a }, b: { type: "entry", entryId: b } };
   const next = { ...t, fixtures: t.fixtures.map((x) => (x.id === fixtureId ? updated : x)) };
   const result = finish(next, data);
-  if (f.matchId && data.matches[f.matchId]) {
-    const match = data.matches[f.matchId];
-    result.matches.push({ ...match, sides: matchForFixture(next, updated, a, b).sides });
-  }
-  if (f.tieId && data.ties[f.tieId]) {
-    const fresh = tieForFixture(next, updated, a, b);
-    result.ties.push({ ...data.ties[f.tieId], title: fresh.title, teams: fresh.teams, slots: fresh.slots });
-  }
+  const changed = newBundle();
+  repairFixture(next, updated, a, b, data, changed);
+  for (const key of Object.keys(changed) as (keyof typeof changed)[]) (result[key] as unknown[]).push(...changed[key]);
   return result;
 }
 

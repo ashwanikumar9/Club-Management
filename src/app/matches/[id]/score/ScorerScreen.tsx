@@ -1,8 +1,10 @@
 "use client";
 
+import { BackLabel } from "@/components/Bits";
+import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { use, useState } from "react";
-import { CommentaryFeed, MatchGate, Scoreboard, matchSubtitle, sideBg, useMatchView } from "@/components/match-ui";
+import { CommentaryFeed, MatchGate, Scoreboard, matchSubtitle, sideFill, useMatchView } from "@/components/match-ui";
 import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { JerseyPicker } from "@/components/players/JerseyPicker";
 import { RallyMatchDetail } from "@/components/rally/MatchDetail";
@@ -15,7 +17,7 @@ import { OutcomePicker } from "@/components/OutcomePicker";
 import { MatchSummary } from "@/components/cards/MatchSummary";
 import { TossPanel } from "@/components/TossPanel";
 import { RulesFields } from "@/components/RulesFields";
-import { ScorersPanel } from "@/components/ScorersPanel";
+import { ScorersPanel, type Change } from "@/components/ScorersPanel";
 import { TakeoverCard, TakeoverPrompt, useTakeoverSettler } from "@/components/Takeover";
 import {
   addPoint,
@@ -65,7 +67,8 @@ function Scorer({
   const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const sport = SPORTS[match.sport];
-  useTakeoverSettler(match);
+  const change: Change = (mutation) => updateMatch(match.id, mutation);
+  useTakeoverSettler(match, change);
 
   const enabledActions = match.actions.filter((a) => a.enabled);
   const canAskHow = match.settings.askHow && enabledActions.length > 0;
@@ -154,7 +157,7 @@ function Scorer({
         <button
           type="button"
           onClick={() => run((m) => startMatch(m, by))}
-          className="w-full rounded-2xl bg-accent py-5 text-lg font-bold text-white"
+          className="w-full rounded-2xl bg-accent-fill py-5 text-lg font-bold text-white"
         >
           Start match
         </button>
@@ -179,7 +182,7 @@ function Scorer({
           </Sheet>
         )}
         <SettingsBar match={match} by={by} />
-        <ScorersPanel match={match} user={user} />
+        <ScorersPanel match={match} user={user} collection="matches" change={change} />
       </div>
     );
   }
@@ -212,8 +215,8 @@ function Scorer({
       <div className="space-y-4 pb-6">
         <Header match={match} />
         <Scoreboard match={match} state={state} compact />
-        <TakeoverCard match={match} user={user} />
-        <ScorersPanel match={match} user={user} />
+        <TakeoverCard match={match} user={user} change={change} />
+        <ScorersPanel match={match} user={user} collection="matches" change={change} />
         <section>
           <h2 className="mb-2 mt-4 text-sm font-semibold uppercase tracking-wide text-muted">Commentary</h2>
           <CommentaryFeed match={match} lines={commentary} limit={12} />
@@ -244,7 +247,7 @@ function Scorer({
 
       {error && (
         <button type="button" onClick={() => setError(null)} className="w-full rounded-lg bg-danger/10 px-3 py-2 text-left text-sm text-danger">
-          {error} <span className="float-right">✕</span>
+          {error} <Glyph name="close" className="float-right h-4 w-4" />
         </button>
       )}
 
@@ -255,7 +258,8 @@ function Scorer({
       )}
       {interval && (
         <p className="rounded-xl bg-surface-2 px-4 py-2 text-center text-sm">
-          ⏱ {interval.between ? `Interval between ${sport.setLabel.toLowerCase()}s` : "Interval"}: up to {formatSeconds(interval.seconds)}
+          <Glyph name="clock" className="mr-1 inline h-4 w-4" />
+          {interval.between ? `Interval between ${sport.setLabel.toLowerCase()}s` : "Interval"}: up to {formatSeconds(interval.seconds)}
         </p>
       )}
       {match.toss && !state.winner && state.points.length === 0 && (
@@ -267,7 +271,7 @@ function Scorer({
         <div className="rounded-2xl border-2 border-accent bg-accent/10 p-4 text-center">
           <p className="font-bold">{match.sides[state.winner].name} wins the match</p>
           <p className="text-sm text-muted">Undo if the last point was a mistake, otherwise close the match to confirm the result.</p>
-          <button type="button" onClick={() => setConfirmClose(true)} className="mt-3 w-full rounded-xl bg-accent py-3 font-bold text-white">
+          <button type="button" onClick={() => setConfirmClose(true)} className="mt-3 w-full rounded-xl bg-accent-fill py-3 font-bold text-white">
             Close match
           </button>
         </div>
@@ -279,7 +283,7 @@ function Scorer({
               key={side}
               type="button"
               onClick={() => score(side)}
-              className={`flex h-40 flex-col items-center justify-center rounded-2xl text-white shadow-sm active:scale-[0.98] sm:h-48 ${sideBg[side]}`}
+              className={`flex h-40 flex-col items-center justify-center rounded-2xl text-white shadow-sm active:scale-[0.98] sm:h-48 ${sideFill[side]}`}
             >
               <span className="text-5xl font-black">+1</span>
               <span className="mt-2 max-w-full truncate px-2 text-sm font-semibold opacity-90">{match.sides[side].name}</span>
@@ -295,7 +299,7 @@ function Scorer({
         className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left disabled:opacity-40"
       >
         <span className="text-xl" aria-hidden>
-          ↶
+          <Glyph name="undo" className="h-5 w-5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">Undo</span>
@@ -309,8 +313,8 @@ function Scorer({
 
       <SettingsBar match={match} by={by} />
 
-      <ScorersPanel match={match} user={user} />
-      <TakeoverPrompt match={match} user={user} />
+      <ScorersPanel match={match} user={user} collection="matches" change={change} />
+      <TakeoverPrompt match={match} user={user} change={change} />
 
       <RallyMatchDetail match={match} />
 
@@ -395,7 +399,7 @@ function Scorer({
                     run((m) => closeMatch(m, by));
                     setConfirmClose(false);
                   }}
-                  className="rounded-xl bg-accent py-3 font-bold text-white"
+                  className="rounded-xl bg-accent-fill py-3 font-bold text-white"
                 >
                   Close match
                 </button>
@@ -492,13 +496,14 @@ function Header({ match }: { match: Match }) {
     <>
       {match.tie && (
         <Link href={`/ties/${match.tie.id}`} className="-mb-2 block text-sm font-medium text-side-a">
-          ← Team tie · {match.tie.teams.A} vs {match.tie.teams.B}
+          <BackLabel>Team tie · {match.tie.teams.A} vs {match.tie.teams.B}</BackLabel>
         </Link>
       )}
     <div className="flex items-center justify-between gap-3">
       <p className="min-w-0 truncate text-sm text-muted">{matchSubtitle(match)}</p>
-      <Link href={`/matches/${match.id}`} className="shrink-0 text-sm font-medium text-side-a">
-        Public view →
+      <Link href={`/matches/${match.id}`} className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-side-a">
+        Public view
+        <Glyph name="chevron" className="h-3.5 w-3.5" />
       </Link>
     </div>
     </>
@@ -530,7 +535,7 @@ function SettingsBar({ match, by }: { match: Match; by: string }) {
         </button>
       )}
       <Link href={`/matches/${match.id}/settings`} className="ml-auto font-medium text-side-a">
-        Shot types ⚙
+        Shot types
       </Link>
     </div>
   );
@@ -576,7 +581,7 @@ function DecidingToss({
         <p className="mb-1 text-sm font-medium">On your left</p>
         <div className="grid grid-cols-2 gap-2">{(["A", "B"] as const).map((s) => choice(s, left, setLeft))}</div>
       </div>
-      <button type="button" onClick={() => onConfirm(server, left)} className="w-full rounded-xl bg-accent py-3 font-bold text-white">
+      <button type="button" onClick={() => onConfirm(server, left)} className="w-full rounded-xl bg-accent-fill py-3 font-bold text-white">
         Start the deciding set
       </button>
     </div>

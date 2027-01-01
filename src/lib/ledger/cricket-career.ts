@@ -154,7 +154,11 @@ export function cricketCareer(rowsList: LedgerRows[], cardId: string, ballsPerOv
     }
     if (wicketsThisMatch >= 5) career.fiveFors += 1;
     else if (wicketsThisMatch >= 3) career.threeFors += 1;
-    if (wicketsThisMatch > career.bestWickets) {
+    // Best bowling is most wickets and then fewest runs: three for ten is better than three for forty.
+    if (
+      wicketsThisMatch > career.bestWickets ||
+      (wicketsThisMatch > 0 && wicketsThisMatch === career.bestWickets && concededThisMatch < career.bestRuns)
+    ) {
       career.bestWickets = wicketsThisMatch;
       career.bestRuns = concededThisMatch;
     }

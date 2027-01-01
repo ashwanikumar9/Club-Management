@@ -135,7 +135,7 @@ function raidSentence(args: {
   const touches = raid.touches === 1 ? "one touch" : `${raid.touches} touches`;
 
   if (raid.touches > 0 && raid.raiderOut) {
-    const caught = tackler ? `${tackler} catches him on the way back` : `${defending} catch him on the way back`;
+    const caught = tackler ? `${tackler} makes the catch on the way back` : `${defending} make the catch on the way back`;
     return `${who} gets ${touches}, and ${caught}.`;
   }
   if (raid.raiderOut) {
@@ -144,6 +144,7 @@ function raidSentence(args: {
       : result.doOrDie
         ? "on a do-or-die raid"
         : "";
+    if (raid.declaredOut) return `${who} comes back empty from a do-or-die raid and is out.`;
     // The raider is named here rather than left as "him": each row is read on its own, and a row
     // that starts "Mohit brings him down" gives the reader no idea who was raiding.
     const by = tackler ? `${tackler} brings ${who} down` : `${defending} bring ${who} down`;
@@ -152,7 +153,6 @@ function raidSentence(args: {
   if (raid.touches > 0 && raid.bonus) return `${who} takes the bonus and ${touches}, and gets home.`;
   if (raid.touches > 0) return `${who} gets ${touches} and gets home.`;
   if (raid.bonus) return `${who} goes for the bonus line and takes it.`;
-  if (result.doOrDie) return `${who} survives the do-or-die raid, but comes back with nothing.`;
   return `${who} comes back empty.`;
 }
 
@@ -234,7 +234,7 @@ export function kabaddiResultText(match: KabaddiMatch, state: KabaddiState): str
   const score = `${state.score.A}–${state.score.B}`;
   if (match.outcome?.type === "no_result") return "No result.";
   if (match.outcome?.type === "forfeit" && match.outcome.winner) {
-    return `${match.sides[match.outcome.winner].name} win by forfeit.`;
+    return `${match.sides[match.outcome.winner].name} win by walkover.`;
   }
   if (!state.winner) return `Match tied ${score}.`;
   const margin = Math.abs(state.score.A - state.score.B);
@@ -299,7 +299,7 @@ export function kabaddiInsights(match: KabaddiMatch, state: KabaddiState): Insig
     const converted = doOrDie.filter((r) => r.points[r.raid.side] > 0).length;
     out.push({
       id: "dod",
-      text: `${plural(doOrDie.length, "do-or-die raid")} so far, ${converted} of them scored.`,
+      text: `${plural(doOrDie.length, "do-or-die raid")}${match.status === "closed" ? "" : " so far"}, ${converted} of them scored.`,
     });
   }
 

@@ -80,10 +80,12 @@ export function computeKabaddiState(
       continue;
     }
 
-    const raid = event;
+    const doOrDie = emptyRaids[event.side] >= rules.doOrDieAfter;
+    // The third raid has to score. Coming back safe with nothing is not surviving it: the raider is out and
+    // the defence takes a point and a revival, exactly as if they had been caught.
+    const raid: Raid = doOrDie && isEmptyRaid(event) ? { ...event, raiderOut: true, declaredOut: true } : event;
     const defending = otherSide(raid.side);
     const defendersAtStart = rules.playersPerSide - out[defending];
-    const doOrDie = emptyRaids[raid.side] >= rules.doOrDieAfter;
 
     const gained: Record<KabaddiSide, number> = { A: 0, B: 0 };
 
@@ -100,7 +102,8 @@ export function computeKabaddiState(
 
     let superTackle = false;
     if (raid.raiderOut) {
-      superTackle = defendersAtStart <= rules.superTackleAt && defendersAtStart > 0;
+      // Nobody made a tackle on a raider who is merely declared out, so it is never a super tackle.
+      superTackle = !raid.declaredOut && defendersAtStart <= rules.superTackleAt && defendersAtStart > 0;
       const points = superTackle ? rules.superTacklePoints : 1;
       gained[defending] += points;
       out[raid.side] = Math.min(rules.playersPerSide, out[raid.side] + 1);

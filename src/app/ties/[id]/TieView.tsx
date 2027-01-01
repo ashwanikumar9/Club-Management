@@ -1,10 +1,12 @@
 "use client";
 
+import { BackLabel } from "@/components/Bits";
+import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
-import { sideBg, sideText } from "@/components/match-ui";
+import { sideBg, sideFill, sideText } from "@/components/match-ui";
 import { Sheet } from "@/components/Sheet";
 import { matchState } from "@/lib/rally/engine";
 import { describeRules } from "@/lib/rally/rules";
@@ -69,7 +71,7 @@ function View({ tie, matches }: { tie: Tie; matches: ReturnType<typeof useMatche
       <div>
         {tie.tournament && (
           <Link href={`/tournaments/${tie.tournament.id}`} className="text-sm font-medium text-side-a">
-            ← Tournament · {tie.tournament.label}
+            <BackLabel>Tournament · {tie.tournament.label}</BackLabel>
           </Link>
         )}
         <p className="text-sm text-muted">
@@ -88,7 +90,7 @@ function View({ tie, matches }: { tie: Tie; matches: ReturnType<typeof useMatche
             <span className={`h-8 w-1.5 rounded-full ${sideBg[side]}`} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-semibold">
-                {tie.teams[side].name} {state.winner === side && <span className="text-accent">✓</span>}
+                {tie.teams[side].name} {state.winner === side && <Glyph name="check" className="inline h-4 w-4 text-accent" />}
               </p>
               <p className="truncate text-xs text-muted">{tie.teams[side].players.map((p) => p.name).join(", ")}</p>
             </div>
@@ -308,7 +310,7 @@ function LineupSheet({
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggle(side, p.id)}
-                  className={`rounded-full border px-3 py-1.5 text-sm ${on ? `border-transparent font-semibold text-white ${sideBg[side]}` : "border-border"}`}
+                  className={`rounded-full border px-3 py-1.5 text-sm ${on ? `border-transparent font-semibold text-white ${sideFill[side]}` : "border-border"}`}
                 >
                   {p.jersey ? `#${p.jersey} ` : ""}
                   {p.name}

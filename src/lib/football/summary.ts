@@ -17,7 +17,7 @@ export interface FootballSummaryEvent {
   when: string;
   text: string;
   side: FootballSide;
-  mark: string;
+  mark: "goal" | "yellow" | "red" | "sub";
   score: string;
   big: boolean;
 }
@@ -49,7 +49,7 @@ export function footballSummaryEvents(match: FootballMatch): FootballSummaryEven
       // the goal counts for — which matters most for an own goal, where the scorer is on the other.
       const text =
         e.how === "own_goal"
-          ? `${scorer ?? "An own goal"} turns it into his own net. The goal counts for ${team}.`
+          ? `${scorer ?? "An own goal"} turns it into their own net. The goal counts for ${team}.`
           : e.how === "penalty"
             ? `${scorer ?? team} scores from the penalty spot for ${team}.`
             : scorer
@@ -60,7 +60,7 @@ export function footballSummaryEvents(match: FootballMatch): FootballSummaryEven
         when,
         text,
         side: e.side,
-        mark: "⚽",
+        mark: "goal",
         score: `${score.A}–${score.B}`,
         big: true,
       });
@@ -82,7 +82,7 @@ export function footballSummaryEvents(match: FootballMatch): FootballSummaryEven
             ? `${player} is sent off. ${teamName} are down to ten.`
             : `${player} is booked.`,
         side: e.side,
-        mark: e.colour === "red" || second ? "🟥" : "🟨",
+        mark: e.colour === "red" || second ? "red" : "yellow",
         score: `${score.A}–${score.B}`,
         big: e.colour === "red" || second,
       });
@@ -97,7 +97,7 @@ export function footballSummaryEvents(match: FootballMatch): FootballSummaryEven
         when,
         text: `${match.sides[e.side].name} change: ${on ?? "a substitute"} on, ${off ?? "a player"} off.`,
         side: e.side,
-        mark: "⇄",
+        mark: "sub",
         score: `${score.A}–${score.B}`,
         big: false,
       });
@@ -198,7 +198,7 @@ export function footballInsights(match: FootballMatch, state: FootballState): In
     if (ahead) {
       out.push({
         id: "shots",
-        text: `Shots so far: ${name("A")} ${shots.A}, ${name("B")} ${shots.B}.`,
+        text: `${match.status === "closed" ? "Shots" : "Shots so far"}: ${name("A")} ${shots.A}, ${name("B")} ${shots.B}.`,
       });
     }
   }

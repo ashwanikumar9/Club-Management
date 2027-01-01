@@ -15,7 +15,7 @@ import { SummaryTab } from "@/components/match/Summary";
 import { TeamStats } from "@/components/match/TeamStats";
 import { buildFootballCommentary } from "@/lib/football/commentary";
 import { footballState } from "@/lib/football/engine";
-import { footballResult } from "@/lib/football/result";
+import { footballHeadline } from "@/lib/football/result";
 import { describeFootballRules, periodLabel } from "@/lib/football/rules";
 import { matchPlayerStats } from "@/lib/football/stats";
 import {
@@ -39,7 +39,6 @@ const COLUMNS: ScorecardColumn[] = [
 
 export function FootballMatchDetail({ match }: { match: FootballMatch }) {
   const state = footballState(match);
-  const result = footballResult(match, state);
   const players = matchPlayerStats(match);
   const feed = buildFootballCommentary(match, state);
   const names = { A: match.sides.A.name, B: match.sides.B.name };
@@ -178,12 +177,16 @@ export function FootballMatchDetail({ match }: { match: FootballMatch }) {
           label: "Summary",
           content: (
             <SummaryTab
-              result={match.status === "closed" ? result.text : undefined}
+              result={match.status === "closed" ? footballHeadline(match, state) : undefined}
               insights={footballInsights(match, state)}
               periods={footballPeriodScores(match)}
               events={footballSummaryEvents(match)}
               awards={footballAwards(match, state)}
-              emptyHint="Goals, cards and substitutions appear here as they are recorded."
+              emptyHint={
+                match.status === "closed"
+                  ? "No goals, cards or substitutions were recorded."
+                  : "Goals, cards and substitutions appear here as they are recorded."
+              }
             />
           ),
         },

@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { ScoreCard } from "@/components/cards/ScoreCard";
 import { ShareResult } from "@/components/ShareResult";
@@ -24,21 +25,17 @@ export function MatchSummary({ match, state }: { match: Match; state: MatchState
   return (
     <section className="space-y-3">
       {winner ? (
-        <div className="rounded-2xl border-2 border-accent bg-accent/10 p-5 text-center">
-          <p className="text-4xl" aria-hidden>
-            🏆
-          </p>
-          <p className="mt-1 text-sm font-semibold uppercase tracking-wide text-accent">Congratulations</p>
-          <p className="text-2xl font-black">
-            {match.sides[winner].name} <span className="text-accent">✓</span>
-          </p>
+        <div className="winner-card p-5 text-center">
+          <Glyph name="trophy" className="mx-auto h-10 w-10 text-[var(--gold)]" />
+          <p className="t-label mt-2">Winner</p>
+          <p className="text-2xl font-black tracking-tight">{match.sides[winner].name}</p>
           <p className="mt-1 text-sm">{match.outcome ? describeOutcome(match, match.outcome) : `won ${scoreLine}`}</p>
           {match.outcome && scoreLine && <p className="text-xs text-muted">{scoreLine}</p>}
           {cards.length > 0 && (
             <p className="mt-2 text-sm">
               {cards.map((p) => (
-                <Link key={p.cardId} href={`/players/${p.cardId}`} className="mx-1 font-medium text-accent underline">
-                  🪪 {p.name}&rsquo;s card
+                <Link key={p.cardId} href={`/players/${p.cardId}`} className="mx-1 inline-flex min-h-9 items-center gap-1.5 font-medium text-accent underline underline-offset-2">
+                  <Glyph name="card" /> {p.name}&rsquo;s card
                 </Link>
               ))}
             </p>
@@ -66,7 +63,7 @@ export function MatchSummary({ match, state }: { match: Match; state: MatchState
           </Link>
         )}
       </div>
-          <ShareResult match={match} />
+      <ShareResult match={match} />
     </section>
   );
 }

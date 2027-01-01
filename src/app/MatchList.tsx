@@ -1,5 +1,6 @@
 "use client";
 
+import { SportBadge } from "@/components/SportGlyph";
 import Link from "next/link";
 import { Glyph } from "@/components/Glyph";
 import { useState, useSyncExternalStore } from "react";
@@ -10,7 +11,7 @@ import { eventStatus, knownCities, nearYou, yourEvents, type EventItem, type Eve
 import { myCards } from "@/lib/players/cards";
 import { hasScoringAccess } from "@/lib/rally/mutations";
 import { FORMAT_LABELS, SPORTS } from "@/lib/rally/sports";
-import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL } from "@/lib/sports";
+import { SPORT_LABEL } from "@/lib/sports";
 import { AthleticsCard } from "@/components/cards/AthleticsCard";
 import { allTeamCards } from "@/lib/team-matches";
 import type { Match } from "@/lib/rally/types";
@@ -35,6 +36,7 @@ import {
   usePlayers,
   useRegistrations,
   useTies,
+  useTournamentData,
   useTournaments,
   useUser,
 } from "@/lib/store";
@@ -74,11 +76,9 @@ function EventCard({ item, tournaments, data }: { item: EventItem; tournaments: 
     const sports = [...new Set(m.events.map((e) => SPORT_LABEL[e.sport]))].join(", ");
     return (
       <Link href={`/meets/${m.id}`} className="block h-full rounded-2xl border border-border bg-surface p-4">
-        <span className="mb-2 flex gap-1" aria-hidden>
+        <span className="mb-2 flex flex-wrap gap-1" aria-hidden>
           {[...new Set(m.events.map((e) => e.sport))].map((sp) => (
-            <span key={sp} className={`sport-${sp} sport-tile grid h-8 w-8 place-items-center rounded-lg text-base`}>
-              {ANY_SPORT_ICON[sp]}
-            </span>
+            <SportBadge key={sp} sport={sp} size="sm" />
           ))}
         </span>
         <p className="flex justify-between gap-2 text-xs text-muted">
@@ -96,8 +96,8 @@ function EventCard({ item, tournaments, data }: { item: EventItem; tournaments: 
   const winner = champion(t, data);
   return (
     <Link href={`/tournaments/${t.id}`} className="block h-full rounded-2xl border border-border bg-surface p-4">
-      <span className={`sport-${t.sport} sport-tile mb-2 grid h-8 w-8 place-items-center rounded-lg text-base`} aria-hidden>
-        {ANY_SPORT_ICON[t.sport]}
+      <span className="mb-2 block">
+        <SportBadge sport={t.sport} size="sm" />
       </span>
       <p className="flex justify-between gap-2 text-xs text-muted">
         <span className="truncate">
@@ -108,7 +108,9 @@ function EventCard({ item, tournaments, data }: { item: EventItem; tournaments: 
       <p className="mt-0.5 font-semibold">{t.name}</p>
       <p className="text-sm text-muted">
         {winner ? (
-          <span className="font-semibold text-accent">🏆 {t.entries.find((e) => e.id === winner)?.name}</span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+            <Glyph name="trophy" className="h-4 w-4 text-[var(--gold)]" /> {t.entries.find((e) => e.id === winner)?.name}
+          </span>
         ) : (
           [t.startDate, [t.venue, t.city].filter(Boolean).join(", ")].filter(Boolean).join(" · ") || " "
         )}
@@ -124,7 +126,9 @@ function TieCard({ tie, data }: { tie: Tie; data: Data }) {
       <Link href={`/ties/${tie.id}`} className="block rounded-2xl border border-border bg-surface p-4">
         <p className="text-xs text-muted">
           {SPORTS[tie.sport].name} · Team tie · best of {tie.matchCount}
-          {state.live && <span className="ml-2 font-semibold text-live">● Live</span>}
+          {state.live && <span className="pill pill-live ml-2">
+              <span className="live-dot" aria-hidden="true" /> Live
+            </span>}
         </p>
         {(["A", "B"] as const).map((side) => (
           <p key={side} className={`flex justify-between ${state.winner === side ? "font-bold" : "font-medium"}`}>
@@ -155,7 +159,9 @@ function CityPicker({ city, setCity, cities }: { city: string; setCity: (c: stri
   if (!editing) {
     return (
       <button type="button" onClick={() => setEditing(true)} className="text-sm font-medium text-side-a">
-        📍 {city} · change
+        <span className="inline-flex items-center gap-1">
+          <Glyph name="pin" /> {city} · change
+        </span>
       </button>
     );
   }
@@ -192,6 +198,7 @@ export function MatchList() {
   const athletics = useAthleticsEvents();
   const tournaments = useTournaments();
   const ties = useTies();
+  const data = useTournamentData();
   const meets = useMeets();
   const cards = usePlayers();
   const contacts = usePlayerContacts();
@@ -199,8 +206,7 @@ export function MatchList() {
   const user = useUser();
   const [city, setCity] = useCity();
   const recent = useSyncExternalStore(noop, recentIds, () => NO_IDS);
-  if (matches === null || tournaments === null || ties === null || meets === null) return <p className="py-10 text-center text-muted">Loading…</p>;
-  const data = { matches, ties };
+  if (matches === null || tournaments === null || ties === null || meets === null || data === null) return <p className="py-10 text-center text-muted">Loading…</p>;
 
   const myCardIds = cards ? myCards(Object.values(cards), contacts, user).map((c) => c.id) : [];
   const mine = yourEvents(user, meets, tournaments, regs, myCardIds, recent);

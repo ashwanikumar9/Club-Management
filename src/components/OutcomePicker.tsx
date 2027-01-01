@@ -56,7 +56,7 @@ export function OutcomePicker({
           type="button"
           disabled={!choice}
           onClick={() => choice && onConfirm(choice)}
-          className="rounded-xl bg-accent py-3 font-bold text-white disabled:opacity-40"
+          className="rounded-xl bg-accent-fill py-3 font-bold text-white disabled:opacity-40"
         >
           {confirmLabel}
         </button>

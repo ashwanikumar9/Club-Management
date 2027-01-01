@@ -1,16 +1,18 @@
 "use client";
 
+import { SportBadge, SportGlyph } from "@/components/SportGlyph";
+import { Glyph } from "@/components/Glyph";
 import { EmailReportButton } from "@/components/Reports";
 import Link from "next/link";
 import { use, useEffect, useState, useSyncExternalStore } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
 import { Sheet } from "@/components/Sheet";
-import { IDENTITY_ICON, identityKind, displayIdentity } from "@/lib/identity";
-import { addMeetEvent, canManageEvent, canManageMeet, formFor, managedEvents, removeMeetEvent, setEventAdmins, setMeetScoring, updateMeet as changeMeet } from "@/lib/meet/meet";
+import { displayIdentity } from "@/lib/identity";
+import { addMeetEvent, canManageEvent, canManageMeet, formFor, managedEvents, removeMeetEvent, setAthleticsAdmins, setEventAdmins, setMeetScoring, updateMeet as changeMeet } from "@/lib/meet/meet";
 import { approveRegistration, rejectRegistration } from "@/lib/meet/registration";
 import type { Meet, MeetEvent, Registration } from "@/lib/meet/types";
 import { MutationError } from "@/lib/rally/mutations";
-import { ALL_SPORTS, SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL as ANY_SPORT_LABEL, type AnySport } from "@/lib/sports";
+import { ALL_SPORTS, SPORT_LABEL as ANY_SPORT_LABEL, type AnySport } from "@/lib/sports";
 import { EVENT_PRESETS } from "@/lib/athletics/rules";
 import { HouseScorers, HouseTable } from "@/components/meet/HouseTable";
 import { DEFAULT_PLACE_POINTS, describePlacePoints, meetStandings, parsePlacePoints } from "@/lib/meet/standings";
@@ -25,11 +27,10 @@ import {
   decideRegistration,
   runMeetAction,
   updateMeet,
-  useMatches,
   useMeet,
   useRegistrations,
-  useTies,
   useAthleticsEvents,
+  useTournamentData,
   useTournaments,
   useUser,
   withdrawRegistration,
@@ -43,10 +44,9 @@ export function MeetView({ params }: { params: Promise<{ id: string }> }) {
   const meet = useMeet(id);
   const tournaments = useTournaments();
   const athletics = useAthleticsEvents() ?? {};
-  const matches = useMatches();
-  const ties = useTies();
+  const data = useTournamentData();
   useEffect(() => rememberVisit("meet", id), [id]);
-  if (meet === undefined || !tournaments || !matches || !ties) return <p className="py-10 text-center text-muted">Loading…</p>;
+  if (meet === undefined || !tournaments || !data) return <p className="py-10 text-center text-muted">Loading…</p>;
   if (meet === null)
     return (
       <div className="py-10 text-center">
@@ -56,7 +56,7 @@ export function MeetView({ params }: { params: Promise<{ id: string }> }) {
         </Link>
       </div>
     );
-  return <View meet={meet} tournaments={tournaments} athletics={athletics} data={{ matches, ties }} />;
+  return <View meet={meet} tournaments={tournaments} athletics={athletics} data={data} />;
 }
 
 function View({
@@ -94,7 +94,7 @@ function View({
 
       {error && (
         <button type="button" onClick={() => setError(null)} className="w-full rounded-lg bg-danger/10 px-3 py-2 text-left text-sm text-danger">
-          {error} <span className="float-right">✕</span>
+          {error} <Glyph name="close" className="float-right h-4 w-4" />
         </button>
       )}
 
@@ -131,7 +131,7 @@ function View({
                   <span className="font-medium">
                     {r.teamName} · {meet.events.find((e) => e.id === r.eventId)?.name ?? "Event removed"}
                   </span>
-                  <StatusPill status={r.status} />
+                  <RequestPill status={r.status} />
                 </div>
                 {r.reason && <p className="mt-1 text-muted">Reason: {r.reason}</p>}
                 {r.status === "pending" && (
@@ -181,9 +181,7 @@ function View({
             return (
               <li key={e.id} className="rounded-2xl border border-border bg-surface">
                 <Link href={href} className="flex items-center gap-3 p-4">
-                  <span className={`sport-${e.sport} sport-tile grid h-12 w-12 shrink-0 place-items-center rounded-xl text-2xl`} aria-hidden>
-                    {ANY_SPORT_ICON[e.sport]}
-                  </span>
+                  <SportBadge sport={e.sport} size="lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{e.name}</span>
                     <span className="block text-sm text-muted">
@@ -196,14 +194,18 @@ function View({
                           : "Loading…"}
                       {canManageEvent(meet, e, user) && waiting > 0 && <span className="ml-2 font-semibold text-live">{waiting} waiting</span>}
                     </span>
-                    {winner && <span className="block text-sm font-semibold text-accent">🏆 {t!.entries.find((x) => x.id === winner)?.name}</span>}
+                    {winner && (
+                      <span className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold">
+                        <Glyph name="trophy" className="h-4 w-4 shrink-0 text-[var(--gold)]" /> {t!.entries.find((x) => x.id === winner)?.name}
+                      </span>
+                    )}
                     {trackWinner && track?.status === "closed" && (
-                      <span className="block text-sm font-semibold text-accent">
-                        🏆 {trackWinner.name} · {trackWinner.mark}
+                      <span className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold">
+                        <Glyph name="trophy" className="h-4 w-4 shrink-0 text-[var(--gold)]" /> {trackWinner.name} · {trackWinner.mark}
                       </span>
                     )}
                   </span>
-                  <span className="text-muted">›</span>
+                  <Glyph name="chevron" className="h-4 w-4 shrink-0 text-muted" />
                 </Link>
                 <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2 text-xs text-muted">
                   <span>Admins: {e.admins.length ? e.admins.join(", ") : "organiser"}</span>
@@ -216,9 +218,10 @@ function View({
                         type="button"
                         onClick={() =>
                           setError(
-                            runMeetAction(meet.id, (m, all) => ({
-                              meet: removeMeetEvent(m, user!, e.id, e.tournamentId ? all[e.tournamentId] : undefined),
+                            runMeetAction(meet.id, (m, all, tracks) => ({
+                              meet: removeMeetEvent(m, user!, e.id, e.tournamentId ? all[e.tournamentId] : undefined, e.athleticsId ? tracks[e.athleticsId] : undefined),
                               deleteTournament: e.tournamentId,
+                              deleteAthletics: e.athleticsId,
                             })),
                           )
                         }
@@ -242,7 +245,7 @@ function View({
   );
 }
 
-function StatusPill({ status }: { status: Registration["status"] }) {
+function RequestPill({ status }: { status: Registration["status"] }) {
   const style = status === "approved" ? "bg-accent/15 text-accent" : status === "rejected" ? "bg-danger/10 text-danger" : "bg-live/10 text-live";
   return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${style}`}>{status === "pending" ? "Waiting" : status === "approved" ? "Approved" : "Rejected"}</span>;
 }
@@ -316,20 +319,20 @@ function Requests({ meet, regs, user, setError }: { meet: Meet; regs: Registrati
                   <p className="font-semibold">{r.teamName}</p>
                   <p className="text-sm text-muted">{event?.name}</p>
                 </div>
-                <StatusPill status={r.status} />
+                <RequestPill status={r.status} />
               </div>
               <p className="mt-2 text-sm">Players: {r.players.map((p) => p.name).join(", ")}</p>
               <p className="mt-1 text-sm">
-                Contact: {IDENTITY_ICON[identityKind(r.captain)]} {r.captain}
+                Contact: {r.captain}
                 {r.contact && ` · ${r.contact}`}
               </p>
-              {event && formFor(meet, event) && <p className="mt-1 text-sm">{r.formDone ? "✓ Says the form is filled in" : "Form not confirmed"}</p>}
+              {event && formFor(meet, event) && <p className="mt-1 text-sm">{r.formDone ? "Says the form is filled in" : "Form not confirmed"}</p>}
               {r.note && <p className="mt-1 whitespace-pre-wrap text-sm text-muted">“{r.note}”</p>}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => setRejecting(r)} className="rounded-xl border border-border py-2.5 text-sm font-medium">
                   Reject
                 </button>
-                <button type="button" disabled={busy === r.id} onClick={() => approve(r)} className="rounded-xl bg-accent py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={busy === r.id} onClick={() => approve(r)} className="rounded-xl bg-accent-fill py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                   Approve
                 </button>
               </div>
@@ -347,7 +350,7 @@ function Requests({ meet, regs, user, setError }: { meet: Meet; regs: Registrati
                   {r.teamName} · {meet.events.find((e) => e.id === r.eventId)?.name}
                   {r.reason && <span className="text-muted"> · {r.reason}</span>}
                 </span>
-                <StatusPill status={r.status} />
+                <RequestPill status={r.status} />
               </li>
             ))}
           </ul>
@@ -370,7 +373,7 @@ function Requests({ meet, regs, user, setError }: { meet: Meet; regs: Registrati
                 setRejecting(null);
                 setReason("");
               }}
-              className="rounded-xl bg-danger py-2.5 text-sm font-semibold text-white"
+              className="rounded-xl bg-danger-fill py-2.5 text-sm font-semibold text-white"
             >
               Reject
             </button>
@@ -408,7 +411,8 @@ function AddEvent({ meet, user, onClose, setError }: { meet: Meet; user: string;
               }}
               className={`rounded-xl border py-2 text-sm ${sport === key ? "opt-on font-semibold" : "border-border"}`}
             >
-              {ANY_SPORT_ICON[key]} {ANY_SPORT_LABEL[key]}
+              <SportGlyph sport={key} className="mx-auto mb-1 h-5 w-5" />
+              {ANY_SPORT_LABEL[key]}
             </button>
           ))}
         </div>
@@ -489,7 +493,7 @@ function AdminsSheet({ meet, event, user, onClose }: { meet: Meet; event: MeetEv
           <li key={a} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
             {a}
             <button type="button" aria-label={`Remove ${a}`} onClick={() => setAdmins(admins.filter((x) => x !== a))} className="px-2 text-muted">
-              ✕
+              <Glyph name="close" className="h-4 w-4" />
             </button>
           </li>
         ))}
@@ -508,8 +512,9 @@ function AdminsSheet({ meet, event, user, onClose }: { meet: Meet; event: MeetEv
       <button
         type="button"
         onClick={() => {
-          const err = runMeetAction(meet.id, (m, all) => {
-            // Athletics events have no tournament, so their admins are the meet event's alone.
+          const err = runMeetAction(meet.id, (m, all, tracks) => {
+            const track = event.athleticsId ? tracks[event.athleticsId] : undefined;
+            if (track) return setAthleticsAdmins(m, user, event.id, admins, track);
             const t = event.tournamentId ? all[event.tournamentId] : undefined;
             if (!t) throw new MutationError("This event's tournament hasn't loaded yet.");
             return setEventAdmins(m, user, event.id, admins, t);

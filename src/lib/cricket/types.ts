@@ -1,4 +1,5 @@
 import type { Officials } from "../officials";
+import type { TieBreak } from "../match/tiebreak";
 
 /**
  * Cricket, stored the way it is scored: one record per ball, and nothing else.
@@ -54,8 +55,6 @@ export interface CricketRules {
    * in even numbers so they keep the strike. Without it the innings ends at the last wicket.
    */
   lastManStands: boolean;
-  /** A tie goes to a super over rather than being recorded as a tie. */
-  superOverOnTie: boolean;
   /** Fielding restrictions for the first N overs. Shown, never enforced. */
   powerplayOvers: number;
 }
@@ -211,6 +210,8 @@ export interface CricketMatch {
   officials?: Officials;
   schedule?: { date?: string; time?: string; court?: string };
   tournament?: { id: string; fixtureId: string; label: string };
+  /** Who goes through when a knockout match finishes level. The score itself stays a draw. */
+  tieBreak?: TieBreak;
   /** Which tournament entry each side is, so a result finds its way into the table. */
   entryIds?: Partial<Record<CricketSide, string>>;
   /** 1 or 2; a super over is innings 3 and 4. */

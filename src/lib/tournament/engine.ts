@@ -10,6 +10,7 @@ import { khoKhoState } from "../khokho/engine";
 import type { KhoKhoMatch } from "../khokho/types";
 import { footballState } from "../football/engine";
 import { cricketState } from "../cricket/engine";
+import { ballsInInnings } from "../cricket/rules";
 import type { FootballMatch } from "../football/types";
 import type { CricketMatch } from "../cricket/types";
 import type { AthleticsEvent } from "../athletics/types";
@@ -178,8 +179,22 @@ export interface FixtureOutcome {
   entries: { A?: string; B?: string };
   status: "none" | "scheduled" | "live" | "closed";
   winner: "A" | "B" | null;
+  /**
+   * Who goes on to the next round when that is not simply the winner: a football match level on goals
+   * and settled by penalties, or a level kabaddi match settled by a golden raid. A table still counts
+   * it as a draw, which is why this is not `winner`.
+   */
+  advances?: "A" | "B" | null;
   /** Sets won (match) or matches won (tie). */
   score: { A: number; B: number };
+  /**
+   * The score as people say it, where that is not the number of sets or matches won: "3" goals, "38"
+   * points, "142/6". Blank for a side with nothing to show yet.
+   *
+   * `score` counts wins, because that is what a table adds up, and it was being shown on the bracket
+   * as if it were the result: every football match read 1-0 however many goals there were.
+   */
+  shown?: { A: string; B: string };
   /** Games won: sets for a match, games across all matches for a tie. */
   games: { A: number; B: number };
   /** Rally points won, or runs in cricket and goals in football. */
@@ -219,10 +234,12 @@ function kabaddiOutcome(match: KabaddiMatch): FixtureOutcome {
   return {
     entries: { A: match.entryIds?.A, B: match.entryIds?.B },
     status: match.status,
-    winner: state.winner,
+    winner: match.status === "closed" ? state.winner : null,
+    advances: match.status === "closed" ? match.tieBreak?.winner : null,
     score: { A: win("A"), B: win("B") },
     games: { A: win("A"), B: win("B") },
     points: state.score,
+    shown: { A: String(state.score.A), B: String(state.score.B) },
     kind: match.status === "closed" && match.outcome?.type === "forfeit" ? "walkover" : undefined,
     team: false,
     setsToWin: 1,
@@ -243,10 +260,12 @@ function khoKhoOutcome(match: KhoKhoMatch): FixtureOutcome {
   return {
     entries: { A: match.entryIds?.A, B: match.entryIds?.B },
     status: match.status,
-    winner: state.winner,
+    winner: match.status === "closed" ? state.winner : null,
+    advances: match.status === "closed" ? match.tieBreak?.winner : null,
     score: { A: win("A"), B: win("B") },
     games: { A: win("A"), B: win("B") },
     points: state.score,
+    shown: { A: String(state.score.A), B: String(state.score.B) },
     kind: match.status === "closed" && match.outcome?.type === "forfeit" ? "walkover" : undefined,
     team: false,
     setsToWin: 1,
@@ -264,14 +283,20 @@ function khoKhoOutcome(match: KhoKhoMatch): FixtureOutcome {
  */
 function footballOutcome(match: FootballMatch): FixtureOutcome {
   const state = footballState(match);
-  const win = (side: "A" | "B") => (state.leader === side ? 1 : 0);
+  // A walkover has a winner without a goal being scored; otherwise the goals decide, and a shootout
+  // only says who goes through. Nobody has won a match that is still being played: reading the
+  // leader of a live one put half-finished games in the table and teams into the next round.
+  const winner = match.status !== "closed" ? null : match.outcome ? state.winner : state.leader;
+  const win = (side: "A" | "B") => (winner === side ? 1 : 0);
   return {
     entries: { A: match.entryIds?.A, B: match.entryIds?.B },
     status: match.status,
-    winner: state.leader,
+    winner,
+    advances: match.status === "closed" ? (state.shootoutWinner ?? match.tieBreak?.winner) : null,
     score: { A: win("A"), B: win("B") },
     games: { A: win("A"), B: win("B") },
     points: state.score,
+    shown: { A: footballShown(state, "A"), B: footballShown(state, "B") },
     kind: match.status === "closed" && match.outcome?.type === "forfeit" ? "walkover" : undefined,
     team: false,
     setsToWin: 1,
@@ -286,31 +311,52 @@ function footballOutcome(match: FootballMatch): FixtureOutcome {
  * run rate and that cannot be recovered from runs alone. A tie is a genuine null winner, as in
  * football; an abandoned match is a no result, which is also a null winner but with no runs to show.
  */
+const cricketShown = (i: ReturnType<typeof cricketState>["innings"][number] | undefined): string =>
+  i ? (i.closedReason === "all_out" ? String(i.runs) : `${i.runs}/${i.wickets}`) : "";
+
+/** Goals, with the shootout in brackets when there was one: "1 (4)". */
+function footballShown(state: ReturnType<typeof footballState>, side: "A" | "B"): string {
+  const kicked = state.sides.A.shootoutTaken + state.sides.B.shootoutTaken > 0;
+  return kicked ? `${state.score[side]} (${state.sides[side].shootoutScore})` : String(state.score[side]);
+}
+
 function cricketOutcome(match: CricketMatch): FixtureOutcome {
   const state = cricketState(match);
-  const [first, second] = state.innings;
+  const noResult = match.outcome?.type === "no_result" || match.outcome?.type === "abandoned";
   const bySide = (pick: (i: (typeof state.innings)[number]) => number) => {
     const out = { A: 0, B: 0 };
+    // Runs made in a match with no result, or won by a side not turning up, do not touch a run rate.
+    if (match.outcome) return out;
     for (const innings of state.innings) out[innings.battingSide] += pick(innings);
     return out;
   };
-  const win = (side: "A" | "B") => (state.winner === side ? 1 : 0);
-  void first;
-  void second;
+  const closed = match.status === "closed";
+  const winner = closed && !noResult ? state.winner : null;
+  const win = (side: "A" | "B") => (winner === side ? 1 : 0);
   return {
     entries: { A: match.entryIds?.A, B: match.entryIds?.B },
     status: match.status,
-    winner: state.winner,
+    winner,
+    advances: closed ? match.tieBreak?.winner : null,
     score: { A: win("A"), B: win("B") },
     games: { A: win("A"), B: win("B") },
     points: bySide((i) => i.runs),
-    balls: bySide((i) => i.legalBalls),
-    kind: match.status === "closed" && match.outcome?.type === "forfeit" ? "walkover" : undefined,
+    shown: {
+      A: cricketShown(state.innings.find((i) => i.battingSide === "A")),
+      B: cricketShown(state.innings.find((i) => i.battingSide === "B")),
+    },
+    // A side bowled out is charged its full overs. Counting only the balls it lasted would reward being
+    // all out quickly: 100 in ten overs of a twenty-over match is five an over, not ten.
+    balls: bySide((i) => (i.closedReason === "all_out" ? ballsInInnings(match.rules) : i.legalBalls)),
+    kind: closed && match.outcome?.type === "forfeit" ? "walkover" : undefined,
     team: false,
     setsToWin: 1,
     setPoints: 0,
   };
 }
+
+/** What to print as the score: the real one where a sport has it, otherwise sets or matches won. */
+export const shownScore = (o: FixtureOutcome): { A: string; B: string } => o.shown ?? { A: String(o.score.A), B: String(o.score.B) };
 
 export function fixtureOutcome(fixture: Fixture, data: Data): FixtureOutcome {
   if (fixture.cricketId) {
@@ -369,13 +415,15 @@ export function fixtureWinner(fixture: Fixture, fixtures: Fixture[], data: Data)
   if (fixture.a.type === "bye" && b) return b;
   if (fixture.b.type === "bye" && a) return a;
   const outcome = fixtureOutcome(fixture, data);
-  return outcome.winner ? outcome.entries[outcome.winner] : undefined;
+  const through = outcome.winner ?? outcome.advances;
+  return through ? outcome.entries[through] : undefined;
 }
 
 export function fixtureLoser(fixture: Fixture, fixtures: Fixture[], data: Data): string | undefined {
   if (isByeFixture(fixture)) return undefined;
   const outcome = fixtureOutcome(fixture, data);
-  return outcome.winner ? outcome.entries[outcome.winner === "A" ? "B" : "A"] : undefined;
+  const through = outcome.winner ?? outcome.advances;
+  return through ? outcome.entries[through === "A" ? "B" : "A"] : undefined;
 }
 
 function resolveSource(source: Source, fixtures: Fixture[], data: Data): string | undefined {
@@ -408,7 +456,7 @@ export function groupResults(group: Group, fixtures: Fixture[], data: Data): Gro
     // and kho-kho — and would be wrong for a third of football matches.
     const finished = o.status === "closed";
     if (!o.winner && !finished) continue;
-    results.push({ a: o.entries.A, b: o.entries.B, winner: o.winner, score: o.score, games: o.games, points: o.points, kind: o.kind, team: o.team, setsToWin: o.setsToWin, setPoints: o.setPoints });
+    results.push({ a: o.entries.A, b: o.entries.B, winner: o.winner, score: o.score, games: o.games, points: o.points, balls: o.balls, kind: o.kind, team: o.team, setsToWin: o.setsToWin, setPoints: o.setPoints });
   }
   return results;
 }
@@ -438,8 +486,40 @@ export function qualifiers(t: Tournament, data: Data): string[] {
 }
 
 export function groupStageComplete(t: Tournament, data: Data): boolean {
-  return t.fixtures.filter((f) => f.stage === "group" && isMain(f)).every((f) => fixtureOutcome(f, data).winner);
+  // Closed, not "has a winner": a drawn football match is as finished as any other, and waiting for
+  // it to produce a winner left the knockout locked for good.
+  const group = t.fixtures.filter((f) => f.stage === "group" && isMain(f));
+  return group.length > 0 && group.every((f) => fixtureOutcome(f, data).status === "closed");
 }
+
+/**
+ * Pairs in the same group who have not met as often as they should.
+ *
+ * Fixtures are added by hand, one at a time, so "every fixture is finished" is true after the very first
+ * one. What ends a league is everybody having played everybody, and this is the list of who has not.
+ */
+export function missingPairings(t: Tournament): [string, string][] {
+  const legs = t.legs ?? 1;
+  const out: [string, string][] = [];
+  for (const g of t.groups) {
+    const made = t.fixtures.filter((f) => f.groupId === g.id && f.a.type === "entry" && f.b.type === "entry");
+    for (let i = 0; i < g.entryIds.length; i++) {
+      for (let j = i + 1; j < g.entryIds.length; j++) {
+        const [p, q] = [g.entryIds[i], g.entryIds[j]];
+        const met = made.filter((f) => {
+          const ids = [f.a, f.b].map((s) => (s.type === "entry" ? s.entryId : ""));
+          return ids.includes(p) && ids.includes(q);
+        }).length;
+        for (let n = met; n < legs; n++) out.push([p, q]);
+      }
+    }
+  }
+  return out;
+}
+
+/** A league is decided when every pair has met and every match is closed, or when the organiser says so. */
+export const leagueDecided = (t: Tournament, data: Data): boolean =>
+  t.groups.length > 0 && groupStageComplete(t, data) && (!!t.finishedEarly || missingPairings(t).length === 0);
 
 export function finalFixture(t: Tournament, stageId?: string): Fixture | undefined {
   const knockout = t.fixtures.filter((f) => f.stage === "knockout" && !f.third && f.stageId === stageId);
@@ -450,7 +530,7 @@ export function finalFixture(t: Tournament, stageId?: string): Fixture | undefin
 
 export function champion(t: Tournament, data: Data): string | undefined {
   if (t.structure === "league") {
-    if (!groupStageComplete(t, data) || t.groups.length === 0) return undefined;
+    if (!leagueDecided(t, data)) return undefined;
     return tableFor(t, t.groups[0], data)[0]?.entryId;
   }
   const final = finalFixture(t);
@@ -460,7 +540,7 @@ export function champion(t: Tournament, data: Data): string | undefined {
 /** Top three: champion, runner-up and third place (when a third-place match was played). */
 export function podium(t: Tournament, data: Data): { first?: string; second?: string; third?: string } {
   if (t.structure === "league") {
-    if (!groupStageComplete(t, data) || !t.groups[0]) return {};
+    if (!leagueDecided(t, data)) return {};
     const table = tableFor(t, t.groups[0], data);
     return { first: table[0]?.entryId, second: table[1]?.entryId, third: table[2]?.entryId };
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import { SportGlyph } from "@/components/SportGlyph";
 import type { FootballCareer } from "@/lib/ledger/football-career";
 
 /**
@@ -25,7 +26,9 @@ export function FootballCard({ career }: { career: FootballCareer }) {
 
   return (
     <section data-testid="football-career">
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">⚽ Football</h2>
+      <h2 className="t-label mb-2 flex items-center gap-2">
+        <SportGlyph sport="football" className="h-4 w-4" /> Football
+      </h2>
 
       <div className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div className="flex divide-x divide-border border-b border-border">

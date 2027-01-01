@@ -1,4 +1,5 @@
 import type { Officials } from "../officials";
+import type { CombinedKey } from "./combined";
 
 /**
  * Athletics: one document per event, not per match.
@@ -143,6 +144,21 @@ export interface StatusMark {
   reason?: string;
 }
 
+/** One event of a decathlon, heptathlon or pentathlon, for one athlete. */
+export interface CombinedMark {
+  id: string;
+  kind: "combined";
+  order: number;
+  by: string;
+  at: string;
+  roundId: string;
+  athleteId: string;
+  /** Which of the events: "100m", "long_jump". */
+  event: string;
+  /** Milliseconds for a race, centimetres for a jump or throw. Null when they had no mark in it. */
+  value: number | null;
+}
+
 /** Undo. The mark stays in the log and the one it names is skipped. */
 export interface AthleticsUndo {
   id: string;
@@ -153,7 +169,7 @@ export interface AthleticsUndo {
   targetId: string;
 }
 
-export type AthleticsMark = TimeMark | AttemptMark | HeightMark | StatusMark | AthleticsUndo;
+export type AthleticsMark = TimeMark | AttemptMark | HeightMark | StatusMark | CombinedMark | AthleticsUndo;
 
 export interface AthleticsRules {
   discipline: Discipline;
@@ -180,6 +196,8 @@ export interface AthleticsRules {
   qualifyByPlace: number;
   /** How many more go through on time across all heats. */
   qualifyByTime: number;
+  /** Which set of events and points tables, for a combined event. */
+  combined?: CombinedKey;
 }
 
 export interface AthleticsEvent {
@@ -203,5 +221,7 @@ export interface AthleticsEvent {
   meet?: { id: string; label: string };
   /** The heights the bar goes to, in order, for a vertical event. */
   heights?: number[];
+  /** Who won the jump-off, when a tie for first was settled by one rather than shared. */
+  jumpOffWinnerId?: string;
   livestreamUrl: string;
 }

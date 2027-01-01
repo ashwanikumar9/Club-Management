@@ -51,8 +51,8 @@ export function InfoTab({
   officials?: Officials;
   /** What this sport calls its officials. Football has a referee; badminton an umpire. */
   officialLabels: { referee: string; assistants: string; tableOfficial: string };
-  /** One sentence: who won the toss and what they chose. */
-  toss?: string;
+  /** One sentence: who won the toss and what they chose. Null for a sport that has no toss. */
+  toss?: string | null;
   /** The format in words — "2 × 45 min · 11 a side" — already written by the sport's own rules code. */
   format?: string;
   /** Anything only this sport has: the deciding-set toss, the raid clock, the number of turns. */
@@ -65,7 +65,7 @@ export function InfoTab({
 
   return (
     <div data-testid="info-tab">
-      <TabSection title="Match details">
+      <TabSection title={toss === null ? "Event details" : "Match details"}>
         <Rows
           testid="info-details"
           rows={[
@@ -89,17 +89,19 @@ export function InfoTab({
         />
       </TabSection>
 
-      <TabSection title="Toss">
-        {toss ? (
-          <p className="rounded-xl border border-border bg-surface p-3 text-sm" data-testid="info-toss">
-            {toss}.
-          </p>
-        ) : (
-          <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted" data-testid="info-toss">
-            Not recorded.
-          </p>
-        )}
-      </TabSection>
+      {toss !== null && (
+        <TabSection title="Toss">
+          {toss ? (
+            <p className="rounded-xl border border-border bg-surface p-3 text-sm" data-testid="info-toss">
+              {toss}.
+            </p>
+          ) : (
+            <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted" data-testid="info-toss">
+              Not recorded.
+            </p>
+          )}
+        </TabSection>
+      )}
 
       <TabSection
         title="Officials"
@@ -120,7 +122,7 @@ export function InfoTab({
       </TabSection>
 
       <p className="text-xs text-muted">
-        Match reference <span className="font-mono">{matchId}</span>
+        Reference <span className="font-mono">{matchId}</span>
       </p>
     </div>
   );

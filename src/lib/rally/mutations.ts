@@ -17,12 +17,26 @@ import type {
   ScoreEvent,
   SideKey,
   SportKey,
-  TakeoverRequest,
   Toss,
 } from "./types";
 
 /** Mutations are pure: they take a match and return a new one, or throw a MutationError. */
 export { MutationError } from "../errors/mutation";
+// Who may score, and taking over, are the same for every sport.
+export {
+  TAKEOVER_SECONDS,
+  addScorer,
+  cancelTakeover,
+  handOverScoring,
+  hasScoringAccess,
+  isOrganiser,
+  pendingTakeover,
+  removeScorer,
+  requestTakeover,
+  respondToTakeover,
+  settleTakeover,
+} from "../match/access";
+import { hasScoringAccess, isOrganiser, voidTakeover } from "../match/access";
 import { MutationError } from "../errors/mutation";
 
 export function newId(): string {
@@ -67,7 +81,6 @@ export function createMatch(input: NewMatchInput): Match {
     settings: { askHow: true, askWho: input.format === "team" },
     sides: { A: toSide("A"), B: toSide("B") },
     organiser: input.organiser,
-    scorerCode: inviteCode(),
     scorers: [...new Set(input.scorers ?? [])]
       .filter((user) => user !== input.organiser)
       .map((user) => ({ user, addedBy: input.organiser, addedAt: now() })),
@@ -85,15 +98,6 @@ function audit(match: Match, kind: AuditKind, by: string, summary: string, event
 
 function requireLive(match: Match) {
   if (match.status !== "live") throw new MutationError("Scoring is only possible while the match is live.");
-}
-
-export function isOrganiser(match: Match, user: string | null): boolean {
-  return !!user && match.organiser === user;
-}
-
-/** Organiser or anyone given scoring access. */
-export function hasScoringAccess(match: Match, user: string | null): boolean {
-  return !!user && (isOrganiser(match, user) || match.scorers.some((s) => s.user === user));
 }
 
 function requireAccess(match: Match, by: string) {
@@ -156,160 +160,6 @@ export function setDecidingToss(match: Match, by: string, firstServer: SideKey, 
 }
 
 /** Gives another person scoring access. Any scorer can do this, e.g. before their battery runs out. */
-/**
- * Secret for the scorer invite link. Two random chunks rather than one, so the code is long enough
- * that guessing it is not worth anyone's time, and short enough to survive being pasted into
- * WhatsApp.
- */
-export function inviteCode(): string {
-  return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
-}
-
-/**
- * Joining through the scorer link (A5).
- *
- * At an event with several courts and volunteer scorers, adding each one by identity and then
- * telling them where to find the match is the real bottleneck. One link does both.
- *
- * Joining grants access, not control: the person still has to take over scoring, which keeps the
- * single-active-scorer rule intact and stops a late arrival silently hijacking a live match.
- */
-export function joinAsScorer(match: Match, codeGiven: string, user: string): Match {
-  if (!match.scorerCode || codeGiven !== match.scorerCode) {
-    throw new MutationError("This scoring link is no longer valid. Ask the organiser for a new one.");
-  }
-  if (match.status === "closed") throw new MutationError("This match is closed.");
-  if (hasScoringAccess(match, user)) return match;
-  return audit(
-    { ...match, scorers: [...match.scorers, { user, addedBy: match.organiser, addedAt: now() }] },
-    "scorer",
-    user,
-    `${user} joined as a scorer through the link`,
-  );
-}
-
-/** A new scoring link; the old one stops working. */
-export function newScorerCode(match: Match, by: string): Match {
-  if (!isOrganiser(match, by)) throw new MutationError("Only the organiser can change the scoring link.");
-  return audit({ ...match, scorerCode: inviteCode() }, "scorer", by, "New scoring link created");
-}
-
-export function addScorer(match: Match, by: string, user: string): Match {
-  requireAccess(match, by);
-  if (match.status === "closed") throw new MutationError("Scorers can't be added after the match is closed.");
-  if (hasScoringAccess(match, user)) throw new MutationError(`${user} already has scoring access.`);
-  const updated = { ...match, scorers: [...match.scorers, { user, addedBy: by, addedAt: now() }] };
-  return audit(updated, "scorer", by, `${by} gave scoring access to ${user}`);
-}
-
-export function removeScorer(match: Match, by: string, user: string): Match {
-  if (!isOrganiser(match, by)) throw new MutationError("Only the organiser can remove scorers.");
-  if (!match.scorers.some((s) => s.user === user)) throw new MutationError(`${user} is not a scorer on this match.`);
-  const updated = {
-    ...voidTakeover(match),
-    scorers: match.scorers.filter((s) => s.user !== user),
-    activeScorer: match.activeScorer === user ? undefined : match.activeScorer,
-  };
-  return audit(updated, "scorer", by, `${by} removed scoring access for ${user}`);
-}
-
-/** Seconds the active scorer has to decline a take-over request before scoring passes automatically. */
-export const TAKEOVER_SECONDS = 15;
-
-export function pendingTakeover(match: Match): TakeoverRequest | undefined {
-  return match.takeoverRequest?.status === "pending" ? match.takeoverRequest : undefined;
-}
-
-function decideTakeover(match: Match, status: TakeoverRequest["status"], at: Date): Match {
-  return { ...match, takeoverRequest: { ...match.takeoverRequest!, status, decidedAt: at.toISOString() } };
-}
-
-/** Cancels a pending request when control changes some other way (hand-over, removal, close). */
-function voidTakeover(match: Match, at: Date = new Date()): Match {
-  return pendingTakeover(match) ? decideTakeover(match, "cancelled", at) : match;
-}
-
-/**
- * Asks to take over scoring. With nobody scoring, or when the organiser asks, control is taken immediately.
- * Otherwise the active scorer gets TAKEOVER_SECONDS to allow or decline; silence counts as allowing
- * (see settleTakeover).
- */
-export function requestTakeover(match: Match, by: string, at: Date = new Date()): Match {
-  requireAccess(match, by);
-  if (match.status !== "live") throw new MutationError("Scoring can only be taken over while the match is live.");
-  if (match.activeScorer === by) return match;
-  if (!match.activeScorer) {
-    return audit({ ...voidTakeover(match, at), activeScorer: by }, "scorer", by, `${by} took over scoring`);
-  }
-  if (isOrganiser(match, by)) {
-    // The organiser never needs permission; this also overrides any pending request.
-    const taken = { ...voidTakeover(match, at), activeScorer: by };
-    return audit(taken, "scorer", by, `Organiser ${by} took over scoring from ${match.activeScorer}`);
-  }
-  const pending = pendingTakeover(match);
-  if (pending) {
-    throw new MutationError(
-      pending.from === by ? "You have already asked to take over." : `${pending.from} has already asked to take over. Try again shortly.`,
-    );
-  }
-  const request: TakeoverRequest = {
-    id: newId(),
-    from: by,
-    to: match.activeScorer,
-    requestedAt: at.toISOString(),
-    expiresAt: new Date(at.getTime() + TAKEOVER_SECONDS * 1000).toISOString(),
-    status: "pending",
-  };
-  return { ...match, takeoverRequest: request };
-}
-
-/** The active scorer allows or declines a pending take-over request. */
-export function respondToTakeover(match: Match, by: string, allow: boolean, at: Date = new Date()): Match {
-  const settled = settleTakeover(match, at);
-  if (settled !== match) return settled; // already timed out: scoring has passed on
-  const pending = pendingTakeover(match);
-  if (!pending) throw new MutationError("There is no take-over request to answer.");
-  if (pending.to !== by || match.activeScorer !== by) throw new MutationError("Only the current scorer can answer this request.");
-  if (!allow) {
-    return audit(decideTakeover(match, "declined", at), "scorer", by, `${by} declined ${pending.from}'s request to take over scoring`);
-  }
-  const allowed = { ...decideTakeover(match, "allowed", at), activeScorer: pending.from };
-  return audit(allowed, "scorer", by, `${by} handed scoring over to ${pending.from} on request`);
-}
-
-export function cancelTakeover(match: Match, by: string, at: Date = new Date()): Match {
-  const pending = pendingTakeover(match);
-  if (!pending || pending.from !== by) throw new MutationError("You have no pending take-over request.");
-  return decideTakeover(match, "cancelled", at);
-}
-
-/**
- * Completes a pending request whose time is up. Any device with the match open may call this; it returns
- * the same match object when there is nothing to do.
- */
-export function settleTakeover(match: Match, at: Date = new Date()): Match {
-  const pending = pendingTakeover(match);
-  if (!pending || at.getTime() < new Date(pending.expiresAt).getTime()) return match;
-  if (match.status !== "live" || match.activeScorer !== pending.to || !hasScoringAccess(match, pending.from)) {
-    return decideTakeover(match, "cancelled", at);
-  }
-  const taken = { ...decideTakeover(match, "auto", at), activeScorer: pending.from };
-  return audit(
-    taken,
-    "scorer",
-    pending.from,
-    `${pending.from} took over scoring from ${pending.to} (no response within ${TAKEOVER_SECONDS} seconds)`,
-  );
-}
-
-/** The current scorer passes control to another person with scoring access. */
-export function handOverScoring(match: Match, by: string, to: string): Match {
-  requireActiveScorer(match, by);
-  if (!hasScoringAccess(match, to)) throw new MutationError(`${to} doesn't have scoring access.`);
-  if (to === by) return match;
-  return audit({ ...voidTakeover(match), activeScorer: to }, "scorer", by, `${by} handed scoring over to ${to}`);
-}
-
 export function addPoint(match: Match, side: SideKey, by: string): { match: Match; event: ScoreEvent } {
   requireLive(match);
   requireActiveScorer(match, by);

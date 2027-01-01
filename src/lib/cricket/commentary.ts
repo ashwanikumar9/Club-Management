@@ -53,7 +53,7 @@ function dismissalWords(d: Dismissal, batter: string, bowler?: string, fielder?:
     case "lbw":
       return `${batter} is lbw${bowler ? ` to ${bowler}` : ""}.`;
     case "caught":
-      if (fielder && bowler && fielder === bowler) return `${bowler} catches ${batter} off his own bowling.`;
+      if (fielder && bowler && fielder === bowler) return `${bowler} catches ${batter} off their own bowling.`;
       return `${batter} is caught${fielder ? ` by ${fielder}` : ""}${bowler ? ` off ${bowler}` : ""}.`;
     case "stumped":
       return `${batter} is stumped${fielder ? ` by ${fielder}` : ""}${bowler ? ` off ${bowler}` : ""}.`;
@@ -235,3 +235,11 @@ export function cricketKeyMoments(lines: CommentaryLine[]): CommentaryLine[] {
 
 /** How a dismissal reads in a compact list. */
 export const shortDismissal = (d: Dismissal) => DISMISSAL_LABEL[d.how];
+
+/** The feed for the whole match, the innings being played first. */
+export function cricketMatchCommentary(match: CricketMatch, innings: InningsState[]): { innings: InningsState; lines: CommentaryLine[] }[] {
+  return [...innings]
+    .reverse()
+    .map((i) => ({ innings: i, lines: cricketCommentary(match, i) }))
+    .filter((x) => x.lines.length > 0);
+}

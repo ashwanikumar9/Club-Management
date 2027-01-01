@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { asError } from "@/lib/remote";
 import { worthRetrying } from "@/lib/store";
 
 /**
@@ -53,5 +54,21 @@ describe("worthRetrying", () => {
     vi.stubGlobal("navigator", undefined);
     expect(() => worthRetrying(new Error("whatever"))).not.toThrow();
     expect(worthRetrying(new TypeError("Failed to fetch"))).toBe(true);
+  });
+
+  it("recognises a lost connection in the shape the database client really reports it", () => {
+    offline(true);
+    // Not an Error at all: a plain object, which is why none of these were ever retried.
+    const reported = (message: string) => ({ message, details: "", hint: "", code: "" });
+    for (const message of ["TypeError: Failed to fetch", "TypeError: Load failed", "TypeError: NetworkError when attempting to fetch resource."]) {
+      expect(worthRetrying(reported(message))).toBe(false);
+      expect(worthRetrying(asError(reported(message)))).toBe(true);
+      expect(asError(reported(message)).message).toBe(message);
+    }
+  });
+
+  it("still does not retry a refusal reported the same way", () => {
+    offline(true);
+    expect(worthRetrying(asError({ message: "new row violates row-level security policy", code: "42501" }))).toBe(false);
   });
 });

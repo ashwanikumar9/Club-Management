@@ -34,6 +34,17 @@ export interface FootballResult {
 
 const name = (match: FootballMatch, side: FootballSide) => match.sides[side].name;
 
+/** The result as a sentence: "Patna won 2–1", "Drawn 1–1, Patna won 4–2 on penalties". */
+export function footballHeadline(match: FootballMatch, state: FootballState): string {
+  const r = footballResult(match, state);
+  if (match.outcome) return r.text;
+  if (r.onPenalties) return `Drawn ${r.score}. ${r.decidedBy}.`;
+  if (!r.progressed) return `Drawn ${r.score}`;
+  // The winner's goals first, whichever side of the card they are on.
+  const w = r.progressed;
+  return `${name(match, w)} won ${state.score[w]}–${state.score[otherSide(w)]}${r.afterExtraTime ? " after extra time" : ""}`;
+}
+
 export function footballResult(match: FootballMatch, state: FootballState): FootballResult {
   const score = `${state.score.A}–${state.score.B}`;
   const blank: FootballResult = {
@@ -55,8 +66,8 @@ export function footballResult(match: FootballMatch, state: FootballState): Foot
     const winner = match.outcome.winner;
     return {
       ...blank,
-      decidedBy: `${name(match, winner)} win by forfeit`,
-      text: `${name(match, winner)} win by forfeit`,
+      decidedBy: `${name(match, winner)} win by walkover`,
+      text: `${name(match, winner)} win by walkover`,
       progressed: winner,
     };
   }
@@ -102,7 +113,7 @@ export function footballFullTime(match: FootballMatch, state: FootballState): st
   if (match.outcome?.type === "no_result") return "No result.";
   if (match.outcome?.type === "abandoned") return `Match abandoned at ${result.score}.`;
   if (match.outcome?.type === "forfeit" && match.outcome.winner) {
-    return `${name(match, match.outcome.winner)} win by forfeit.`;
+    return `${name(match, match.outcome.winner)} win by walkover.`;
   }
 
   if (result.onPenalties) {

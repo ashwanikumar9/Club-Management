@@ -7,7 +7,20 @@
  * Google's match pages and Sofascore's "Details" both do this, and it is the tab most people
  * actually read — so it is ordered oldest-first, like a report, rather than newest-first like a feed.
  */
+import { SportGlyph } from "@/components/SportGlyph";
+import { Glyph } from "@/components/Glyph";
 import { TabEmpty, TabSection } from "./MatchTabs";
+
+export type SummaryMark = "goal" | "yellow" | "red" | "sub" | "star" | "clock" | "dot";
+
+export function Mark({ mark }: { mark: SummaryMark }) {
+  if (mark === "yellow" || mark === "red") {
+    return <span className={`mr-1.5 inline-block h-3.5 w-2.5 rounded-[2px] align-[-2px] ${mark === "red" ? "bg-danger-fill" : "bg-[#f5c400]"}`} aria-hidden="true" />;
+  }
+  if (mark === "goal") return <SportGlyph sport="football" className="mr-1.5 inline h-4 w-4 align-[-3px]" />;
+  if (mark === "dot") return null;
+  return <Glyph name={mark === "sub" ? "swap" : mark} className="mr-1.5 inline h-4 w-4 align-[-3px] text-muted" />;
+}
 
 export interface SummaryEvent {
   id: string;
@@ -16,8 +29,8 @@ export interface SummaryEvent {
   text: string;
   /** Which side it belongs to, for the colour bar. */
   side?: "A" | "B";
-  /** A small marker: ⚽ 🟨 🟥 ↔ for football, ★ for a kabaddi all-out, and so on. */
-  mark?: string;
+  /** What kind of moment it was, where a picture says it faster than the sentence. */
+  mark?: SummaryMark;
   /** The score straight after, written by the sport. */
   score?: string;
   /** Picks it out as one of the moments the match turned on. */
@@ -46,7 +59,7 @@ export function SummaryTab({
   return (
     <div data-testid="summary-tab">
       {result && (
-        <p className="mb-4 rounded-xl border-2 border-accent bg-accent/10 p-3 text-sm font-semibold" data-testid="summary-result">
+        <p className="winner-card mb-4 p-3 text-sm font-semibold" data-testid="summary-result">
           {result}
         </p>
       )}
@@ -91,7 +104,7 @@ export function SummaryTab({
                 {e.side && <span className={`mt-0.5 h-5 w-1 shrink-0 rounded ${e.side === "A" ? "bg-side-a" : "bg-side-b"}`} />}
                 <span className="w-14 shrink-0 text-xs tabular-nums text-muted">{e.when}</span>
                 <span className="min-w-0 flex-1">
-                  {e.mark && <span className="mr-1.5">{e.mark}</span>}
+                  {e.mark && <Mark mark={e.mark} />}
                   {e.text}
                 </span>
                 {e.score && <span className="shrink-0 text-xs tabular-nums text-muted">{e.score}</span>}

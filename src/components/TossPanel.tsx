@@ -1,11 +1,12 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import { useState } from "react";
 import { other } from "@/lib/rally/engine";
 import { setToss } from "@/lib/rally/mutations";
 import type { Match, SideKey, Toss } from "@/lib/rally/types";
 import { updateMatch } from "@/lib/store";
-import { sideBg, sideText } from "./match-ui";
+import { sideFill, sideText } from "./match-ui";
 
 const CHOICES: { key: NonNullable<Toss["choice"]>; label: string }[] = [
   { key: "serve", label: "Serve" },
@@ -64,7 +65,9 @@ export function TossPanel({ match, by }: { match: Match; by: string }) {
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">Toss</h2>
         <button type="button" onClick={flip} disabled={flipping} className="btn-grad rounded-lg px-3 py-1.5 text-sm font-semibold">
-          {flipping ? "Flipping…" : "🪙 Flip coin"}
+          <span className="inline-flex items-center gap-1.5">
+            <Glyph name="coin" /> {flipping ? "Flipping…" : "Flip a coin"}
+          </span>
         </button>
       </div>
       <div>
@@ -76,7 +79,7 @@ export function TossPanel({ match, by }: { match: Match; by: string }) {
               type="button"
               aria-pressed={winner === s}
               onClick={() => pick(s)}
-              className={`truncate rounded-lg border px-2 py-2 text-sm ${winner === s ? `border-transparent font-semibold text-white ${sideBg[s]}` : "border-border"}`}
+              className={`truncate rounded-lg border px-2 py-2 text-sm ${winner === s ? `border-transparent font-semibold text-white ${sideFill[s]}` : "border-border"}`}
             >
               {name(s)}
             </button>

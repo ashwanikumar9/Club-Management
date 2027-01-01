@@ -26,9 +26,9 @@ interface Check {
 const ICON: Record<State, string> = { checking: "…", pass: "✓", warn: "!", fail: "✗" };
 const COLOUR: Record<State, string> = {
   checking: "text-muted",
-  pass: "text-emerald-600",
-  warn: "text-amber-600",
-  fail: "text-red-600",
+  pass: "text-accent",
+  warn: "text-warn",
+  fail: "text-danger",
 };
 
 export default function CheckPanel() {

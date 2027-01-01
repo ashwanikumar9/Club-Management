@@ -17,7 +17,7 @@ test("entries, fixtures, a played match and the table all reach the database", a
   await signInForReal(page, SCORER_A);
   await page.goto("/");
 
-  await page.getByText("+ Tournament").click();
+  await page.getByTestId("new-trophy").click();
   await page.getByRole("button", { name: /kabaddi/i }).first().click({ force: true });
   await page.getByRole("button", { name: /^next$/i }).click();
   await page.getByPlaceholder(/Inter-College Sports Meet/).fill("Lifecycle Cup");
@@ -85,7 +85,9 @@ test("entries, fixtures, a played match and the table all reach the database", a
     id,
     (d) => {
       const final = (d.fixtures as { round: number; kabaddiId?: string; a?: string | null; b?: string | null }[]).find((f) => f.round === 2);
-      return !!final?.a && !!final?.b;
+      // Not only that the final knows its sides: that there is a match to play. Looking for the sides alone
+      // is how this test passed for months while every kabaddi cup stopped at the semi-finals.
+      return !!final?.a && !!final?.b && !!final?.kabaddiId;
     },
     60_000,
   );

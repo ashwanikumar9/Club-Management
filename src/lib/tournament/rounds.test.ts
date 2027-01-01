@@ -93,7 +93,7 @@ describe("extra rounds", () => {
     expect(() => removeStage(r.tournament, ORG, started, stageId)).toThrow(/have started/);
     const removed = removeStage(r.tournament, ORG, data, stageId);
     expect(removed.tournament.stages).toHaveLength(0);
-    expect(removed.deleteMatches).toEqual([r.matches[0].id]);
+    expect(removed.deleteDocs.map((d) => d.id)).toEqual([r.matches[0].id]);
   });
 });
 
@@ -128,6 +128,6 @@ describe("editing fixtures", () => {
     const f = league.t.fixtures[0];
     const r = deleteFixture(league.t, ORG, league.data, f.id);
     expect(r.tournament.fixtures).toHaveLength(2);
-    expect(r.deleteMatches).toEqual([f.matchId]);
+    expect(r.deleteDocs.map((d) => d.id)).toEqual([f.matchId]);
   });
 });

@@ -4,7 +4,7 @@ import { matchState } from "../rally/engine";
 import { FORMAT_LABELS, SPORTS } from "../rally/sports";
 import { canManageMeet, managedEvents } from "../meet/meet";
 import type { Meet, Registration } from "../meet/types";
-import { fixtureOutcome, isByeFixture, podium, type Data } from "../tournament/engine";
+import { fixtureOutcome, isByeFixture, podium, shownScore, type Data } from "../tournament/engine";
 import type { Tournament } from "../tournament/types";
 import { SPORT_LABEL } from "../sports";
 
@@ -21,7 +21,7 @@ export interface Email {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const pct = (won: number, played: number) => (played ? `${Math.round((won / played) * 100)}%` : "–");
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
-const PLACE = { 1: "🥇 Champion", 2: "🥈 Runner-up", 3: "🥉 Third" } as const;
+const PLACE = { 1: "Champion", 2: "Runner-up", 3: "Third" } as const;
 
 /** Small HTML building blocks with inline styles (email clients ignore stylesheets). */
 const h = {
@@ -150,12 +150,18 @@ function summarise(t: Tournament, data: Data): TournamentSummary {
   let played = 0;
   for (const f of fixtures) {
     const o = fixtureOutcome(f, data);
-    if (o.status === "closed" && o.winner) {
+    if (o.status === "closed") {
       played += 1;
-      const w = o.winner === "A" ? o.entries.A : o.entries.B;
-      const l = o.winner === "A" ? o.entries.B : o.entries.A;
-      results.push([name(w), name(l), `${o.score[o.winner]}–${o.score[o.winner === "A" ? "B" : "A"]}${o.kind ? ` (${o.kind})` : ""}`]);
-    } else if (o.status !== "closed" && o.entries.A && o.entries.B) {
+      const shown = shownScore(o);
+      const through = o.winner ?? o.advances;
+      if (through) {
+        const other = through === "A" ? "B" : "A";
+        results.push([name(o.entries[through]), name(o.entries[other]), `${shown[through]}–${shown[other]}${o.kind ? ` (${o.kind})` : o.winner ? "" : " (tie-break)"}`]);
+      } else if (o.entries.A && o.entries.B) {
+        // A draw is a result too. Leaving it out made the report say fewer matches had been played.
+        results.push([`${name(o.entries.A)} drew`, name(o.entries.B), `${shown.A}–${shown.B}`]);
+      }
+    } else if (o.entries.A && o.entries.B) {
       upcoming.push([`${name(o.entries.A)} vs ${name(o.entries.B)}`, f.schedule?.date, f.schedule?.time, f.schedule?.court].filter(Boolean).join(" · "));
     }
   }
@@ -179,12 +185,12 @@ export function tournamentReport(t: Tournament, data: Data, baseUrl: string): Em
     ["Stage", PHASE[t.phase]],
   ]);
   if (s.podium.length) body += h.section("Podium", h.list(s.podium));
-  if (s.results.length) body += h.section("Results (latest first)", h.table(["Winner", "Beat", "Score"], s.results.slice(0, 25)));
+  if (s.results.length) body += h.section("Results (latest first)", h.table(["Winner", "Against", "Score"], s.results.slice(0, 25)));
   if (s.upcoming.length) body += h.section("Coming up", h.list(s.upcoming.slice(0, 15)));
   body += h.section("Entries", h.p(t.entries.map((e) => e.name).join(", ") || "None yet"));
   body += h.button("Open the tournament", `${baseUrl}/tournaments/${t.id}`);
   const subject = `${t.name}: tournament report`;
-  const text = [subject, `Entries ${t.entries.length}, played ${s.played} of ${s.total}, ${PHASE[t.phase]}`, ...s.podium, ...s.results.slice(0, 25).map((r) => `${r[0]} beat ${r[1]} ${r[2]}`), `${baseUrl}/tournaments/${t.id}`].join("\n");
+  const text = [subject, `Entries ${t.entries.length}, played ${s.played} of ${s.total}, ${PHASE[t.phase]}`, ...s.podium, ...s.results.slice(0, 25).map((r) => `${r[0]} ${r[0].endsWith(" drew") ? "with" : "beat"} ${r[1]} ${r[2]}`), `${baseUrl}/tournaments/${t.id}`].join("\n");
   return { subject, html: wrap(body, "Khelfolio · Organiser report"), text };
 }
 
@@ -207,7 +213,7 @@ export function meetReport(meet: Meet, tournaments: Record<string, Tournament>, 
         ["Played", s ? `${s.played}/${s.total}` : "–"],
       ]) +
         (s?.podium.length ? h.list(s.podium) : "") +
-        (s?.results.length ? h.table(["Winner", "Beat", "Score"], s.results.slice(0, 8)) : ""),
+        (s?.results.length ? h.table(["Winner", "Against", "Score"], s.results.slice(0, 8)) : ""),
     );
     lines.push(`${e.name}: ${t?.entries.length ?? 0} entries, ${count("pending")} waiting, ${s ? `${s.played}/${s.total} played` : ""} ${s?.podium.join(", ") ?? ""}`);
   }

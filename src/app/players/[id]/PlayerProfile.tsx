@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLabel, Place } from "@/components/Bits";
 import { EmailReportButton } from "@/components/Reports";
 import Link from "next/link";
 import { use, useState } from "react";
@@ -13,42 +14,33 @@ import { AthleticsCareerCard } from "@/components/cards/AthleticsCareerCard";
 import { athleticsCareer } from "@/lib/athletics/career";
 import { CricketCard } from "@/components/cards/CricketCard";
 import { cricketCareer } from "@/lib/ledger/cricket-career";
-import { projectCricketMatch } from "@/lib/ledger/cricket-projection";
-import { useMatches, usePlayer, usePlayerContacts, useAthleticsEvents, useCricketMatches, useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournaments, useUser } from "@/lib/store";
+import { useAthleticsEvents, usePlayer, usePlayerContacts, useTournamentData, useTournaments, useUser } from "@/lib/store";
 import { KabaddiCard } from "@/components/cards/KabaddiCard";
 import { KhoKhoCard } from "@/components/cards/KhoKhoCard";
 import { FootballCard } from "@/components/cards/FootballCard";
 import { RecordTable } from "@/components/cards/RecordTable";
 import { effectiveLevel } from "@/lib/integrity/levels";
 import { ORGANISER_VERIFICATIONS } from "@/lib/integrity/verified";
-import { projectMatch } from "@/lib/ledger/projection";
-import { projectKabaddiMatch } from "@/lib/ledger/kabaddi-projection";
-import { projectKhoKhoMatch } from "@/lib/ledger/khokho-projection";
-import { projectFootballMatch } from "@/lib/ledger/football-projection";
+import { projectClosed } from "@/lib/players/overall";
 import { kabaddiCareer } from "@/lib/ledger/kabaddi-career";
 import { khoKhoCareer } from "@/lib/ledger/khokho-career";
 import { footballCareer } from "@/lib/ledger/football-career";
 import { playerRecord } from "@/lib/ledger/record";
 import { SPORT_LABEL } from "@/lib/sports";
 
-const MEDAL = { 1: "🥇 Champion", 2: "🥈 Runner-up", 3: "🥉 Third" } as const;
+const MEDAL = { 1: "Champion", 2: "Runner-up", 3: "Third" } as const;
 
 export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const card = usePlayer(id);
-  const matches = useMatches();
-  const ties = useTies();
+  const data = useTournamentData();
   const tournaments = useTournaments();
-  const kabaddiMatches = useKabaddiMatches();
-  const khoKhoMatches = useKhoKhoMatches();
-  const footballMatches = useFootballMatches();
-  const cricketMatches = useCricketMatches();
   const athleticsEvents = useAthleticsEvents();
   const contacts = usePlayerContacts();
   const user = useUser();
   const [editing, setEditing] = useState(false);
 
-  if (card === undefined || !matches || !ties || !tournaments) return <p className="py-10 text-center text-muted">Loading…</p>;
+  if (card === undefined || !data || !tournaments) return <p className="py-10 text-center text-muted">Loading…</p>;
   if (card === null)
     return (
       <div className="py-10 text-center">
@@ -59,29 +51,12 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
       </div>
     );
 
-  const stats = playerStats(card.id, { matches, ties }, Object.values(tournaments));
+  const stats = playerStats(card.id, data, Object.values(tournaments));
 
   // The level-split record comes from the same projection the export and the read model use, so the
   // card, the API and any future dashboard can never disagree about a player's numbers.
   const byId = Object.fromEntries(Object.values(tournaments).map((t) => [t.id, t]));
-  const safely = <T,>(items: T[], project: (item: T) => ReturnType<typeof projectMatch>) =>
-    items.flatMap((item) => {
-      try {
-        return [project(item)];
-      } catch {
-        // A document the projection cannot read must not take the whole card down.
-        return [];
-      }
-    });
-
-  // Kabaddi projects into the same rows, so the record below needs no knowledge that it exists.
-  const projected = [
-    ...safely(Object.values(matches).filter((m) => m.status === "closed"), projectMatch),
-    ...safely(Object.values(kabaddiMatches ?? {}).filter((m) => m.status === "closed"), projectKabaddiMatch),
-    ...safely(Object.values(khoKhoMatches ?? {}).filter((m) => m.status === "closed"), projectKhoKhoMatch),
-    ...safely(Object.values(footballMatches ?? {}).filter((m) => m.status === "closed"), projectFootballMatch),
-    ...safely(Object.values(cricketMatches ?? {}).filter((m) => m.status === "closed"), projectCricketMatch),
-  ];
+  const projected = projectClosed(data);
   const record = playerRecord(projected, card.id, (rows) => {
     const tournament = rows.match.tournamentId ? byId[rows.match.tournamentId] : undefined;
     return effectiveLevel(
@@ -100,7 +75,7 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="space-y-5 pb-10">
       <Link href="/players" className="text-sm font-medium text-side-a">
-        ← Players
+        <BackLabel>Players</BackLabel>
       </Link>
       <PlayerCardView card={card} stats={stats} mine={mine} overall={overall} />
       {editable && (
@@ -167,7 +142,9 @@ export function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
               <li key={m.tournament.id}>
                 <Link href={`/tournaments/${m.tournament.id}`} className="flex items-center justify-between rounded-xl border border-border bg-surface px-4 py-3">
                   <span className="font-medium">{m.tournament.name}</span>
-                  <span className="text-sm">{MEDAL[m.place]}</span>
+                  <span className="flex items-center gap-2 text-sm">
+                    <Place place={m.place} /> {MEDAL[m.place]}
+                  </span>
                 </Link>
               </li>
             ))}

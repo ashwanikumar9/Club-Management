@@ -1,8 +1,9 @@
 "use client";
 
-import { ALL_SPORTS, SPORT_ICON, SPORT_LABEL, type AnySport } from "@/lib/sports";
+import { SportBadge } from "@/components/SportGlyph";
+import { ALL_SPORTS, SPORT_LABEL, type AnySport } from "@/lib/sports";
 
-/** Sport choice as coloured tiles: the chosen sport fills with its gradient. */
+/** Sport choice: each sport's own mark and colour, with the chosen one outlined in it. */
 export function SportPicker({
   value,
   onChange,
@@ -22,12 +23,10 @@ export function SportPicker({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(key)}
-            className={`sport-${key} ${on ? "sport-tile shadow-md" : "sport-soft"} rounded-2xl border px-2 py-3 text-center active:scale-[0.98]`}
+            className={`sport-${key} sport-pick flex items-center gap-3 rounded-2xl p-2.5 text-left active:scale-[0.98]`}
           >
-            <span className="block text-2xl" aria-hidden>
-              {SPORT_ICON[key]}
-            </span>
-            <span className="mt-1 block text-sm font-semibold">{SPORT_LABEL[key]}</span>
+            <SportBadge sport={key} />
+            <span className="min-w-0 text-sm font-semibold leading-tight">{SPORT_LABEL[key]}</span>
           </button>
         );
       })}

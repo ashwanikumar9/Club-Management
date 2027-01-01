@@ -49,3 +49,10 @@ next-env.d.ts
 /artifacts/test-results
 /artifacts/playwright-report
 /artifacts/test-results-remote
+
+# Signed-in browser state. It opens a protected deployment for anyone who holds it.
+/artifacts/*auth*.json
+
+# Simulated games: thousands of photos and saved states, made again by the sim. The report carries the
+# ones worth keeping.
+/artifacts/sim

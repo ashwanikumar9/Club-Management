@@ -1,13 +1,13 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
 import { identityKind } from "@/lib/identity";
 import { createCard, myCards } from "@/lib/players/cards";
 import { MutationError } from "@/lib/rally/mutations";
-import { SPORT_LIST } from "@/lib/rally/sports";
-import type { SportKey } from "@/lib/rally/types";
+import { ALL_SPORTS, SPORT_LABEL, type AnySport } from "@/lib/sports";
 import { savePlayerCard, usePlayerContacts, usePlayers, useUser } from "@/lib/store";
 
 /** Create a player card: by an organiser for a player, or by a player for themselves. */
@@ -19,7 +19,7 @@ export function NewPlayerForm() {
   const [name, setName] = useState("");
   const [list, setList] = useState<string[]>([]);
   const [isMe, setIsMe] = useState<boolean | null>(null);
-  const [sports, setSports] = useState<SportKey[]>([]);
+  const [sports, setSports] = useState<AnySport[]>([]);
   const [club, setClub] = useState("");
   const [hand, setHand] = useState<"right" | "left" | "">("");
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +90,7 @@ export function NewPlayerForm() {
                   {c}
                   {list.includes(c) && (
                     <button type="button" aria-label={`Remove ${c}`} onClick={() => setList(list.filter((x) => x !== c))} className="px-2 text-muted">
-                      ✕
+                      <Glyph name="close" className="h-4 w-4" />
                     </button>
                   )}
                 </li>
@@ -107,17 +107,17 @@ export function NewPlayerForm() {
       <section className="space-y-3 rounded-2xl border border-border bg-surface p-4">
         <span className="block text-sm font-medium">Sports</span>
         <div className="flex flex-wrap gap-2">
-          {SPORT_LIST.map((s) => {
-            const on = sports.includes(s.key);
+          {ALL_SPORTS.map((s) => {
+            const on = sports.includes(s);
             return (
               <button
-                key={s.key}
+                key={s}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setSports(on ? sports.filter((x) => x !== s.key) : [...sports, s.key])}
+                onClick={() => setSports(on ? sports.filter((x) => x !== s) : [...sports, s])}
                 className={`rounded-full border px-3 py-1.5 text-sm ${on ? "opt-on font-semibold" : "border-border text-muted"}`}
               >
-                {s.name}
+                {SPORT_LABEL[s]}
               </button>
             );
           })}

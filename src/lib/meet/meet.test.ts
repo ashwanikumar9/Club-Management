@@ -28,7 +28,7 @@ function meet() {
 describe("sports meets", () => {
   it("creates one tournament per event, with the event's admins in charge", () => {
     const { meet: m, tournaments } = meet();
-    expect(m.events.map((e) => e.name)).toEqual(["Badminton · Singles", "Volleyball · Team", "Table Tennis · Team"]);
+    expect(m.events.map((e) => e.name)).toEqual(["Badminton · Singles", "Volleyball · Team", "Table tennis · Team"]);
     expect(m.registration.formUrl).toBe("https://forms.gle/abc123");
     const [bad, vb, tt] = tournaments;
     expect(bad.id).toBe(m.events[0].tournamentId);

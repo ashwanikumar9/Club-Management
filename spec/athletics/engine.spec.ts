@@ -244,6 +244,9 @@ describe("the high jump countback", () => {
     // not a result while somebody is still jumping.
     expect(athleticsState(e).status).toMatch(/under way/);
     for (let i = 0; i < 3; i++) jump("Chitra", 170, "fail");
+    // Two are still in, so the bar goes up. It is a tie only once both of them are out.
+    expect(athleticsState(e).status).toMatch(/under way/);
+    for (const who of ["Asha", "Bina"]) for (let i = 0; i < 3; i++) jump(who, 180, "fail");
     expect(athleticsState(e).status).toMatch(/Tied for first/);
   });
 

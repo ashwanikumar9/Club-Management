@@ -1,6 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { khoKhoResultText } from "@/lib/khokho/summary";
+import { withTieBreak } from "@/lib/match/tiebreak";
+import { KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
+import { ErrorNote, StatusPill } from "@/components/Bits";
 import { use, useEffect, useState } from "react";
 import { formatClock, formatElapsed, matchClock } from "@/lib/khokho/clock";
 import { batchSurvivedMs, canDeclare, dreamRunsOwed, khoKhoState, runnersOnField } from "@/lib/khokho/engine";
@@ -20,6 +23,7 @@ import {
   hasKhoKhoAccess,
   nextTurn,
   recordDreamRun,
+  reopenKhoKhoMatch,
   recordKhoKhoTechnical,
   recordOut,
   setFirstChaser,
@@ -32,6 +36,9 @@ import {
 } from "@/lib/khokho/mutations";
 import type { KhoKhoMatch, KhoKhoSide, OutKind } from "@/lib/khokho/types";
 import { updateKhoKhoMatch, useKhoKhoMatch, useUser } from "@/lib/store";
+import { Takeover } from "@/components/Takeover";
+import { ScorersPanel, type Change } from "@/components/ScorersPanel";
+import { ScreenTop } from "@/components/scorer/ScreenTop";
 
 /**
  * Scoring a kho-kho match.
@@ -45,20 +52,22 @@ import { updateKhoKhoMatch, useKhoKhoMatch, useUser } from "@/lib/store";
  * moments worth recording properly, so they sit beside it rather than behind a menu; the two ways a
  * runner puts themselves out are smaller again, because they are rare and nobody is in a hurry.
  */
-export function KhoKhoScorer({ params }: { params: Promise<{ id: string }> }) {
+/** `viewing` is the public page: what everybody else sees, even for somebody who may score it. */
+export function KhoKhoScorer({ params, viewing = false }: { params: Promise<{ id: string }>; viewing?: boolean }) {
   const { id } = use(params);
   const match = useKhoKhoMatch(id);
   if (match === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
   if (match === null) return <MatchMissing sport="kho-kho" />;
-  return <Scorer match={match} />;
+  return <Scorer match={match} viewing={viewing} />;
 }
 
-function Scorer({ match }: { match: KhoKhoMatch }) {
+function Scorer({ match, viewing }: { match: KhoKhoMatch; viewing: boolean }) {
   const user = useUser();
   const [error, setError] = useState<string | null>(null);
   const [chaserId, setChaserId] = useState<string | undefined>();
   const [runnerId, setRunnerId] = useState<string | undefined>();
   const [editingRules, setEditingRules] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   const state = khoKhoState(match);
 
@@ -86,7 +95,16 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
     }
   };
 
-  const canScore = user && hasKhoKhoAccess(match, user);
+  const allowed = user && hasKhoKhoAccess(match, user);
+  // One person scores at a time. Everybody else with access is offered the chance to take over, rather than
+  // a full set of buttons that each answer "somebody else is scoring".
+  const inControl = match.status !== "live" || match.activeScorer === user;
+  const canScore = allowed && !viewing && inControl;
+  const change: Change = (mutation) => updateKhoKhoMatch(match.id, mutation);
+  const names = { A: match.sides.A.name, B: match.sides.B.name };
+  const knockout = useKnockoutMatch(match.tournament);
+  const level = state.leader === null;
+  const undecided = knockout && level && !match.tieBreak;
   const turn = state.current;
   // The next tap, said out loud. A scorer should never have to guess what the screen wants.
   const khoKhoNextStep =
@@ -113,26 +131,17 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
 
   return (
     <section className="space-y-4 pb-10">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-sm text-muted">Kho-kho{match.venue ? ` · ${match.venue}` : ""}</h1>
-        {/* A spectator is already on the public view; the link is only useful to a scorer who
-            wants to see what everyone else sees. */}
-        {canScore && (
-          <Link href={`/khokho/${match.id}`} className="text-sm font-medium text-side-a">
-            Public view →
-          </Link>
-        )}
-      </div>
+      <ScreenTop sport="Kho-kho" venue={match.venue} base={`/khokho/${match.id}`} allowed={!!allowed} viewing={viewing} />
 
       {/* Scoreboard: score, who is chasing, and where the turn stands. */}
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center justify-between text-xs text-muted">
           <span data-testid="khokho-turn">
-            Turn {match.turn} of {totalTurns} · innings {inningsOfTurn(match.turn)}
+            {match.status === "closed"
+              ? "Full time"
+              : `Turn ${match.turn} of ${totalTurns} · innings ${inningsOfTurn(match.turn)}`}
           </span>
-          <span data-testid="khokho-status">
-            {match.status === "live" ? "● Live" : match.status === "closed" ? "Final" : "Not started"}
-          </span>
+          <StatusPill status={match.status} testid="khokho-status" />
         </div>
         {(["A", "B"] as KhoKhoSide[]).map((side) => (
           <div key={side} className="mt-2 flex items-center gap-2">
@@ -154,16 +163,25 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
           </div>
         ))}
 
-        <MatchClock
-          label={formatClock(clock.remainingMs)}
-          running={clock.running}
-          expired={clock.expired}
-          unstarted={clock.unstarted}
-          turnMinutes={match.rules.turnMinutes}
-          live={match.status === "live"}
-          canScore={!!canScore}
-          onToggle={() => run((m) => toggleKhoKhoClock(m, user!))}
-        />
+        {match.status === "closed" && (
+          <p className="mt-3 border-t border-border pt-3 text-sm font-semibold" data-testid="khokho-result">
+            {khoKhoResultText(match, state)}
+          </p>
+        )}
+        <TieBreakLine names={names} tieBreak={level ? match.tieBreak : undefined} />
+
+        {match.status !== "closed" && (
+          <MatchClock
+            label={formatClock(clock.remainingMs)}
+            running={clock.running}
+            expired={clock.expired}
+            unstarted={clock.unstarted}
+            turnMinutes={match.rules.turnMinutes}
+            live={match.status === "live"}
+            canScore={!!canScore}
+            onToggle={() => run((m) => toggleKhoKhoClock(m, user!))}
+          />
+        )}
 
         {canScore && (
           <div className="mt-3 border-t border-border pt-3">
@@ -218,9 +236,10 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
 
       {canScore && khoKhoNextStep && <NextStep>{khoKhoNextStep}</NextStep>}
 
-      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {allowed && !viewing && user && <Takeover match={match} user={user} change={change} />}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-      {!canScore && (
+      {!allowed && !viewing && (
         <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted">
           You can watch, but you do not have scoring access.
         </p>
@@ -317,7 +336,7 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
             data-testid="out-touch"
             className="btn-grad mt-3 w-full rounded-xl py-3 text-sm font-semibold text-white"
           >
-            Running touch — out
+            Running touch: out
           </button>
 
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -355,7 +374,7 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
               data-testid="dream-run"
               className="mt-2 w-full rounded-xl border-2 border-accent bg-accent/10 py-3 text-sm font-semibold text-accent"
             >
-              Dream run — {owed} owed to {match.sides[turn.defending].name} ({formatElapsed(survived)} on the field)
+              Dream run: {owed} owed to {match.sides[turn.defending].name} ({formatElapsed(survived)} on the field)
             </button>
           )}
 
@@ -396,7 +415,7 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
 
             {lastId && (
               <ControlButton
-                label="↶ Undo the last entry"
+                label="Undo the last entry"
                 hint="Takes back whatever was recorded most recently, and the point with it."
                 onClick={() => run((m) => undoLastKhoKho(m, lastId, user!))}
                 testid="khokho-undo"
@@ -407,7 +426,7 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
               <>
                 <ControlButton
                   label={`End turn ${match.turn}`}
-                  hint={`The nine minutes are up: the sides swap and turn ${match.turn + 1} begins, paused until you start the clock.`}
+                  hint={`The ${match.rules.turnMinutes} minutes are up: the sides swap and turn ${match.turn + 1} begins, paused until you start the clock.`}
                   confirm={`end turn ${match.turn}`}
                   onClick={() => run((m) => nextTurn(m, user!))}
                   testid="end-turn"
@@ -437,13 +456,40 @@ function Scorer({ match }: { match: KhoKhoMatch }) {
 
             <ControlButton
               label="Close the match"
-              hint="Writes the result as it stands into every player's record. Nothing more can be scored after this."
-              confirm="close the match"
-              onClick={() => run((m) => closeKhoKhoMatch(m, user!))}
+              hint={
+                undecided
+                  ? "The scores are level and this is a knockout, so you will be asked who goes through."
+                  : "Writes the result as it stands into every player's record."
+              }
+              confirm={undecided ? undefined : "close the match"}
+              onClick={() => (undecided ? setAsking(true) : run((m) => closeKhoKhoMatch(m, user!)))}
               testid="close-khokho"
             />
           </div>
         </div>
+      )}
+
+      {canScore && knockout && level && (asking || match.tieBreak || match.status === "closed") && (
+        <KnockoutDecider
+          sport="kho_kho"
+          names={names}
+          score={`${state.score.A}–${state.score.B}`}
+          tieBreak={match.tieBreak}
+          onChoose={(choice) => run((m) => withTieBreak(m, user!, choice))}
+        />
+      )}
+      {canScore && match.status !== "closed" && (
+        <NotPlayedOut names={names} started={match.events.length > 0} onEnd={(o) => run((m) => closeKhoKhoMatch(m, user!, o))} />
+      )}
+      {canScore && user === match.organiser && match.status === "closed" && <ReopenMatch onReopen={() => run((m) => reopenKhoKhoMatch(m, user!))} />}
+
+      {allowed && !viewing && user && (
+        <details className="rounded-2xl border border-border bg-surface p-4" data-testid="who-can-score">
+          <summary className="cursor-pointer text-sm font-semibold">Who can score this</summary>
+          <div className="mt-2">
+            <ScorersPanel bare match={match} user={user} collection="khokho" change={change} />
+          </div>
+        </details>
       )}
 
       <KhoKhoMatchDetail match={match} />

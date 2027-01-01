@@ -1,7 +1,7 @@
 import { cleanOfficials, type Officials } from "../officials";
 import { MutationError } from "../errors/mutation";
-import { activeMarks, athleticsState } from "./engine";
-import { validateAthleticsRules } from "./rules";
+import { ATTEMPTS_BEFORE_CUT, activeMarks, afterTheCut, athleticsState, qualifiers } from "./engine";
+import { combinedEventsOf, validateAthleticsRules } from "./rules";
 import type {
   Athlete,
   AthleticsEvent,
@@ -191,6 +191,16 @@ export function recordAttempt(
     (m) => m.kind === "attempt" && m.roundId === input.roundId && m.athleteId === input.athleteId && m.attempt === input.attempt,
   );
   if (already) throw new AthleticsError(`Attempt ${input.attempt} is already recorded. Undo it first.`);
+  if (input.attempt > ATTEMPTS_BEFORE_CUT) {
+    // Only once everybody has had their three: until then nobody knows who is through.
+    const result = athleticsState(event).rounds.find((r) => r.round.id === input.roundId);
+    const allHad = result?.placings.every(
+      (p) => p.status !== "ok" || (p.attempts ?? []).filter((a) => a.attempt <= ATTEMPTS_BEFORE_CUT).length >= ATTEMPTS_BEFORE_CUT,
+    );
+    if (result && allHad && !afterTheCut(event, result).includes(input.athleteId)) {
+      throw new AthleticsError(`Only the best ${event.rules.cutTo} after three attempts carry on.`);
+    }
+  }
 
   return append(event, {
     ...stamp(event, by),
@@ -222,6 +232,8 @@ export function recordHeight(
   const mine = activeMarks(event.marks).filter(
     (m) => m.kind === "height" && m.roundId === input.roundId && m.athleteId === input.athleteId,
   );
+  const entered = athleticsState(event).rounds.find((r) => r.round.id === input.roundId)?.placings.find((p) => p.athleteId === input.athleteId);
+  if (entered?.eliminated) throw new AthleticsError(`${entered.name} is out: their competition is over.`);
   const atThis = mine.filter((m) => m.kind === "height" && m.heightCm === input.heightCm);
   if (atThis.some((m) => m.kind === "height" && m.result === "clear")) {
     throw new AthleticsError("They have already cleared that height.");
@@ -240,6 +252,150 @@ export function recordHeight(
     attempt: atThis.length + 1,
     result: input.result,
   });
+}
+
+/** One event of a decathlon or heptathlon. Recording it again replaces what was there. */
+export function recordCombined(
+  event: AthleticsEvent,
+  by: string,
+  input: { roundId: string; athleteId: string; event: string; value: number | null },
+): AthleticsEvent {
+  requireAccess(event, by);
+  requireLive(event);
+  requireEntered(roundOf(event, input.roundId), input.athleteId);
+  const def = combinedEventsOf(event).find((e) => e.key === input.event);
+  if (!def) throw new AthleticsError("That is not one of this event\u2019s disciplines.");
+  if (input.value !== null) {
+    const sane = def.kind === "track" ? input.value >= 5_000 && input.value <= 1_200_000 : input.value > 0 && input.value <= 12_000;
+    if (!sane) throw new AthleticsError(`That ${def.kind === "track" ? "time" : "mark"} is not possible for the ${def.name}. Check it.`);
+  }
+  const before = activeMarks(event.marks).find((m) => m.kind === "combined" && m.athleteId === input.athleteId && m.event === input.event);
+  const cleared = before ? append(event, { ...stamp(event, by), kind: "undo", targetId: before.id }) : event;
+  return append(cleared, { ...stamp(cleared, by), kind: "combined", ...input });
+}
+
+/** The number of heats a field needs on this track, and who goes through from them. */
+export function heatPlan(event: AthleticsEvent): { heats: number; byPlace: number; byTime: number } | null {
+  const { lanes, discipline } = event.rules;
+  if (!["track", "relay"].includes(discipline) || lanes < 2 || event.athletes.length <= lanes) return null;
+  const heats = Math.ceil(event.athletes.length / lanes);
+  // Fill the final: as many as possible on place, keeping at least two lanes for the fastest losers, so a
+  // good run in a strong heat is not wasted.
+  const byPlace = heats >= lanes ? 1 : Math.max(1, Math.floor((lanes - 2) / heats));
+  return { heats, byPlace, byTime: Math.max(0, lanes - byPlace * heats) };
+}
+
+/**
+ * Splits the field into heats, and draws the lanes.
+ *
+ * Athletes are dealt out one to each heat in turn, the way a start list is made, so the heats differ by
+ * at most one. The organiser can still move a lane afterwards.
+ */
+export function splitIntoHeats(event: AthleticsEvent, by: string): AthleticsEvent {
+  requireAccess(event, by);
+  if (event.status === "closed") throw new AthleticsError("This event is closed.");
+  if (activeMarks(event.marks).length > 0) throw new AthleticsError("Results have been recorded, so the heats can no longer be drawn.");
+  const plan = heatPlan(event);
+  if (!plan) throw new AthleticsError("Everyone fits in one race, so no heats are needed.");
+  if (plan.heats > event.rules.lanes) throw new AthleticsError(`${event.athletes.length} athletes need more heats than one final can take. Split them into two events.`);
+  const groups: string[][] = Array.from({ length: plan.heats }, () => []);
+  event.athletes.forEach((a, i) => groups[i % plan.heats].push(a.id));
+  return {
+    ...event,
+    rules: { ...event.rules, qualifyByPlace: plan.byPlace, qualifyByTime: plan.byTime },
+    rounds: groups.map((athleteIds, i) => ({
+      id: newId(),
+      name: `Heat ${i + 1}`,
+      number: i + 1,
+      kind: "heat",
+      lanes: Object.fromEntries(athleteIds.map((id, n) => [id, n + 1])),
+      athleteIds,
+      status: event.status === "live" ? "live" : "scheduled",
+    })),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** Lanes for a final in the order they are given out: the middle of the track to the fastest. */
+function seededLanes(lanes: number): number[] {
+  const middle = Math.ceil(lanes / 2);
+  return Array.from({ length: lanes }, (_, i) => i + 1).sort((a, b) => Math.abs(a - middle - 0.4) - Math.abs(b - middle - 0.4) || a - b);
+}
+
+/** Makes the final from the heats, once every heat has been run. */
+export function makeFinal(event: AthleticsEvent, by: string): AthleticsEvent {
+  requireAccess(event, by);
+  requireLive(event);
+  const state = athleticsState(event);
+  const heats = state.rounds.filter((r) => r.round.kind === "heat");
+  if (heats.length === 0) throw new AthleticsError("This event has no heats.");
+  if (state.rounds.some((r) => r.round.kind === "final")) throw new AthleticsError("The final has already been made.");
+  const unfinished = heats.find((h) => !h.complete);
+  if (unfinished) throw new AthleticsError(`${unfinished.round.name} is not finished yet.`);
+  const ids = qualifiers(event, state).map((q) => q.athleteId);
+  if (ids.length === 0) throw new AthleticsError("Nobody finished a heat, so there is no final.");
+  const time = (id: string) => heats.flatMap((h) => h.placings).find((p) => p.athleteId === id)?.ms ?? Infinity;
+  const fastest = [...ids].sort((a, b) => time(a) - time(b));
+  const lanes = seededLanes(event.rules.lanes);
+  const final: Round = {
+    id: newId(),
+    name: "Final",
+    number: event.rounds.length + 1,
+    kind: "final",
+    lanes: Object.fromEntries(fastest.map((id, i) => [id, lanes[i]]).filter(([, lane]) => lane !== undefined)),
+    athleteIds: fastest,
+    status: "live",
+  };
+  return { ...event, rounds: [...event.rounds, final], updatedAt: new Date().toISOString() };
+}
+
+/** The winner of a jump-off for first place, or null to let them share it. */
+export function setJumpOffWinner(event: AthleticsEvent, by: string, athleteId: string | null): AthleticsEvent {
+  requireAccess(event, by);
+  if (event.rules.discipline !== "vertical") throw new AthleticsError("Only the high jump and pole vault have a jump-off.");
+  if (athleteId) {
+    const tied = athleticsState({ ...event, jumpOffWinnerId: undefined }).overall.filter((p) => p.place === 1);
+    if (tied.length < 2 || !tied.some((p) => p.athleteId === athleteId)) throw new AthleticsError("Only athletes tied for first can jump off.");
+  }
+  return { ...event, jumpOffWinnerId: athleteId ?? undefined, updatedAt: new Date().toISOString() };
+}
+
+/**
+ * Puts an athlete in a house or club.
+ *
+ * Allowed on a closed event too. At a sports day the houses are often written in afterwards, and the house
+ * table is worked out from these, so refusing would leave a finished race that scores for nobody.
+ */
+export function setAthleteClub(event: AthleticsEvent, by: string, athleteId: string, club: string): AthleticsEvent {
+  requireAccess(event, by);
+  if (!event.athletes.some((a) => a.id === athleteId)) throw new AthleticsError("That athlete is not in this event.");
+  return {
+    ...event,
+    athletes: event.athletes.map((a) => (a.id === athleteId ? { ...a, club: club.trim() || undefined } : a)),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** Takes somebody off the start list before the event begins. */
+export function removeAthlete(event: AthleticsEvent, by: string, athleteId: string): AthleticsEvent {
+  requireAccess(event, by);
+  if (event.status !== "scheduled") throw new AthleticsError("The event has started. Record them as DNS instead.");
+  return {
+    ...event,
+    athletes: event.athletes.filter((a) => a.id !== athleteId),
+    rounds: event.rounds.map((r) => ({
+      ...r,
+      athleteIds: r.athleteIds.filter((id) => id !== athleteId),
+      lanes: Object.fromEntries(Object.entries(r.lanes).filter(([id]) => id !== athleteId)),
+    })),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function reopenAthleticsEvent(event: AthleticsEvent, by: string): AthleticsEvent {
+  if (event.organiser !== by) throw new AthleticsError("Only the organiser can open a closed event again.");
+  if (event.status !== "closed") throw new AthleticsError("This event is not closed.");
+  return { ...event, status: "live", updatedAt: new Date().toISOString() };
 }
 
 /** A withdrawal or a disqualification, recorded without a performance. */
@@ -285,13 +441,16 @@ export function addAthlete(
   const bib = input.bib?.trim() || String(event.athletes.length + 1);
   if (event.athletes.some((a) => a.bib === bib)) throw new AthleticsError(`Bib ${bib} is already taken.`);
   const athlete: Athlete = { id: newId(), bib, name, club: input.club?.trim() || undefined, cardId: input.cardId };
+  // A late entry joins the smallest race nobody has run yet. Once an event is under way there is usually
+  // one round and the athlete simply joins it: turning up late to a shot put is normal.
+  const run = new Set(activeMarks(event.marks).map((m) => m.roundId));
+  const open = event.rounds.filter((r) => !run.has(r.id) || event.rounds.length === 1);
+  const target = [...open].sort((a, b) => a.athleteIds.length - b.athleteIds.length)[0];
+  if (!target) throw new AthleticsError("Every heat has been run, so nobody can be added now.");
   return {
     ...event,
     athletes: [...event.athletes, athlete],
-    // A new athlete joins every round that has not been run yet.
-    rounds: event.rounds.map((r) =>
-      r.status === "scheduled" ? { ...r, athleteIds: [...r.athleteIds, athlete.id] } : r,
-    ),
+    rounds: event.rounds.map((r) => (r.id === target.id ? { ...r, athleteIds: [...r.athleteIds, athlete.id] } : r)),
     updatedAt: new Date().toISOString(),
   };
 }

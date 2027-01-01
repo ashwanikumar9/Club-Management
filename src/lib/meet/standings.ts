@@ -63,7 +63,9 @@ export function meetStandings(meet: Meet, events: AthleticsEvent[]): MeetStandin
       // A place that scores nothing still does not belong in the table as a zero-point entry, but
       // the house itself does: fourth place is a result, and a house that only ever came fourth
       // should appear on nil rather than vanish.
-      const row = houses.get(house) ?? {
+      // "red" and "Red" are one house. Typed by three people on a sports field, they will be spelt both ways.
+      const key = house.toLowerCase().replace(/\s+/g, " ");
+      const row = houses.get(key) ?? {
         name: house,
         points: 0,
         firsts: 0,
@@ -85,7 +87,7 @@ export function meetStandings(meet: Meet, events: AthleticsEvent[]): MeetStandin
           mark: placing.mark,
         });
       }
-      houses.set(house, row);
+      houses.set(key, row);
     }
   }
 

@@ -1,4 +1,5 @@
-import type { AthleticsRules, Discipline } from "./types";
+import { COMBINED_EVENTS, type CombinedEvent, type CombinedKey } from "./combined";
+import type { AthleticsEvent, AthleticsRules, Discipline } from "./types";
 
 /**
  * The events a club or school meet actually runs, with the rules that come with each.
@@ -59,6 +60,18 @@ const relay = (distanceMetres: number): AthleticsRules => ({
   cutTo: 0,
 });
 
+const combined = (key: CombinedKey): AthleticsRules => ({
+  ...BASE,
+  discipline: "combined",
+  distanceMetres: 0,
+  lanes: 0,
+  attempts: 0,
+  cutTo: 0,
+  qualifyByPlace: 0,
+  qualifyByTime: 0,
+  combined: key,
+});
+
 /**
  * Wind is legal on sprints up to and including 200m, the short hurdles, the long jump and the
  * triple jump — and on nothing else. A 400m has no wind reading, because the athlete runs into and
@@ -102,8 +115,9 @@ export const EVENT_PRESETS: EventPreset[] = [
   { key: "half", name: "Half marathon", group: "Road", rules: { ...BASE, discipline: "road", distanceMetres: 21097, lanes: 0, attempts: 0, cutTo: 0, qualifyByPlace: 0, qualifyByTime: 0 } },
   { key: "marathon", name: "Marathon", group: "Road", rules: { ...BASE, discipline: "road", distanceMetres: 42195, lanes: 0, attempts: 0, cutTo: 0, qualifyByPlace: 0, qualifyByTime: 0 } },
 
-  { key: "decathlon", name: "Decathlon", group: "Combined", rules: { ...BASE, discipline: "combined", distanceMetres: 0, lanes: 0, attempts: 0, cutTo: 0 } },
-  { key: "heptathlon", name: "Heptathlon", group: "Combined", rules: { ...BASE, discipline: "combined", distanceMetres: 0, lanes: 0, attempts: 0, cutTo: 0 } },
+  { key: "decathlon", name: "Decathlon", group: "Combined", rules: combined("decathlon") },
+  { key: "heptathlon", name: "Heptathlon", group: "Combined", rules: combined("heptathlon") },
+  { key: "pentathlon", name: "Pentathlon", group: "Combined", rules: combined("pentathlon") },
 ];
 
 export const presetByKey = (key: string) => EVENT_PRESETS.find((p) => p.key === key);
@@ -189,6 +203,16 @@ export function formatWind(wind: number | undefined): string {
 export const windAssisted = (wind: number | undefined, limit: number) =>
   wind !== undefined && wind > limit;
 
+/**
+ * The events that make up this combined event.
+ *
+ * An event made before the rules said which one it was is told apart by its name, which the presets set.
+ */
+export function combinedEventsOf(event: Pick<AthleticsEvent, "rules" | "name">): CombinedEvent[] {
+  const key = event.rules.combined ?? (/hept/i.test(event.name) ? "heptathlon" : /pent/i.test(event.name) ? "pentathlon" : "decathlon");
+  return COMBINED_EVENTS[key];
+}
+
 /** The event in a sentence, for the info panel and the card. */
 export function describeEvent(rules: AthleticsRules): string {
   const parts: string[] = [];
@@ -200,7 +224,8 @@ export function describeEvent(rules: AthleticsRules): string {
     parts.push(`${rules.attempts} attempts`);
     if (rules.cutTo > 0) parts.push(`best ${rules.cutTo} after three`);
   }
-  if (rules.discipline === "vertical") parts.push(`${rules.failuresAllowed} failures out`);
+  if (rules.discipline === "vertical") parts.push(`${rules.failuresAllowed} failures in a row and out`);
+  if (rules.discipline === "combined") parts.push(`${COMBINED_EVENTS[rules.combined ?? "decathlon"].length} events, scored to points`);
   if (rules.windLegal) parts.push(`wind legal to +${rules.windLimit.toFixed(1)}`);
   return parts.join(" · ");
 }

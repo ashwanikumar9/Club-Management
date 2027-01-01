@@ -1,5 +1,6 @@
 "use client";
 
+import { Place } from "@/components/Bits";
 import { describePlacePoints, type MeetStandings } from "@/lib/meet/standings";
 
 /**
@@ -32,8 +33,8 @@ export function HouseTable({ standings }: { standings: MeetStandings }) {
       <section data-testid="house-table">
         <h2 className="mb-2 text-sm font-semibold">House points</h2>
         <p className="rounded-2xl border border-border bg-surface p-4 text-sm text-muted">
-          No house or club is set on the athletes, so there is nothing to add up. Put a house against
-          each athlete and the table fills in by itself.
+          None of the athletes has a house yet, so there is nothing to add up. Open an event below, go to
+          its Field tab and type each athlete&rsquo;s house. The table then fills in by itself.
         </p>
       </section>
     );
@@ -58,19 +59,7 @@ export function HouseTable({ standings }: { standings: MeetStandings }) {
             className="overflow-hidden rounded-2xl border border-border bg-surface"
           >
             <div className="flex items-center gap-3 p-3">
-              <span
-                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums ${
-                  row.place === 1
-                    ? "bg-amber-100 text-amber-800"
-                    : row.place === 2
-                      ? "bg-slate-200 text-slate-700"
-                      : row.place === 3
-                        ? "bg-orange-100 text-orange-800"
-                        : "bg-surface-2 text-muted"
-                }`}
-              >
-                {row.place}
-              </span>
+              <Place place={row.place} size="lg" />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate ${row.place === 1 ? "font-bold" : "font-semibold"}`}>
                   {row.name}

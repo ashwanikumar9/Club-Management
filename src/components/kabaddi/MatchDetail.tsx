@@ -186,7 +186,11 @@ export function KabaddiMatchDetail({ match }: { match: KabaddiMatch }) {
                 big: true,
               }))}
               awards={kabaddiAwards(match)}
-              emptyHint="Super raids, super tackles and all-outs appear here. Every raid is in the Raids tab."
+              emptyHint={
+                match.status === "closed"
+                  ? "No super raids, super tackles or all-outs in this match."
+                  : "Super raids, super tackles and all-outs appear here. Every raid is in the Raids tab."
+              }
             />
           ),
         },

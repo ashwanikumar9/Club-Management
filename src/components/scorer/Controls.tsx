@@ -104,10 +104,10 @@ export function ControlButton({
           onClick();
         }}
         className={`w-full rounded-xl px-3 py-2.5 text-left text-sm font-semibold disabled:opacity-50 ${
-          armed ? "border-2 border-red-500 bg-red-50 text-red-700" : base
+          armed ? "border-2 border-danger bg-danger/10 text-danger" : base
         }`}
       >
-        {armed ? `Tap again: ${confirm}` : label}
+        {armed ? `Tap again to ${confirm}` : label}
       </button>
       {hint && !armed && (
         <p id={`${testid}-hint`} data-testid={`${testid}-hint`} className="mt-1 px-1 text-xs text-muted">

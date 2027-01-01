@@ -144,7 +144,7 @@ function makeEvent(input: NewEventInput, organiser: string, existing: MeetEvent[
   };
 }
 
-export function createMeet(input: NewMeetInput): { meet: Meet; tournaments: Tournament[] } {
+export function createMeet(input: NewMeetInput): { meet: Meet; tournaments: Tournament[]; athletics: AthleticsEvent[] } {
   const name = input.name.trim();
   if (!name) throw new MutationError("Give the sports meet a name.");
   if (input.events.length === 0) throw new MutationError("Add at least one sport.");
@@ -169,8 +169,15 @@ export function createMeet(input: NewMeetInput): { meet: Meet; tournaments: Tour
     createdAt: now(),
     version: 0,
   };
-  const tournaments = events.map((e, i) => eventTournament(meet, e, input.events[i].template));
-  return { meet, tournaments };
+  // An athletics event is its own document and every other sport's is a tournament. Asking for a tournament
+  // for each of them meant that ticking athletics made the whole meet impossible to create.
+  const tournaments: Tournament[] = [];
+  const athletics: AthleticsEvent[] = [];
+  events.forEach((e, i) => {
+    if (e.athleticsId) athletics.push(meetAthleticsEvent(meet, e, input.events[i]));
+    else tournaments.push(eventTournament(meet, e, input.events[i].template));
+  });
+  return { meet, tournaments, athletics };
 }
 
 /**
@@ -218,9 +225,12 @@ function meetAthleticsEvent(meet: Meet, event: MeetEvent, input: NewEventInput):
   };
 }
 
-/** Removes an event whose tournament hasn't started (no fixtures, no entries). */
-export function removeMeetEvent(meet: Meet, by: string, eventId: string, tournament: Tournament | undefined): Meet {
+/** Removes an event nobody has entered: no fixtures or entries, or for athletics no athletes. */
+export function removeMeetEvent(meet: Meet, by: string, eventId: string, tournament: Tournament | undefined, athletics?: AthleticsEvent): Meet {
   requireOrganiser(meet, by);
+  if (athletics && (athletics.status !== "scheduled" || athletics.athletes.length > 0)) {
+    throw new MutationError("This event already has athletes in it, so it can't be removed.");
+  }
   if (tournament && (tournament.phase !== "setup" || tournament.entries.length > 0)) {
     throw new MutationError("This event already has teams or fixtures, so it can't be removed.");
   }
@@ -248,6 +258,19 @@ export function setMeetScoring(meet: Meet, by: string, placePoints: number[]): M
     }
   }
   return { ...meet, scoring: { placePoints } };
+}
+
+/** Sets the admins of an athletics event, who are also the people who can score it. */
+export function setAthleticsAdmins(meet: Meet, by: string, eventId: string, admins: string[], athletics: AthleticsEvent): { meet: Meet; athletics: AthleticsEvent } {
+  requireOrganiser(meet, by);
+  const event = meet.events.find((e) => e.id === eventId);
+  if (!event) throw new MutationError("Event not found.");
+  const clean = [...new Set(admins)].filter((a) => a && a !== meet.organiser);
+  const removed = event.admins.filter((a) => !clean.includes(a));
+  return {
+    meet: { ...meet, events: meet.events.map((e) => (e.id === eventId ? { ...e, admins: clean } : e)) },
+    athletics: { ...athletics, scorers: [...new Set([...athletics.scorers.filter((s) => !removed.includes(s)), ...clean])] },
+  };
 }
 
 /** Sets an event's admins; they also become admins and scorers of its tournament. */

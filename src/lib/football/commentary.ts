@@ -50,7 +50,7 @@ function describeGoal(match: FootballMatch, result: GoalResult): { text: string;
     const scorer = playerName(match, otherSide(goal.side), goal.scorerId);
     return {
       text: scorer
-        ? `${at} OWN GOAL. ${scorer} turns it into his own net, and it counts for ${scoring}.`
+        ? `${at} OWN GOAL. ${scorer} turns it into their own net, and it counts for ${scoring}.`
         : `${at} OWN GOAL, and it counts for ${scoring}.`,
       big: true,
     };
@@ -97,7 +97,7 @@ function describeAction(how: ActionKind, subject: string, at: string): string {
     case "save":
       return `${at} Saved by ${subject}.`;
     case "dribble":
-      return `${at} ${subject} beats his man.`;
+      return `${at} ${subject} goes past a defender.`;
     case "key_pass":
       return `${at} ${subject} carves one open — a chance from it.`;
     case "foul":

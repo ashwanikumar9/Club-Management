@@ -82,7 +82,7 @@ test("the schedule lists its clashes, and flags the rows they are in", async ({ 
   // Two different mats at the same time is not a clash.
   await expect(clashes).not.toContainText("Mat 2");
   // And the rows themselves carry it, where the fixing happens.
-  await expect(page.locator('[data-testid^="clash-"]').first()).toContainText("⚠");
+  await expect(page.locator('[data-testid^="clash-"]').first()).toContainText(/2 matches at/);
 });
 
 test("the printable sheets carry the time, court, referee and result", async ({ page }) => {

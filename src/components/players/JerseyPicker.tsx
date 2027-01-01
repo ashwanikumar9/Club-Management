@@ -179,7 +179,7 @@ export function JerseyMultiPicker({
               }`}
             >
               {isSelected && (
-                <span className="absolute right-1 top-0.5 rounded-full bg-accent px-1.5 text-[10px] font-bold text-white">
+                <span className="absolute right-1 top-0.5 rounded-full bg-accent-fill px-1.5 text-[10px] font-bold text-white">
                   {at + 1}
                 </span>
               )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLabel } from "@/components/Bits";
 import Link from "next/link";
 import { use } from "react";
 import { MatchSummary } from "@/components/cards/MatchSummary";
@@ -22,12 +23,12 @@ export function PublicMatch({ params }: { params: Promise<{ id: string }> }) {
           <div>
             {m.tournament && (
               <Link href={`/tournaments/${m.tournament.id}`} className="text-sm font-medium text-side-a">
-                ← Tournament · {m.tournament.label}
+                <BackLabel>Tournament · {m.tournament.label}</BackLabel>
               </Link>
             )}
             {m.tie && (
               <Link href={`/ties/${m.tie.id}`} className="text-sm font-medium text-side-a">
-                ← Team tie · {m.tie.teams.A} vs {m.tie.teams.B} · Match {m.tie.index + 1}
+                <BackLabel>Team tie · {m.tie.teams.A} vs {m.tie.teams.B} · Match {m.tie.index + 1}</BackLabel>
               </Link>
             )}
             <p className="text-sm text-muted">{matchSubtitle(m)}</p>
@@ -49,7 +50,7 @@ export function PublicMatch({ params }: { params: Promise<{ id: string }> }) {
                 href={m.livestreamUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 rounded-xl bg-live py-3 text-center font-semibold text-white"
+                className="flex-1 rounded-xl bg-danger-fill py-3 text-center font-semibold text-white"
               >
                 ▶ Watch live
               </a>

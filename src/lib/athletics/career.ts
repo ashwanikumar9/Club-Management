@@ -18,7 +18,7 @@ export interface EventBest {
   /** The event as the organiser named it: "100 m", "Shot put". */
   event: string;
   discipline: Discipline;
-  /** Milliseconds for a race, centimetres for a field event. */
+  /** Milliseconds for a race, centimetres for a field event, points for a combined one. */
   value: number;
   /** The mark as it is written. */
   mark: string;
@@ -79,7 +79,7 @@ export function athleticsCareer(events: AthleticsEvent[], cardId: string): Athle
     if (placing.place !== null && placing.place <= 3) career.podiums += 1;
 
     const { discipline } = event.rules;
-    const value = lowerIsBetter(discipline) ? placing.ms : placing.cm;
+    const value = discipline === "combined" ? placing.points : lowerIsBetter(discipline) ? placing.ms : placing.cm;
     if (value === null || value === undefined) continue;
 
     const candidate: EventBest = {

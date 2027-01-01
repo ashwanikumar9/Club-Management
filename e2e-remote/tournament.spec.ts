@@ -16,7 +16,7 @@ test("a kabaddi tournament and its entries survive a reload from the database", 
   await signInForReal(page, SCORER_A);
   await page.goto("/");
 
-  await page.getByText("+ Tournament").click();
+  await page.getByTestId("new-trophy").click();
   await page.getByRole("button", { name: /kabaddi/i }).first().click({ force: true });
   await page.getByRole("button", { name: /^next$/i }).click();
   await page.getByPlaceholder(/Inter-College Sports Meet/).fill("Bihar Kabaddi Cup");

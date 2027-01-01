@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph, type GlyphName } from "@/components/Glyph";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -18,7 +19,7 @@ export function usePendingRequests() {
 interface NavLink {
   href: string;
   label: string;
-  icon: string;
+  icon: GlyphName;
   hint?: string;
 }
 
@@ -32,34 +33,34 @@ const GROUPS: { title: string; links: NavLink[] }[] = [
   {
     title: "Start something",
     links: [
-      { href: "/matches/new", label: "New match", icon: "＋", hint: "Any sport, scored live, one match" },
-      { href: "/tournaments/new", label: "New tournament", icon: "🏆", hint: "League, knockout or groups, with a table" },
-      { href: "/meets/new", label: "New sports meet", icon: "🏅", hint: "Several sports at once, teams register themselves" },
-      { href: "/ties/new", label: "New team tie", icon: "⇄", hint: "Badminton or table tennis, several rubbers, one result" },
-      { href: "/teams/new", label: "New team", icon: "🛡️", hint: "A squad you reuse, with an invite link" },
+      { href: "/matches/new", label: "New match", icon: "match", hint: "Any sport, scored live, one match" },
+      { href: "/tournaments/new", label: "New tournament", icon: "trophy", hint: "League, knockout or groups, with a table" },
+      { href: "/meets/new", label: "New sports meet", icon: "medal", hint: "Several sports at once, teams register themselves" },
+      { href: "/ties/new", label: "New team tie", icon: "swap", hint: "Badminton or table tennis, several rubbers, one result" },
+      { href: "/teams/new", label: "New team", icon: "shield", hint: "A squad you reuse, with an invite link" },
     ],
   },
   {
     title: "Look things up",
     links: [
-      { href: "/", label: "Home", icon: "⌂", hint: "Live now, your events, upcoming and results" },
-      { href: "/search", label: "Search", icon: "🔍", hint: "Find a match, a player or a team by name" },
-      { href: "/players", label: "Players", icon: "👥", hint: "Every player card, with their career record" },
-      { href: "/teams", label: "Teams", icon: "🎽", hint: "Squads already saved" },
-      { href: "/me", label: "My card", icon: "🪪", hint: "Your own record across every sport" },
+      { href: "/", label: "Home", icon: "pulse", hint: "Live now, your events, upcoming and results" },
+      { href: "/search", label: "Search", icon: "search", hint: "Find a match, a player or a team by name" },
+      { href: "/players", label: "Players", icon: "people", hint: "Every player card, with their career record" },
+      { href: "/teams", label: "Teams", icon: "shirt", hint: "Squads already saved" },
+      { href: "/me", label: "My card", icon: "card", hint: "Your own record across every sport" },
     ],
   },
   {
     title: "Before the day",
     links: [
-      { href: "/check", label: "Pre-event check", icon: "🩺", hint: "Checks sign-in, the database and the sync queue" },
+      { href: "/check", label: "Pre-event check", icon: "check", hint: "Checks sign-in, the database and the sync queue" },
     ],
   },
 ];
 
 const LINKS: NavLink[] = GROUPS.flatMap((g) => g.links);
 
-/** ☰ button in the header and the slide-in menu it opens. */
+/** The menu button in the header and the slide-in menu it opens. */
 export function SideNav() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -84,9 +85,9 @@ export function SideNav() {
         aria-expanded={open}
         className="relative -ml-1 grid h-9 w-9 place-items-center rounded-lg text-xl hover:bg-surface-2"
       >
-        ☰
+        <Glyph name="menu" className="h-6 w-6" />
         {pending.length > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-live px-1 text-[10px] font-bold text-white">
+          <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger-fill px-1 text-[10px] font-bold text-white">
             {pending.length}
           </span>
         )}
@@ -99,12 +100,14 @@ export function SideNav() {
               <div className="mb-2 flex items-center justify-between px-2 py-1">
                 <span className="font-semibold">Khelfolio</span>
                 <button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-surface-2">
-                  ✕
+                  <Glyph name="close" className="h-4 w-4" />
                 </button>
               </div>
               {pending.length > 0 && (
                 <Link href={`/meets/${pending[0].meetId}#requests`} onClick={() => setOpen(false)} className="mb-2 rounded-xl bg-live/10 px-3 py-2.5 text-sm font-semibold text-live">
-                  🔔 {pending.length} registration request{pending.length > 1 ? "s" : ""} waiting
+                  <span className="flex items-center gap-2">
+                    <Glyph name="bell" /> {pending.length} registration request{pending.length > 1 ? "s" : ""} waiting
+                  </span>
                 </Link>
               )}
               {GROUPS.map((group) => (
@@ -123,8 +126,8 @@ export function SideNav() {
                             aria-current={active ? "page" : undefined}
                             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${active ? "bg-surface-2 font-semibold" : "hover:bg-surface-2"}`}
                           >
-                            <span className="w-6 text-center text-lg" aria-hidden>
-                              {l.icon}
+                            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"}`}>
+                              <Glyph name={l.icon} className="h-5 w-5" />
                             </span>
                             <span className="min-w-0">
                               <span className="block">{l.label}</span>

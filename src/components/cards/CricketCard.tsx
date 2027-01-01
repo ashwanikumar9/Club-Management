@@ -1,5 +1,6 @@
 "use client";
 
+import { SportGlyph } from "@/components/SportGlyph";
 import { formatOvers } from "@/lib/cricket/rules";
 import type { CricketCareer } from "@/lib/ledger/cricket-career";
 
@@ -34,7 +35,9 @@ export function CricketCard({ career }: { career: CricketCareer }) {
 
   return (
     <section data-testid="cricket-career">
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">🏏 Cricket</h2>
+      <h2 className="t-label mb-2 flex items-center gap-2">
+        <SportGlyph sport="cricket" className="h-4 w-4" /> Cricket
+      </h2>
 
       <div className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div className="flex divide-x divide-border border-b border-border">

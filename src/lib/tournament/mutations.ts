@@ -22,6 +22,7 @@ import {
   type Data,
 } from "./engine";
 import { canManageTournament } from "./access";
+import { fixtureDoc, fixtureLink } from "./links";
 import { OFFICIAL_RANKING, RANKINGS, type RankingKey } from "./ranking";
 import type { Entry, EntryPlayer, Fixture, PointsConfig, Structure, Tournament } from "./types";
 import { createKabaddiMatch } from "../kabaddi/mutations";
@@ -32,7 +33,7 @@ import { KHO_KHO_RULES } from "../khokho/rules";
 import type { KhoKhoMatch, KhoKhoRules } from "../khokho/types";
 import { createFootballMatch } from "../football/mutations";
 import { createCricketMatch } from "../cricket/mutations";
-import { CRICKET_RULES } from "../cricket/rules";
+import { CRICKET_RULES, validateCricketRules } from "../cricket/rules";
 import type { CricketMatch, CricketRules } from "../cricket/types";
 import { FOOTBALL_RULES } from "../football/rules";
 import type { FootballMatch, FootballRules } from "../football/types";
@@ -96,6 +97,13 @@ export function createTournament(input: NewTournamentInput): Tournament {
     const invalid = validateRules(input.rules);
     if (invalid) throw new MutationError(invalid);
   }
+  if (input.sport === "athletics") {
+    throw new MutationError("Athletics has no fixtures between two sides. Make an athletics event, or add one to a sports meet.");
+  }
+  // Checked here rather than when the first match is made: a tournament that is accepted with rules
+  // no match can be played under fails weeks later, when the draw is made and the entries are in.
+  const problem = cricket && input.cricketRules ? validateCricketRules(input.cricketRules) : null;
+  if (problem) throw new MutationError(problem);
   const ties = usesTies(input);
   const system = ties ? tieSystem(input.tieSystem) : undefined;
   if (ties && input.tieSystem && system?.sport !== input.sport) throw new MutationError("Unknown team system for this sport.");
@@ -196,6 +204,34 @@ export function setStructure(t: Tournament, by: string, structure: Structure): T
   return { ...t, structure, groups: structure === "groups_knockout" ? (t.groups.length ? t.groups : makeGroups(2)) : [] };
 }
 
+/** The rules a tournament's matches are made with: one field per sport, only its own ever read. */
+export type TournamentRulesPatch = Partial<Pick<Tournament, "rules" | "kabaddiRules" | "khoKhoRules" | "footballRules" | "cricketRules">>;
+
+/**
+ * Changes the rules every match will be played under, until the first fixture exists.
+ *
+ * An event inside a sports meet starts with the sport's standard rules, and this is the only place its
+ * organiser can say that this year's cricket is six overs. Once fixtures exist their matches carry
+ * their own copy, so changing it here would leave one competition played under two sets of rules.
+ */
+export function setTournamentRules(t: Tournament, by: string, patch: TournamentRulesPatch): Tournament {
+  requireOrganiser(t, by);
+  requireSetup(t);
+  if (t.sport === "cricket") {
+    if (!patch.cricketRules) return t;
+    const problem = validateCricketRules(patch.cricketRules);
+    if (problem) throw new MutationError(problem);
+    return { ...t, cricketRules: { ...patch.cricketRules } };
+  }
+  if (t.sport === "kabaddi") return patch.kabaddiRules ? { ...t, kabaddiRules: { ...patch.kabaddiRules } } : t;
+  if (t.sport === "kho_kho") return patch.khoKhoRules ? { ...t, khoKhoRules: { ...patch.khoKhoRules } } : t;
+  if (t.sport === "football") return patch.footballRules ? { ...t, footballRules: { ...patch.footballRules } } : t;
+  if (!patch.rules) return t;
+  const invalid = validateRules(patch.rules);
+  if (invalid) throw new MutationError(invalid);
+  return { ...t, rules: { ...patch.rules } };
+}
+
 export function setGroupCount(t: Tournament, by: string, count: number): Tournament {
   requireOrganiser(t, by);
   requireSetup(t);
@@ -240,7 +276,7 @@ export function setThirdPlace(t: Tournament, by: string, on: boolean): Tournamen
     return { ...t, thirdPlace: true, fixtures: [...t.fixtures, fixture], phase: t.phase === "complete" ? "knockout" : t.phase };
   }
   if (!on && existing) {
-    if (existing.matchId || existing.tieId) throw new MutationError("The third-place match has already been set up and can't be removed.");
+    if (fixtureLink(existing)) throw new MutationError("The third-place match has already been set up and can't be removed.");
     return { ...t, thirdPlace: false, fixtures: t.fixtures.filter((f) => !f.third) };
   }
   return { ...t, thirdPlace: on };
@@ -505,72 +541,105 @@ export function cricketForFixture(t: Tournament, f: Fixture, a: string, b: strin
 }
 
 /** Creates the match (or team tie) for each fixture whose two sides are now known. */
+/** The documents a tournament change creates or alters, by collection. */
+type DocBundle = Required<Pick<Created, "ties" | "kabaddi" | "khokho" | "football" | "cricket">> & { matches: Match[] };
+
+const emptyBundle = (): DocBundle => ({ matches: [], ties: [], kabaddi: [], khokho: [], football: [], cricket: [] });
+
+const copyData = (data: Data): Required<Omit<Data, "athletics">> => ({
+  matches: { ...data.matches },
+  ties: { ...data.ties },
+  kabaddi: { ...(data.kabaddi ?? {}) },
+  khokho: { ...(data.khokho ?? {}) },
+  football: { ...(data.football ?? {}) },
+  cricket: { ...(data.cricket ?? {}) },
+});
+
+/** Makes the match (or tie) for a fixture whose sides are known, and points the fixture at it. */
+function playFixture(t: Tournament, f: Fixture, a: string, b: string, into: DocBundle) {
+  if (t.sport === "kabaddi") {
+    const match = kabaddiForFixture(t, f, a, b);
+    f.kabaddiId = match.id;
+    into.kabaddi.push(match);
+  } else if (t.sport === "kho_kho") {
+    const match = khoKhoForFixture(t, f, a, b);
+    f.khoKhoId = match.id;
+    into.khokho.push(match);
+  } else if (t.sport === "football") {
+    const match = footballForFixture(t, f, a, b);
+    f.footballId = match.id;
+    into.football.push(match);
+  } else if (t.sport === "cricket") {
+    const match = cricketForFixture(t, f, a, b);
+    f.cricketId = match.id;
+    into.cricket.push(match);
+  } else if (usesTies(t)) {
+    const tie = tieForFixture(t, f, a, b);
+    f.tieId = tie.id;
+    into.ties.push(tie);
+  } else {
+    const match = matchForFixture(t, f, a, b);
+    f.matchId = match.id;
+    into.matches.push(match);
+  }
+}
+
+/**
+ * Puts different entries into a fixture's match, which has not started.
+ *
+ * The match keeps its id, its schedule and its scorers; only who is playing changes.
+ */
+export function repairFixture(t: Tournament, f: Fixture, a: string, b: string, data: Data, into: DocBundle) {
+  const found = fixtureDoc(f, data);
+  if (!found) return;
+  const { docs, id } = found.link;
+  if (docs === "matches") into.matches.push({ ...data.matches[id], sides: matchForFixture(t, f, a, b).sides });
+  else if (docs === "ties") {
+    const fresh = tieForFixture(t, f, a, b);
+    into.ties.push({ ...data.ties[id], title: fresh.title, teams: fresh.teams, slots: fresh.slots });
+  } else if (docs === "kabaddi") {
+    const fresh = kabaddiForFixture(t, f, a, b);
+    into.kabaddi.push({ ...data.kabaddi![id], sides: fresh.sides, entryIds: fresh.entryIds });
+  } else if (docs === "khokho") {
+    const fresh = khoKhoForFixture(t, f, a, b);
+    into.khokho.push({ ...data.khokho![id], sides: fresh.sides, entryIds: fresh.entryIds });
+  } else if (docs === "football") {
+    const fresh = footballForFixture(t, f, a, b);
+    into.football.push({ ...data.football![id], sides: fresh.sides, entryIds: fresh.entryIds });
+  } else {
+    const fresh = cricketForFixture(t, f, a, b);
+    into.cricket.push({ ...data.cricket![id], sides: fresh.sides, entryIds: fresh.entryIds });
+  }
+}
+
+export const newBundle = emptyBundle;
+
+/** `data` with these documents in it, for working out what the change makes possible next. */
+function withDocs(data: Data, docs: DocBundle): Data {
+  const all = copyData(data);
+  for (const m of docs.matches) all.matches[m.id] = m;
+  for (const m of docs.ties) all.ties[m.id] = m;
+  for (const m of docs.kabaddi) all.kabaddi[m.id] = m;
+  for (const m of docs.khokho) all.khokho[m.id] = m;
+  for (const m of docs.football) all.football[m.id] = m;
+  for (const m of docs.cricket) all.cricket[m.id] = m;
+  return all;
+}
+
 export function createReady(t: Tournament, data: Data): Created {
-  const created: Match[] = [];
-  const ties: Tie[] = [];
-  const kabaddi: KabaddiMatch[] = [];
-  const khokho: KhoKhoMatch[] = [];
-  const football: FootballMatch[] = [];
-  const cricket: CricketMatch[] = [];
-  const all: Data = {
-    matches: { ...data.matches },
-    ties: { ...data.ties },
-    kabaddi: { ...(data.kabaddi ?? {}) },
-    khokho: { ...(data.khokho ?? {}) },
-    football: { ...(data.football ?? {}) },
-    cricket: { ...(data.cricket ?? {}) },
-  };
+  const made = emptyBundle();
   const fixtures = t.fixtures.map((f) => ({ ...f }));
   const withFixtures = { ...t, fixtures };
   for (const f of fixtures) {
-    if (
-      f.matchId ||
-      f.tieId ||
-      f.kabaddiId ||
-      f.khoKhoId ||
-      f.footballId ||
-      f.cricketId ||
-      isByeFixture(f)
-    )
-      continue;
-    const { a, b } = resolveSides(f, fixtures, all);
-    if (!a || !b) continue;
-    if (t.sport === "kabaddi") {
-      const match = kabaddiForFixture(withFixtures, f, a, b);
-      f.kabaddiId = match.id;
-      all.kabaddi![match.id] = match;
-      kabaddi.push(match);
-    } else if (t.sport === "kho_kho") {
-      const match = khoKhoForFixture(withFixtures, f, a, b);
-      f.khoKhoId = match.id;
-      all.khokho![match.id] = match;
-      khokho.push(match);
-    } else if (t.sport === "football") {
-      const match = footballForFixture(withFixtures, f, a, b);
-      f.footballId = match.id;
-      all.football![match.id] = match;
-      football.push(match);
-    } else if (t.sport === "cricket") {
-      const match = cricketForFixture(withFixtures, f, a, b);
-      f.cricketId = match.id;
-      all.cricket![match.id] = match;
-      cricket.push(match);
-    } else if (usesTies(t)) {
-      const tie = tieForFixture(withFixtures, f, a, b);
-      f.tieId = tie.id;
-      all.ties[tie.id] = tie;
-      ties.push(tie);
-    } else {
-      const match = matchForFixture(withFixtures, f, a, b);
-      f.matchId = match.id;
-      all.matches[match.id] = match;
-      created.push(match);
-    }
+    if (fixtureLink(f) || isByeFixture(f)) continue;
+    // A match made in this pass has no result yet, so it can never decide another fixture here.
+    const { a, b } = resolveSides(f, fixtures, data);
+    if (a && b) playFixture(withFixtures, f, a, b, made);
   }
-  return { tournament: withFixtures, created, ties, kabaddi, khokho, football, cricket };
+  const { matches, ...rest } = made;
+  return { tournament: withFixtures, created: matches, ...rest };
 }
 
-/** Locks entries and groups and creates the fixtures (and the matches that can be played now). */
 /**
  * Locks the entries and opens the groups, without inventing a single fixture.
  *
@@ -654,6 +723,18 @@ export function setLegs(t: Tournament, by: string, legs: 1 | 2): Tournament {
   return { ...t, legs };
 }
 
+/**
+ * Ends a league that will not be played out, or opens it again.
+ *
+ * Rain, or a side going home. The table stands as it is, which only the organiser can decide.
+ */
+export function finishLeague(t: Tournament, by: string, data: Data, on: boolean): Tournament {
+  requireOrganiser(t, by);
+  if (t.structure !== "league" || t.phase === "setup") throw new MutationError("Only a league under way can be finished early.");
+  if (on && !groupStageComplete(t, data)) throw new MutationError("Close the matches that have been added first.");
+  return { ...t, finishedEarly: on || undefined, phase: on ? "complete" : "groups" };
+}
+
 /** Groups → knockout: once every group match has a result, seeds the qualifiers into the bracket. */
 export function startKnockout(t: Tournament, by: string, data: Data): Created {
   requireOrganiser(t, by);
@@ -670,42 +751,49 @@ export function startKnockout(t: Tournament, by: string, data: Data): Created {
  * complete. Returns the same tournament object and empty lists when nothing changed.
  */
 export function syncTournament(t: Tournament, data: Data): Created & { updated: Match[]; updatedTies: Tie[] } {
-  const none = { tournament: t, created: [], ties: [], updated: [], updatedTies: [] };
+  const none = { tournament: t, created: [], ties: [], kabaddi: [], khokho: [], football: [], cricket: [], updated: [], updatedTies: [] };
   if (t.phase === "setup") return none;
-  const updated: Match[] = [];
-  const updatedTies: Tie[] = [];
+  const changed = emptyBundle();
   for (const f of t.fixtures) {
-    if (f.stage !== "knockout" || (!f.matchId && !f.tieId)) continue;
+    if (f.stage !== "knockout" || !fixtureLink(f)) continue;
     const { a, b } = resolveSides(f, t.fixtures, data);
     if (!a || !b) continue;
     const current = fixtureOutcome(f, data);
     if (current.entries.A === a && current.entries.B === b) continue;
-    if (f.matchId) {
-      const match = data.matches[f.matchId];
-      if (match?.status === "scheduled") updated.push({ ...match, sides: matchForFixture(t, f, a, b).sides });
-    } else {
-      const tie = data.ties[f.tieId!];
-      const started = tie?.slots.some((s) => s.matchId);
-      if (tie && !started) {
-        const fresh = tieForFixture(t, f, a, b);
-        updatedTies.push({ ...tie, title: fresh.title, teams: fresh.teams, slots: fresh.slots });
-      }
-    }
+    // An earlier result was corrected. Only a match nobody has started is given its new sides; one
+    // being played is left alone, because its score belongs to the people who are playing it.
+    const startedTie = f.tieId ? data.ties[f.tieId]?.slots.some((s) => s.matchId) : false;
+    if (current.status === "scheduled" && !startedTie) repairFixture(t, f, a, b, data, changed);
   }
-  const merged: Data = { matches: { ...data.matches }, ties: { ...data.ties } };
-  for (const m of updated) merged.matches[m.id] = m;
-  for (const x of updatedTies) merged.ties[x.id] = x;
+  const merged = withDocs(data, changed);
   const ready = createReady(t, merged);
-  for (const m of ready.created) merged.matches[m.id] = m;
-  for (const x of ready.ties) merged.ties[x.id] = x;
-  const finished = tournamentFinished(ready.tournament, merged);
+  const made: DocBundle = {
+    matches: ready.created,
+    ties: ready.ties,
+    kabaddi: ready.kabaddi ?? [],
+    khokho: ready.khokho ?? [],
+    football: ready.football ?? [],
+    cricket: ready.cricket ?? [],
+  };
+  const finished = tournamentFinished(ready.tournament, withDocs(merged, made));
   const playing =
     t.structure === "league" || (t.structure === "groups_knockout" && !t.fixtures.some((f) => f.stage === "knockout" && isMain(f)))
       ? "groups"
       : "knockout";
   const phase = finished ? "complete" : t.phase === "complete" ? playing : t.phase;
-  if (!ready.created.length && !ready.ties.length && !updated.length && !updatedTies.length && phase === t.phase) return none;
-  return { ...ready, tournament: { ...ready.tournament, phase }, updated, updatedTies };
+  const touched = [...Object.values(made), ...Object.values(changed)].some((list) => list.length > 0);
+  if (!touched && phase === t.phase) return none;
+  return {
+    tournament: { ...ready.tournament, phase },
+    created: made.matches,
+    ties: made.ties,
+    kabaddi: [...changed.kabaddi, ...made.kabaddi],
+    khokho: [...changed.khokho, ...made.khokho],
+    football: [...changed.football, ...made.football],
+    cricket: [...changed.cricket, ...made.cricket],
+    updated: changed.matches,
+    updatedTies: changed.ties,
+  };
 }
 
 export function sportFormats(sport: AnySport): MatchFormat[] {

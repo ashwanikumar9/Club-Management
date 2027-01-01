@@ -54,7 +54,6 @@ export function createFootballMatch(input: NewFootballMatchInput): FootballMatch
     rules: { ...input.rules },
     sides: { A: side("A"), B: side("B") },
     organiser: input.organiser,
-    scorerCode: newId(),
     scorers: [...new Set(input.scorers ?? [])]
       .filter((u) => u !== input.organiser)
       .map((user) => ({ user, addedBy: input.organiser, addedAt: now() })),
@@ -230,6 +229,10 @@ export function recordCard(
   if (input.playerId && !match.sides[input.side].players.some((p) => p.id === input.playerId)) {
     throw new FootballError("That player is not in this side's squad.");
   }
+  if (input.playerId && footballState(match).sides[input.side].sentOff.includes(input.playerId)) {
+    const name = match.sides[input.side].players.find((p) => p.id === input.playerId)?.name ?? "That player";
+    throw new FootballError(`${name} has already been sent off.`);
+  }
   return {
     ...match,
     events: [
@@ -269,6 +272,11 @@ export function recordSubstitution(
   }
   if (input.offId && !state.sides[input.side].onPitch.includes(input.offId)) {
     throw new FootballError("That player is not on the pitch.");
+  }
+  // With no names typed there is nobody to choose, and the change is counted on its own. With names, an
+  // empty one would use up a substitution and change nobody.
+  if (match.sides[input.side].players.length > 0 && (!input.offId || !input.onId)) {
+    throw new FootballError("Choose who is going off and who is coming on.");
   }
 
   return {

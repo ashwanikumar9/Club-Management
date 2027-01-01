@@ -1,12 +1,16 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { AnySport } from "./sports";
+import { inviteCode, joinedByLink, type Scorable } from "./match/access";
 import { MutationError } from "./rally/mutations";
 import type { Match } from "./rally/types";
 import {
   deleteRow,
   fetchRow,
+  joinScoringRemote,
+  loadScorerCode,
+  saveScorerCode,
   identityOf,
   findPlayerId,
   insertContacts,
@@ -36,6 +40,7 @@ import type { FootballMatch } from "./football/types";
 import type { CricketMatch } from "./cricket/types";
 import type { AthleticsEvent } from "./athletics/types";
 import type { Data } from "./tournament/engine";
+import type { FixtureDocs } from "./tournament/links";
 import { syncTournament } from "./tournament/mutations";
 import type { Tournament } from "./tournament/types";
 
@@ -108,7 +113,26 @@ export function worthRetrying(error: unknown): boolean {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   // fetch() rejects with a TypeError when it cannot reach the host at all; a server that answered,
   // even to refuse, gives a structured error instead.
-  return error instanceof TypeError || (error instanceof Error && /fetch|network|timeout/i.test(error.message));
+  // Safari says "Load failed", Firefox "NetworkError", Chrome "Failed to fetch".
+  return error instanceof TypeError || (error instanceof Error && /fetch|network|timeout|load failed|did not answer/i.test(error.message));
+}
+
+/**
+ * Whether two copies of a document say the same thing.
+ *
+ * Key order is ignored, because Postgres hands JSON back in its own, and so is a field set to
+ * undefined, because JSON has no way to send one.
+ */
+export function sameDocument(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameDocument(x, b[i]));
+  }
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  return [...keys].every((k) => sameDocument(left[k], right[k]));
 }
 
 type Collection<T> = Record<string, T>;
@@ -285,6 +309,13 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
         return;
       }
       const server = { ...latest.data, version: latest.version };
+      if (latest.version === item.version && sameDocument(latest.data, item)) {
+        // It was saved; only the reply was lost on the way back. Treating this as somebody else's
+        // change applied it a second time, so one raid on a bad signal went on the board twice.
+        markSynced(id, item.version);
+        after?.();
+        return;
+      }
       if (latest.version === expected || attempt >= 4) {
         setOne(server);
         reportSyncError("Your change wasn't saved: you don't have permission to change this.");
@@ -318,7 +349,11 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
         await push(id, expected, item, mutate, after, attempt, netAttempt + 1);
         return;
       }
-      reportSyncError(`Couldn't save: ${e instanceof Error ? e.message : String(e)}. Check your connection.`);
+      reportSyncError(
+        worthRetrying(e)
+          ? "No signal for a while. This is saved on your phone and will be sent when the connection is back."
+          : `Couldn't save: ${e instanceof Error ? e.message : String(e)}.`,
+      );
     }
   }
 
@@ -357,6 +392,13 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     // The document never reached the database at all — created while offline. Insert it whole.
     if (!latest) {
       await insertRows(name, [{ id, version: local.version, data: local }]);
+      markSynced(id, local.version);
+      emit();
+      return;
+    }
+
+    // It did arrive, and only the answer was lost.
+    if (latest.version === local.version && sameDocument(latest.data, local)) {
       markSynced(id, local.version);
       emit();
       return;
@@ -440,7 +482,19 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
                   markSynced(item.id, item.version);
                 } catch (e) {
                   // Deliberately not marked: the outbox sends it when there is a connection again.
-                  reportSyncError(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
+                  // Unless the database holds something newer than this. Then this copy is the old
+                  // one, and the right thing to show is theirs.
+                  const latest = await fetchRow<T>(name, item.id).catch(() => null);
+                  if (latest && latest.version >= item.version) {
+                    markSynced(item.id, latest.version);
+                    setOne({ ...latest.data, version: latest.version });
+                    if (sameDocument(latest.data, item)) return;
+                  }
+                  reportSyncError(
+                    worthRetrying(e)
+                      ? "No signal. This is saved on your phone and will be sent when the connection is back."
+                      : `Couldn't save: ${e instanceof Error ? e.message : String(e)}`,
+                  );
                 } finally {
                   resolve();
                 }
@@ -516,6 +570,7 @@ function startRemote() {
   void registrations.reload();
   subscribeRemote((event, row) => {
     for (const c of all) c.receive(event, row);
+    if (event === "upsert") keepInStep(row);
   });
   startFlushing();
 
@@ -529,6 +584,7 @@ function startRemote() {
     .then(({ data }) => setUserCache(identityOf(data.session?.user)))
     .catch(() => undefined);
   void signedIn.then(() => flushPending());
+  void signedIn.then(() => Promise.all(all.map((c) => c.load()))).then(catchUp);
 
   auth.onAuthStateChange((_event, session) => {
     setUserCache(identityOf(session?.user));
@@ -630,6 +686,23 @@ export function useTie(id: string): Tie | null | undefined {
   return list[id] ?? null;
 }
 
+/**
+ * Every result a tournament can be read from, or null until they have loaded.
+ *
+ * Use this wherever a table, a bracket, a champion or a title is worked out. Each screen used to pick the
+ * collections it remembered, most remembered only the rally ones, and a finished kabaddi or cricket cup
+ * then had no champion on the home page, the meet page or the winners' own cards, without any error.
+ */
+export function useTournamentData(): Data | null {
+  const m = useMatches();
+  const t = useTies();
+  const k = useKabaddiMatches();
+  const kk = useKhoKhoMatches();
+  const f = useFootballMatches();
+  const c = useCricketMatches();
+  return useMemo(() => (m && t && k && kk && f && c ? { matches: m, ties: t, kabaddi: k, khokho: kk, football: f, cricket: c } : null), [m, t, k, kk, f, c]);
+}
+
 const readData = (): Data => ({
   matches: matches.read(),
   ties: ties.read(),
@@ -655,9 +728,11 @@ export interface ActionResult<T> {
   /** Athletics events created or changed by the action. */
   athleticsEvents?: AthleticsEvent[];
   /** Matches / ties that no longer belong anywhere (e.g. a deleted fixture). */
-  deleteMatches?: string[];
-  deleteTies?: string[];
+  deleteDocs?: { docs: FixtureDocs; id: string }[];
 }
+
+/** The collection each kind of fixture is played in. */
+const fixtureCollections = { matches, ties, kabaddi, khokho, football, cricket } as const;
 
 /**
  * Runs an action that changes a tournament or tie and may create or change matches and ties. The action
@@ -686,8 +761,7 @@ function runAction<T extends Versioned>(
       football.saveMany(result.footballMatches ?? []);
       cricket.saveMany(result.cricketMatches ?? []);
       athletics.saveMany(result.athleticsEvents ?? []);
-      for (const id of result.deleteMatches ?? []) matches.remove(id);
-      for (const id of result.deleteTies ?? []) ties.remove(id);
+      for (const { docs, id } of result.deleteDocs ?? []) fixtureCollections[docs].remove(id);
       afterSaved?.();
     },
   );
@@ -708,6 +782,15 @@ export function runTieAction(id: string, action: (t: Tie, data: Data) => ActionR
 
 export const saveTie = (tie: Tie) => void ties.saveMany([tie]);
 
+/**
+ * Brings a match's tournament up to date once the match is saved.
+ *
+ * Only the rally sports did this. In the other four a winner was recorded and nothing else happened:
+ * the next round never got its teams, so a knockout stopped at the round it was drawn with.
+ */
+const syncAfter = (match: { tournament?: { id: string } } | undefined) =>
+  match?.tournament ? () => syncTournamentById(match.tournament!.id) : undefined;
+
 // ---------------------------------------------------------------------------------------------------------
 // Kabaddi
 
@@ -726,7 +809,7 @@ export const saveKabaddiMatch = (match: KabaddiMatch) => void kabaddi.saveMany([
 /** Applies a change to a kabaddi match; returns an error message instead of throwing. */
 export function updateKabaddiMatch(id: string, mutation: (m: KabaddiMatch) => KabaddiMatch): string | null {
   if (!kabaddi.read()[id]) return "Match not found.";
-  const message = runAction(kabaddi, id, (m) => ({ item: mutation(m) }));
+  const message = runAction(kabaddi, id, (m) => ({ item: mutation(m) }), syncAfter(kabaddi.read()[id]));
   // Closing is the moment the record stops changing and starts being read — by player cards, by
   // the points table, by whoever was sent the link. If anything is still unsent, this is the last
   // good moment to catch it, while the scorer is still standing there.
@@ -752,7 +835,7 @@ export const saveKhoKhoMatch = (match: KhoKhoMatch) => void khokho.saveMany([mat
 /** Applies a change to a kho-kho match; returns an error message instead of throwing. */
 export function updateKhoKhoMatch(id: string, mutation: (m: KhoKhoMatch) => KhoKhoMatch): string | null {
   if (!khokho.read()[id]) return "Match not found.";
-  const message = runAction(khokho, id, (m) => ({ item: mutation(m) }));
+  const message = runAction(khokho, id, (m) => ({ item: mutation(m) }), syncAfter(khokho.read()[id]));
   // As with kabaddi: closing is the moment the record stops changing and starts being read, so this
   // is the last good moment to send anything still owed, while the scorer is still standing there.
   if (!message && khokho.read()[id]?.status === "closed") flushPending();
@@ -777,7 +860,7 @@ export const saveFootballMatch = (match: FootballMatch) => void football.saveMan
 /** Applies a change to a football match; returns an error message instead of throwing. */
 export function updateFootballMatch(id: string, mutation: (m: FootballMatch) => FootballMatch): string | null {
   if (!football.read()[id]) return "Match not found.";
-  const message = runAction(football, id, (m) => ({ item: mutation(m) }));
+  const message = runAction(football, id, (m) => ({ item: mutation(m) }), syncAfter(football.read()[id]));
   // As with the other sports: closing is when the record stops changing and starts being read, so it
   // is the last good moment to send anything still owed while the scorer is standing there.
   if (!message && football.read()[id]?.status === "closed") flushPending();
@@ -802,7 +885,7 @@ export const saveCricketMatch = (match: CricketMatch) => void cricket.saveMany([
 /** Applies a change to a cricket match; returns an error message instead of throwing. */
 export function updateCricketMatch(id: string, mutation: (m: CricketMatch) => CricketMatch): string | null {
   if (!cricket.read()[id]) return "Match not found.";
-  const message = runAction(cricket, id, (m) => ({ item: mutation(m) }));
+  const message = runAction(cricket, id, (m) => ({ item: mutation(m) }), syncAfter(cricket.read()[id]));
   // As with the other sports: closing is when the record stops changing and starts being read, so it
   // is the last good moment to send anything still owed while the scorer is standing there.
   if (!message && cricket.read()[id]?.status === "closed") flushPending();
@@ -949,12 +1032,123 @@ export function addPlayerContact(row: ContactRow, card: PlayerCard): string | nu
 
 /** Creates ready knockout matches / ties, fixes not-yet-started ones after corrections, and updates the phase. */
 export function syncTournamentById(id: string) {
+  // Somebody given one match to score may not write to the tournament it belongs to, and the database
+  // says so. Trying anyway told them their change had not been saved, when it had. Whoever does run
+  // the tournament picks the result up instead: see keepInStep.
+  if (remoteEnabled && !mayWrite(tournaments.read()[id], userCache ?? null)) return;
   void Promise.all(all.map((c) => c.load())).then(() =>
     runTournamentAction(id, (t, data) => {
       const r = syncTournament(t, data);
-      return { item: r.tournament, matches: [...r.created, ...r.updated], ties: [...r.ties, ...r.updatedTies] };
+      return {
+        item: r.tournament,
+        matches: [...r.created, ...r.updated],
+        ties: [...r.ties, ...r.updatedTies],
+        kabaddiMatches: r.kabaddi,
+        khoKhoMatches: r.khokho,
+        footballMatches: r.football,
+        cricketMatches: r.cricket,
+      };
     }),
   );
+}
+
+/** Whether the database would accept this person's change to a document. The same rule as `can_write`. */
+export function mayWrite(doc: { organiser: string; scorers?: (string | { user: string })[] } | undefined, user: string | null): boolean {
+  if (!doc || !user) return false;
+  return doc.organiser === user || (doc.scorers ?? []).some((s) => (typeof s === "string" ? s : s.user) === user);
+}
+
+const pendingSync = new Map<string, ReturnType<typeof setTimeout>>();
+
+/**
+ * Carries a result that arrived from another phone on into its tournament.
+ *
+ * The next round used to be made only on the phone that closed the match, which works when that phone
+ * belongs to the organiser. A volunteer who joined through a scoring link could finish both
+ * semi-finals and no final would ever appear. Now any open app that may write to the tournament does
+ * it. Two of them doing so at once is safe: the second finds the fixture already has its match.
+ */
+function keepInStep(row: Row<unknown>) {
+  if (!(row.collection in fixtureCollections)) return;
+  const doc = row.data as { status?: string; tournament?: { id: string }; tie?: { id: string } };
+  if (row.collection !== "ties" && doc.status !== "closed") return;
+  const id = doc.tournament?.id ?? (doc.tie ? ties.read()[doc.tie.id]?.tournament?.id : undefined);
+  if (!id || !mayWrite(tournaments.read()[id], userCache ?? null)) return;
+  clearTimeout(pendingSync.get(id));
+  pendingSync.set(
+    id,
+    setTimeout(() => {
+      pendingSync.delete(id);
+      syncTournamentById(id);
+    }, 400),
+  );
+}
+
+/** The same, for results that came in while this person's app was closed. */
+function catchUp() {
+  for (const t of Object.values(tournaments.read())) {
+    if (t.phase !== "setup" && t.phase !== "complete" && mayWrite(t, userCache ?? null)) syncTournamentById(t.id);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Scoring links
+
+/** The collections holding something a volunteer can be asked to score. */
+export type ScoredCollection = "matches" | "kabaddi" | "khokho" | "football" | "cricket" | "athletics";
+const scored = { matches, kabaddi, khokho, football, cricket, athletics } as const;
+
+const LINKS_KEY = "cm.scorerLinks.v1";
+const localLinks = (): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem(LINKS_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+};
+const rememberLink = (key: string, code: string) => {
+  try {
+    localStorage.setItem(LINKS_KEY, JSON.stringify({ ...localLinks(), [key]: code }));
+  } catch {
+    // Storage blocked: the link works for as long as this tab is open.
+  }
+};
+
+/**
+ * The code for a match's scoring link, made the first time somebody asks for it.
+ *
+ * It is never part of the match. Matches are readable by everyone, so a code kept inside one was an
+ * invitation to the whole internet, and the only reason nobody could use it was that joining did not work.
+ */
+export async function scorerCode(collectionName: ScoredCollection, id: string, user: string, fresh = false): Promise<string> {
+  const key = `${collectionName}/${id}`;
+  if (!fresh) {
+    const known = remoteEnabled ? await loadScorerCode(collectionName, id) : localLinks()[key];
+    if (known) return known;
+  }
+  const code = inviteCode();
+  if (remoteEnabled) await saveScorerCode(collectionName, id, code, user);
+  else rememberLink(key, code);
+  return code;
+}
+
+/** Joins a match as a scorer through its link. Returns a message when it cannot be done. */
+export async function joinScoring(collectionName: ScoredCollection, id: string, code: string, user: string): Promise<string | null> {
+  // The collections share the shape this needs; TypeScript cannot see that across a union of generics.
+  const col = scored[collectionName] as unknown as ReturnType<typeof collection<Scorable>>;
+  const invalid = "This scoring link is no longer valid. Ask the organiser for a new one.";
+  if (!remoteEnabled) {
+    if (localLinks()[`${collectionName}/${id}`] !== code) return invalid;
+    return col.update(id, (m) => joinedByLink(m, user));
+  }
+  try {
+    await joinScoringRemote(collectionName, id, code);
+    const row = await fetchRow<Scorable>(collectionName, id);
+    if (row) col.put({ ...row.data, version: row.version });
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : invalid;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1077,8 +1271,9 @@ export function useMeet(id: string): Meet | null | undefined {
 }
 
 /** Saves a new meet and the tournament of each event (tournaments first, so the meet never points at nothing). */
-export function saveMeet(meet: Meet, eventTournaments: Tournament[]) {
-  void tournaments.saveMany(eventTournaments).then(() => meets.saveMany([meet]));
+export function saveMeet(meet: Meet, eventTournaments: Tournament[], eventAthletics: AthleticsEvent[] = []) {
+  // The events first, so the meet never points at something that is not there yet.
+  void Promise.all([tournaments.saveMany(eventTournaments), athletics.saveMany(eventAthletics)]).then(() => meets.saveMany([meet]));
 }
 
 export const updateMeet = (id: string, mutate: (m: Meet) => Meet) => meets.update(id, mutate);
@@ -1089,6 +1284,7 @@ export function runMeetAction(
   action: (
     m: Meet,
     all: Collection<Tournament>,
+    athleticsEvents: Collection<AthleticsEvent>,
   ) => {
     meet: Meet;
     tournament?: Tournament;
@@ -1096,6 +1292,8 @@ export function runMeetAction(
     deleteTournament?: string;
     /** An athletics event created alongside the meet event, for an athletics event. */
     newAthletics?: AthleticsEvent;
+    /** An athletics event changed with the meet, such as its admins. */
+    athletics?: AthleticsEvent;
     deleteAthletics?: string;
   },
 ): string | null {
@@ -1103,7 +1301,7 @@ export function runMeetAction(
   return meets.update(
     id,
     (m) => {
-      result = action(m, tournaments.read());
+      result = action(m, tournaments.read(), athletics.read());
       return result.meet;
     },
     () => {
@@ -1112,6 +1310,7 @@ export function runMeetAction(
       if (result.tournament) tournaments.update(result.tournament.id, () => result!.tournament!);
       if (result.deleteTournament) tournaments.remove(result.deleteTournament);
       if (result.newAthletics) void athletics.saveMany([result.newAthletics]);
+      if (result.athletics) athletics.update(result.athletics.id, () => result!.athletics!);
       if (result.deleteAthletics) athletics.remove(result.deleteAthletics);
     },
   );

@@ -34,7 +34,7 @@ export interface ResultCard {
 
 const SPORT_LABEL: Record<string, string> = {
   badminton: "Badminton",
-  table_tennis: "Table Tennis",
+  table_tennis: "Table tennis",
   volleyball: "Volleyball",
 };
 

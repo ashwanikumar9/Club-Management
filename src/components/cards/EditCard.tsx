@@ -1,12 +1,12 @@
 "use client";
 
+import { SportGlyph } from "@/components/SportGlyph";
 import { useState } from "react";
-import { SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL, type AnySport } from "@/lib/sports";
+import { ALL_SPORTS, SPORT_LABEL, type AnySport } from "@/lib/sports";
 import { IdentityForm } from "@/components/IdentityForm";
 import { Sheet } from "@/components/Sheet";
 import { addContact, PROFILE_FIELDS, updateCard, type PlayerCard, type SportProfile } from "@/lib/players/cards";
 import { MutationError } from "@/lib/rally/mutations";
-import { SPORT_ICON, SPORT_LIST } from "@/lib/rally/sports";
 
 import { addPlayerContact, updatePlayerCard, usePlayerContacts, useUser } from "@/lib/store";
 
@@ -75,17 +75,18 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
         <div>
           <span className="mb-1 block text-sm font-medium">Sports</span>
           <div className="flex flex-wrap gap-2">
-            {SPORT_LIST.map((s) => {
-              const on = sports.includes(s.key);
+            {ALL_SPORTS.map((s) => {
+              const on = sports.includes(s);
               return (
                 <button
-                  key={s.key}
+                  key={s}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => setSports(on ? sports.filter((x) => x !== s.key) : [...sports, s.key])}
+                  onClick={() => setSports(on ? sports.filter((x) => x !== s) : [...sports, s])}
                   className={`rounded-full border px-3 py-1.5 text-sm ${on ? "opt-on font-semibold" : "border-border text-muted"}`}
                 >
-                  {SPORT_ICON[s.key]} {s.name}
+                  <SportGlyph sport={s} className="mr-1 inline h-4 w-4" />
+                  {SPORT_LABEL[s]}
                 </button>
               );
             })}
@@ -93,9 +94,10 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
         </div>
 
         {sports.map((sport) => (
-          <fieldset key={sport} className={`sport-${sport} sport-soft space-y-2 rounded-xl border p-3`}>
+          <fieldset key={sport} className={`sport-${sport} card space-y-2 p-3`}>
             <legend className="px-1 text-sm font-semibold">
-              {ANY_SPORT_ICON[sport]} How you play {SPORT_LABEL[sport].toLowerCase()}
+              <SportGlyph sport={sport} className="mr-1 inline h-4 w-4" />
+              How you play {SPORT_LABEL[sport].toLowerCase()}
             </legend>
             {PROFILE_FIELDS[sport].map((f) => (
               <div key={f.key}>

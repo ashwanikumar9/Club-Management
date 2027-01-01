@@ -153,7 +153,7 @@ describe("a result decided in extra time", () => {
 describe("a result with no football in it", () => {
   it("reports a forfeit as a forfeit", () => {
     const m = closeFootballMatch(live(), S, { type: "forfeit", winner: "B" });
-    expect(result(m).text).toBe("Railways win by forfeit");
+    expect(result(m).text).toBe("Railways win by walkover");
     expect(result(m).progressed).toBe("B");
   });
 

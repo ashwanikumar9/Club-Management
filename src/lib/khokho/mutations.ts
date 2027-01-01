@@ -44,7 +44,6 @@ export function createKhoKhoMatch(input: NewKhoKhoMatchInput): KhoKhoMatch {
     rules: { ...input.rules },
     sides: { A: side("A"), B: side("B") },
     organiser: input.organiser,
-    scorerCode: newId(),
     scorers: [...new Set(input.scorers ?? [])]
       .filter((u) => u !== input.organiser)
       .map((user) => ({ user, addedBy: input.organiser, addedAt: now() })),

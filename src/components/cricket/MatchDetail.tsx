@@ -13,7 +13,7 @@ import { MatchTabs, TabEmpty, TabSection } from "@/components/match/MatchTabs";
 import { ScorecardTable, type ScorecardColumn, type ScorecardRow } from "@/components/match/ScorecardTable";
 import { SummaryTab } from "@/components/match/Summary";
 import { TeamStats } from "@/components/match/TeamStats";
-import { cricketCommentary } from "@/lib/cricket/commentary";
+import { cricketMatchCommentary } from "@/lib/cricket/commentary";
 import { cricketState, type BatterCard, type InningsState } from "@/lib/cricket/engine";
 import { describeCricketRules, formatOvers, runRate } from "@/lib/cricket/rules";
 import {
@@ -144,10 +144,10 @@ export function CricketMatchDetail({ match }: { match: CricketMatch }) {
                         key={i}
                         className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${
                           b.includes("W")
-                            ? "bg-red-100 text-red-700"
+                            ? "bg-danger/15 text-danger"
                             : b === "4" || b === "6"
                               ? "bg-accent/15 text-accent"
-                              : "bg-canvas text-muted"
+                              : "bg-surface-2 text-muted"
                         }`}
                       >
                         {b}
@@ -195,7 +195,8 @@ export function CricketMatchDetail({ match }: { match: CricketMatch }) {
     ];
   };
 
-  const feed = cricketCommentary(match, state.current ?? state.innings[0] ?? ({} as InningsState));
+  const feeds = cricketMatchCommentary(match, state.innings);
+  const feed = feeds.flatMap((f) => f.lines);
 
   const toss = (() => {
     if (!match.toss) return "";
@@ -244,28 +245,39 @@ export function CricketMatchDetail({ match }: { match: CricketMatch }) {
             feed.length === 0 ? (
               <TabEmpty>Every ball appears here as it is scored.</TabEmpty>
             ) : (
-              <ul className="space-y-2" data-testid="commentary-tab">
-                {feed.map((line) => (
-                  <li
-                    key={line.id}
-                    data-testid={line.big ? "commentary-big" : "commentary-line"}
-                    className={`flex gap-2.5 rounded-xl border px-3 py-2 ${
-                      line.big ? "border-accent/40 bg-accent/5" : "border-border bg-surface"
-                    }`}
-                  >
-                    <span className="w-9 shrink-0 text-xs font-semibold tabular-nums text-muted">{line.over}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="text-sm">{line.text}</span>
-                      <span className="mt-0.5 block text-[11px] tabular-nums text-muted">{line.score}</span>
-                    </span>
-                    {line.notation && (
-                      <span className="h-6 min-w-6 shrink-0 rounded-full bg-canvas px-1.5 text-center text-[11px] font-bold leading-6">
-                        {line.notation}
-                      </span>
-                    )}
-                  </li>
+              <div className="space-y-5" data-testid="commentary-tab">
+                {feeds.map(({ innings, lines }) => (
+                  <section key={innings.number}>
+                    {/* Both innings, because a chase is read against what it is chasing. */}
+                    <h3 className="mb-2 flex items-baseline justify-between text-sm font-semibold">
+                      <span>{match.sides[innings.battingSide].name}</span>
+                      <span className="tabular-nums text-muted">{inningsScoreText(innings)}</span>
+                    </h3>
+                    <ul className="space-y-2">
+                      {lines.map((line) => (
+                        <li
+                          key={line.id}
+                          data-testid={line.big ? "commentary-big" : "commentary-line"}
+                          className={`flex gap-2.5 rounded-xl border px-3 py-2 ${
+                            line.big ? "border-accent/40 bg-accent/5" : "border-border bg-surface"
+                          }`}
+                        >
+                          <span className="w-9 shrink-0 text-xs font-semibold tabular-nums text-muted">{line.over}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="text-sm">{line.text}</span>
+                            <span className="mt-0.5 block text-[11px] tabular-nums text-muted">{line.score}</span>
+                          </span>
+                          {line.notation && (
+                            <span className="h-6 min-w-6 shrink-0 rounded-full bg-surface-2 px-1.5 text-center text-[11px] font-bold leading-6">
+                              {line.notation}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             ),
         },
         { key: "scorecard", label: "Scorecard", content: scorecard },
@@ -289,7 +301,11 @@ export function CricketMatchDetail({ match }: { match: CricketMatch }) {
                 label: a.label,
                 value: `${a.name} — ${a.detail}`,
               }))}
-              emptyHint="Wickets and boundaries appear here as the match goes on."
+              emptyHint={
+                match.status === "closed"
+                  ? "No wickets or boundaries in this match."
+                  : "Wickets and boundaries appear here as the match goes on."
+              }
             />
           ),
         },

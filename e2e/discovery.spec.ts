@@ -68,9 +68,13 @@ test("a spectator sees the score and no controls, and is not told to tap the clo
     localStorage.removeItem("cm.user.v1");
     sessionStorage.removeItem("cm.user.v1");
   });
-  await page.goto(url, { waitUntil: "networkidle" });
-
+  // The scoring screen tells somebody without access why there is nothing to tap.
+  await page.goto(`${url}/score`, { waitUntil: "networkidle" });
   await expect(page.getByText(/do not have scoring access/)).toBeVisible();
+  // The public page does not: a spectator never asked to score.
+  await page.goto(url, { waitUntil: "networkidle" });
+  await expect(page.getByTestId("football-status")).toBeVisible();
+  await expect(page.getByText(/do not have scoring access/)).toHaveCount(0);
   await expect(page.getByTestId("panel-goal")).toHaveCount(0);
   await expect(page.getByTestId("officials-toggle")).toHaveCount(0);
   // The clock is not tappable for them, so it should not invite a tap.

@@ -1,3 +1,4 @@
+import type { TakeoverRequest } from "../rally/types";
 import type { Officials } from "../officials";
 /**
  * Kabaddi: a timed, raid-based sport, and the first in this app that is not scored rally by rally.
@@ -11,6 +12,7 @@ import type { Officials } from "../officials";
  * events shorten halves for weather and daylight exactly as they do in the other sports.
  */
 import type { KabaddiClockEvent } from "./clock";
+import type { TieBreak } from "../match/tiebreak";
 
 export type KabaddiSide = "A" | "B";
 
@@ -51,6 +53,12 @@ export interface Raid {
   touches: number;
   bonus: boolean;
   raiderOut: boolean;
+  /**
+   * Out because a do-or-die raid scored nothing, not because anybody made a tackle.
+   *
+   * Worked out by the engine and never stored: it depends on the raids before it, and those can be undone.
+   */
+  declaredOut?: boolean;
   /** Player who raided, when the scorer recorded one. */
   raiderId?: string;
   /** Defenders credited with the tackle. */
@@ -112,6 +120,8 @@ export interface KabaddiMatch {
   tossWonBy?: KabaddiSide;
   /** The tournament fixture this match is being played for, when it belongs to one. */
   tournament?: { id: string; fixtureId: string; label: string };
+  /** Who goes through when a knockout match finishes level. The score itself stays a draw. */
+  tieBreak?: TieBreak;
   /** Tournament entry on each side, so a points table can attribute the result. */
   entryIds?: Partial<Record<KabaddiSide, string>>;
   /** Planned date, time and court. */
@@ -119,7 +129,8 @@ export interface KabaddiMatch {
   organiser: string;
   scorers: { user: string; addedBy: string; addedAt: string }[];
   activeScorer?: string;
-  scorerCode?: string;
+  /** Somebody waiting to take over from `activeScorer`. */
+  takeoverRequest?: TakeoverRequest;
   status: "scheduled" | "live" | "closed";
   /** Half in play, 1-based. */
   half: number;

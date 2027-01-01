@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
@@ -140,7 +141,7 @@ const confirm_ = (message: string) => window.confirm(message);
 function Box({ children }: { children: React.ReactNode }) {
   return (
     <section id="reports" className="rounded-2xl border border-border bg-surface p-4">
-      <h2 className="mb-2 font-semibold">📧 Email reports</h2>
+      <h2 className="mb-2 flex items-center gap-2 font-semibold"><Glyph name="mail" /> Email reports</h2>
       {children}
     </section>
   );
@@ -161,7 +162,7 @@ export function EmailReportButton({ kind, id, label = "Email me the report" }: {
         }}
         className="w-full rounded-xl border border-border bg-surface py-2.5 text-sm font-semibold disabled:opacity-60"
       >
-        📧 {state.busy ? "Sending…" : label}
+        <span className="inline-flex items-center gap-2"><Glyph name="mail" /> {state.busy ? "Sending…" : label}</span>
       </button>
       {state.done && <p className="mt-1 text-xs text-accent">Sent to {state.done}.</p>}
       {state.error && (

@@ -78,7 +78,7 @@ export const SPORTS: Record<SportKey, SportConfig> = {
   },
   table_tennis: {
     key: "table_tennis",
-    name: "Table Tennis",
+    name: "Table tennis",
     setLabel: "Game",
     formats: ["singles", "doubles", "team"],
     rules: { pointsPerSet: 11, bestOf: 5, winBy: 2, cap: null, decidingSetPoints: 11 },

@@ -7,16 +7,16 @@ import { ReportsPanel } from "@/components/Reports";
 import { PlayerCardView } from "@/components/cards/PlayerCardView";
 import { identityKind } from "@/lib/identity";
 import { myCards, type PlayerCard } from "@/lib/players/cards";
+import { overallRecord, projectClosed } from "@/lib/players/overall";
 import { playerStats } from "@/lib/players/stats";
-import { useMatches, usePlayerContacts, usePlayers, useTies, useTournaments, useUser } from "@/lib/store";
+import { usePlayerContacts, usePlayers, useTournamentData, useTournaments, useUser } from "@/lib/store";
 
 /** The signed-in person's own card(s), reachable from the header at all times. */
 export function MyCard() {
   const user = useUser();
   const cards = usePlayers();
   const contacts = usePlayerContacts();
-  const matches = useMatches();
-  const ties = useTies();
+  const data = useTournamentData();
   const tournaments = useTournaments();
   const [editing, setEditing] = useState<PlayerCard | null>(null);
 
@@ -28,7 +28,8 @@ export function MyCard() {
       </div>
     );
   }
-  if (!cards || !matches || !ties || !tournaments) return <p className="py-10 text-center text-muted">Loading…</p>;
+  if (!cards || !data || !tournaments) return <p className="py-10 text-center text-muted">Loading…</p>;
+  const rows = projectClosed(data);
   const mine = myCards(Object.values(cards), contacts, user);
   const canOwn = identityKind(user) !== "username";
 
@@ -37,7 +38,7 @@ export function MyCard() {
       <h1 className="text-xl font-bold">My player card</h1>
       {mine.map((c) => (
         <div key={c.id} className="space-y-2">
-          <PlayerCardView card={c} stats={playerStats(c.id, { matches, ties }, Object.values(tournaments))} href={`/players/${c.id}`} mine />
+          <PlayerCardView card={c} stats={playerStats(c.id, data, Object.values(tournaments))} overall={overallRecord(rows, c.id)} href={`/players/${c.id}`} mine />
           <button type="button" onClick={() => setEditing(c)} className="w-full rounded-xl border border-border py-2.5 text-sm font-semibold">
             Edit my profile: name, age, playing style
           </button>

@@ -186,7 +186,7 @@ test("the screen says what to do next, and what a control will do before it does
 
   // Closing the match says what it will do, and asks twice.
   const close = page.getByTestId("close-football");
-  await expect(page.getByTestId("close-football-hint")).toContainText(/Nothing more can be scored/i);
+  await expect(page.getByTestId("close-football-hint")).toContainText(/Writes the result as it stands/i);
   await close.click();
   await expect(close).toContainText(/Tap again/i);
   await expect(page.getByTestId("football-status")).not.toContainText("Final");

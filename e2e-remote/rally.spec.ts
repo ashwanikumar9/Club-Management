@@ -15,7 +15,7 @@ test("a badminton match is scored, closed and readable by a spectator", async ({
   await signInForReal(page, SCORER_A);
   await page.goto("/");
 
-  await page.getByText("+ Match").click();
+  await page.getByTestId("new-match").click();
   await page.getByRole("button", { name: /badminton/i }).first().click();
   await page.getByRole("button", { name: /next: players/i }).click();
   const names = page.getByPlaceholder("Name");

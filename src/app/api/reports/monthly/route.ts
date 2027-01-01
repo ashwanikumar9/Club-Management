@@ -1,9 +1,7 @@
 import type { PlayerCard } from "@/lib/players/cards";
 import { playerStats } from "@/lib/players/stats";
-import type { Match } from "@/lib/rally/types";
 import { playerReport, previousMonth } from "@/lib/reports/report";
-import { db, json, loadDocs, missingSetup, secret, sendEmail } from "@/lib/reports/server";
-import type { Tie } from "@/lib/tie/types";
+import { db, json, loadDocs, loadResults, missingSetup, secret, sendEmail } from "@/lib/reports/server";
 import type { Tournament } from "@/lib/tournament/types";
 
 /**
@@ -18,13 +16,11 @@ export async function GET(request: Request) {
   const client = db();
   const { data: recipients, error } = await client.rpc("report_recipients", { secret });
   if (error) return json({ error: error.message }, 500);
-  const [matches, ties, tournaments, cards] = await Promise.all([
-    loadDocs<Match>(client, "matches"),
-    loadDocs<Tie>(client, "ties"),
+  const [data, tournaments, cards] = await Promise.all([
+    loadResults(client),
     loadDocs<Tournament>(client, "tournaments"),
     loadDocs<PlayerCard>(client, "players"),
   ]);
-  const data = { matches: Object.fromEntries(matches.map((m) => [m.id, m])), ties: Object.fromEntries(ties.map((t) => [t.id, t])) };
   const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
   const month = previousMonth();
   const base = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : new URL(request.url).origin;

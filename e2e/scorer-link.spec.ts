@@ -36,8 +36,7 @@ test("a volunteer joins a match through the scoring link", async ({ page }) => {
   await shot(page, "scorer-screen");
 
   // Access, not control: the organiser is still the active scorer.
-  const body = await page.textContent("body");
-  expect(body).toMatch(/take over/i);
+  await expect(page.getByRole("button", { name: /take over/i })).toBeVisible();
 });
 
 test("a wrong code is refused", async ({ page }) => {

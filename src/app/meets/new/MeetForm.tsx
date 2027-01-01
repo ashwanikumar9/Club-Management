@@ -1,5 +1,7 @@
 "use client";
 
+import { SportBadge, SportGlyph } from "@/components/SportGlyph";
+import { Glyph } from "@/components/Glyph";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
@@ -7,7 +9,8 @@ import { ActionBar, StepHeader } from "@/components/Wizard";
 import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { createMeet, eventLabel, type NewEventInput } from "@/lib/meet/meet";
 import { MutationError } from "@/lib/rally/mutations";
-import { ALL_SPORTS, isRallySport, SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL, type AnySport } from "@/lib/sports";
+import { EVENT_PRESETS } from "@/lib/athletics/rules";
+import { ALL_SPORTS, isRallySport, SPORT_LABEL, type AnySport } from "@/lib/sports";
 import { FORMAT_LABELS, SPORTS } from "@/lib/rally/sports";
 import type { MatchFormat } from "@/lib/rally/types";
 import { TEMPLATES } from "@/lib/tournament/presets";
@@ -21,6 +24,19 @@ interface EventDraft extends NewEventInput {
   name: string;
   template: string;
   admins: string[];
+}
+
+/** The events a school or club meet usually runs. Anything else is added from the meet's own page. */
+const SCHOOL_EVENTS = EVENT_PRESETS.filter((p) =>
+  ["100m", "200m", "400m", "800m", "1500m", "4x100", "long_jump", "high_jump", "shot_put", "discus", "javelin"].includes(p.key),
+);
+
+/** "100 m (2)", then "(3)": adding a third used to give a second "(2)", which the meet then refused. */
+function nextName(name: string, taken: string[]): string {
+  const base = name.replace(/ \(\d+\)$/, "");
+  let n = 2;
+  while (taken.includes(`${base} (${n})`)) n += 1;
+  return `${base} (${n})`;
 }
 
 /** Templates that make sense for an event: team ones only for team formats. */
@@ -67,6 +83,12 @@ export function MeetForm() {
         : "championship";
     setEvents([...events, { key: crypto.randomUUID(), sport, format, name: eventLabel(sport, format), template, admins: [] }]);
   }
+  /** Athletics is picked event by event: a sports day is a 100 metres, a long jump and a relay, not "athletics". */
+  function toggleTrack(presetKey: string, presetName: string) {
+    const had = events.find((e) => e.athleticsPreset === presetKey);
+    if (had) setEvents(events.filter((e) => e !== had));
+    else setEvents([...events, { key: crypto.randomUUID(), sport: "athletics", format: "team", name: presetName, template: "", admins: [], athleticsPreset: presetKey }]);
+  }
   const update = (key: string, change: Partial<EventDraft>) => setEvents(events.map((e) => (e.key === key ? { ...e, ...change } : e)));
 
   function next() {
@@ -86,10 +108,10 @@ export function MeetForm() {
         startDate,
         endDate,
         organiser: user!,
-        events: events.map(({ sport, format, name, template, admins }) => ({ sport, format, name, template, admins })),
+        events: events.map(({ sport, format, name, template, admins, athleticsPreset }) => ({ sport, format, name, template, admins, athleticsPreset })),
         registration: { open, formUrl, info },
       });
-      saveMeet(r.meet, r.tournaments);
+      saveMeet(r.meet, r.tournaments, r.athletics);
       router.push(`/meets/${r.meet.id}`);
     } catch (e) {
       if (e instanceof MutationError) setError(e.message);
@@ -105,7 +127,7 @@ export function MeetForm() {
         <section className="space-y-3 rounded-2xl border border-border bg-surface p-4">
           <label className="block">
             <span className="mb-1 block text-sm font-medium">Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Inter-College Sports Meet 2026" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Inter-College Sports Meet" />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
@@ -131,30 +153,45 @@ export function MeetForm() {
 
       {step === 2 && (
         <section className="space-y-3">
-          <p className="text-sm text-muted">Tap each sport and format you want. Every event becomes its own tournament.</p>
+          <p className="text-sm text-muted">Tap each sport and format you want. You can add more later.</p>
           {ALL_SPORTS.map((key) => {
             // The rally sports choose between singles, doubles and team; the others are played
             // between teams and have one format, so they show one button rather than a lone choice.
             const formats = isRallySport(key) ? SPORTS[key].formats : (["team"] as MatchFormat[]);
             return (
-              <div key={key} className={`sport-${key} sport-soft rounded-2xl border p-4`}>
-                <p className="flex items-center gap-2 font-semibold">
-                  <span className="text-2xl" aria-hidden>
-                    {ANY_SPORT_ICON[key]}
-                  </span>
+              <div key={key} className={`sport-${key} card p-4`}>
+                <p className="flex items-center gap-3 font-semibold">
+                  <SportBadge sport={key} />
                   {SPORT_LABEL[key]}
                 </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {formats.map((f) => (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {key === "athletics" &&
+                    SCHOOL_EVENTS.map((p) => {
+                      const on = events.some((e) => e.athleticsPreset === p.key);
+                      return (
+                        <button
+                          key={p.key}
+                          type="button"
+                          aria-pressed={on}
+                          data-testid={`meet-athletics-${p.key}`}
+                          onClick={() => toggleTrack(p.key, p.name)}
+                          className={`min-h-9 rounded-full border px-3 text-sm ${on ? "opt-on font-semibold" : "border-border"}`}
+                        >
+                          {on && <Glyph name="check" className="mr-1 inline h-3.5 w-3.5" />}
+                          {p.name}
+                        </button>
+                      );
+                    })}
+                  {key !== "athletics" && formats.map((f) => (
                     <button
                       key={f}
                       type="button"
                       aria-pressed={has(key, f)}
                       data-testid={`meet-${key}-${f}`}
                       onClick={() => toggle(key, f)}
-                      className={`rounded-full border px-3 py-1.5 text-sm ${has(key, f) ? "opt-on font-semibold" : "border-border"}`}
+                      className={`min-h-9 rounded-full border px-3 text-sm ${has(key, f) ? "opt-on font-semibold" : "border-border"}`}
                     >
-                      {has(key, f) ? "✓ " : ""}
+                      {has(key, f) && <Glyph name="check" className="mr-1 inline h-3.5 w-3.5" />}
                       {isRallySport(key) ? FORMAT_LABELS[f] : "Add this sport"}
                     </button>
                   ))}
@@ -176,10 +213,10 @@ export function MeetForm() {
                       onClick={() => setEvents(events.filter((x) => x.key !== e.key))}
                       className="shrink-0 rounded-lg border border-border px-3 text-danger"
                     >
-                      ✕
+                      <Glyph name="close" className="h-4 w-4" />
                     </button>
                   </div>
-                  <label className="block text-sm">
+                  {e.sport !== "athletics" && <label className="block text-sm">
                     <span className="mb-1 block text-xs text-muted">Format</span>
                     <select value={e.template} onChange={(ev) => update(e.key, { template: ev.target.value })} aria-label={`${e.name} format`}>
                       {templatesFor(e.sport, e.format).map((t) => (
@@ -188,13 +225,13 @@ export function MeetForm() {
                         </option>
                       ))}
                     </select>
-                  </label>
+                  </label>}
                   <button
                     type="button"
                     onClick={() =>
                       setEvents([
                         ...events,
-                        { ...e, key: crypto.randomUUID(), name: `${e.name} (2)`, admins: [] },
+                        { ...e, key: crypto.randomUUID(), name: nextName(e.name, events.map((x) => x.name)), admins: [] },
                       ])
                     }
                     className="text-xs font-medium text-side-a"
@@ -217,15 +254,16 @@ export function MeetForm() {
           {events.map((e) => (
             <div key={e.key} className="space-y-2 rounded-2xl border border-border bg-surface p-4">
               <p className="font-semibold">
-                {ANY_SPORT_ICON[e.sport]} {e.name}
+                <SportGlyph sport={e.sport} className="mr-1.5 inline h-5 w-5 align-[-4px] text-muted" />
+                {e.name}
               </p>
               {e.admins.length > 0 ? (
                 <ul className="flex flex-wrap gap-2">
                   {e.admins.map((a) => (
                     <li key={a} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
-                      {IDENTITY_ICON[identityKind(a)]} {a}
+                      <Glyph name={IDENTITY_ICON[identityKind(a)]} className="h-4 w-4" /> {a}
                       <button type="button" aria-label={`Remove ${a}`} onClick={() => update(e.key, { admins: e.admins.filter((x) => x !== a) })} className="px-2 text-muted">
-                        ✕
+                        <Glyph name="close" className="h-4 w-4" />
                       </button>
                     </li>
                   ))}

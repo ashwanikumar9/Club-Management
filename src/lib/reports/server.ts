@@ -1,3 +1,10 @@
+import type { CricketMatch } from "@/lib/cricket/types";
+import type { FootballMatch } from "@/lib/football/types";
+import type { KabaddiMatch } from "@/lib/kabaddi/types";
+import type { KhoKhoMatch } from "@/lib/khokho/types";
+import type { Match } from "@/lib/rally/types";
+import type { Tie } from "@/lib/tie/types";
+import type { Data } from "@/lib/tournament/engine";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Email } from "./report";
@@ -44,6 +51,20 @@ export async function loadDocs<T>(client: SupabaseClient, collection: string): P
     out.push(...data.map((r) => r.data as T));
     if (data.length < 1000) return out;
   }
+}
+
+/** Every collection a result can live in, for the reports. Loading only the rally ones left four sports out. */
+export async function loadResults(client: SupabaseClient): Promise<Data> {
+  const byId = <T extends { id: string }>(docs: T[]) => Object.fromEntries(docs.map((d) => [d.id, d]));
+  const [matches, ties, kabaddi, khokho, football, cricket] = await Promise.all([
+    loadDocs<Match>(client, "matches"),
+    loadDocs<Tie>(client, "ties"),
+    loadDocs<KabaddiMatch>(client, "kabaddi"),
+    loadDocs<KhoKhoMatch>(client, "khokho"),
+    loadDocs<FootballMatch>(client, "football"),
+    loadDocs<CricketMatch>(client, "cricket"),
+  ]);
+  return { matches: byId(matches), ties: byId(ties), kabaddi: byId(kabaddi), khokho: byId(khokho), football: byId(football), cricket: byId(cricket) };
 }
 
 export async function sendEmail(to: string, email: Email): Promise<void> {

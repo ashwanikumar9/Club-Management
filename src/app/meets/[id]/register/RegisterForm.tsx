@@ -1,6 +1,8 @@
 "use client";
 
-import { SPORT_ICON as ANY_SPORT_ICON } from "@/lib/sports";
+import { SportBadge } from "@/components/SportGlyph";
+import { Glyph } from "@/components/Glyph";
+import { BackLabel } from "@/components/Bits";
 
 import Link from "next/link";
 import { use, useState } from "react";
@@ -40,7 +42,7 @@ function Form({ meet }: { meet: Meet }) {
 
   const back = (
     <Link href={`/meets/${meet.id}`} className="text-sm font-medium text-side-a">
-      ← {meet.name}
+      <BackLabel>{meet.name}</BackLabel>
     </Link>
   );
 
@@ -68,10 +70,8 @@ function Form({ meet }: { meet: Meet }) {
     return (
       <div className="space-y-4 py-4">
         {back}
-        <div className="rounded-2xl border-2 border-accent bg-accent/10 p-5 text-center">
-          <p className="text-3xl" aria-hidden>
-            📨
-          </p>
+        <div className="card p-5 text-center">
+          <Glyph name="mail" className="mx-auto h-10 w-10 text-accent" />
           <p className="mt-1 text-lg font-bold">Request sent</p>
           <p className="mt-1 text-sm">
             {sent.teamName} for {event?.name}. The organiser has been notified; you&rsquo;ll see &ldquo;Approved&rdquo; on the meet page once
@@ -121,6 +121,8 @@ function Form({ meet }: { meet: Meet }) {
     else setSent(reg);
   }
 
+  // A team enters a tournament. Athletes are put on a start list by the organiser, one by one.
+  const entered = meet.events.filter((e) => e.sport !== "athletics");
   const form = event && formFor(meet, event);
   return (
     <div className="space-y-5 pb-10">
@@ -131,29 +133,33 @@ function Form({ meet }: { meet: Meet }) {
       <section className="space-y-2">
         <h2 className="font-semibold">1. Which event?</h2>
         <div className="grid gap-2">
-          {meet.events.map((e) => (
+          {entered.map((e) => (
             <button
               key={e.id}
               type="button"
               aria-pressed={event?.id === e.id}
               onClick={() => choose(e)}
-              className={`sport-${e.sport} flex items-center gap-3 rounded-xl border p-3 text-left ${event?.id === e.id ? "sport-tile shadow-md" : "sport-soft"}`}
+              className={`sport-${e.sport} sport-pick flex items-center gap-3 rounded-xl p-3 text-left`}
             >
-              <span className="text-2xl" aria-hidden>
-                {ANY_SPORT_ICON[e.sport]}
-              </span>
+              <SportBadge sport={e.sport} />
               <span className="font-medium">{e.name}</span>
             </button>
           ))}
         </div>
+        {entered.length < meet.events.length && (
+          <p className="text-xs text-muted">
+            {entered.length === 0 ? "This meet is athletics only. " : "For athletics, "}
+            {entered.length === 0 ? "Give" : "give"} your athletes&rsquo; names and events to the organiser, who puts them on the start lists.
+          </p>
+        )}
       </section>
 
       {event && form && (
         <section className="space-y-3 rounded-2xl border border-border bg-surface p-4">
           <h2 className="font-semibold">2. Fill in the organiser&rsquo;s form</h2>
           <p className="text-sm text-muted">Player details and fees go here. It opens in a new tab; come back when you&rsquo;ve submitted it.</p>
-          <a href={form} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-side-a py-3 text-center font-semibold text-white">
-            Open the form ↗
+          <a href={form} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-side-a-fill py-3 text-center font-semibold text-white">
+            Open the form
           </a>
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={formDone} onChange={(e) => setFormDone(e.target.checked)} />

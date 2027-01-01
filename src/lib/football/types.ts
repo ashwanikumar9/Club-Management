@@ -1,3 +1,4 @@
+import type { TakeoverRequest } from "../rally/types";
 import type { Officials } from "../officials";
 /**
  * Football: the fourth scoring family, and the first where the clock counts up.
@@ -21,6 +22,7 @@ import type { Officials } from "../officials";
  * because youth and grassroots football changes all of them.
  */
 import type { FootballClockEvent } from "./clock";
+import type { TieBreak } from "../match/tiebreak";
 
 export type FootballSide = "A" | "B";
 
@@ -268,12 +270,15 @@ export interface FootballMatch {
   officials?: Officials;
   tossWonBy?: FootballSide;
   tournament?: { id: string; fixtureId: string; label: string };
+  /** Who goes through when a knockout match finishes level. The score itself stays a draw. */
+  tieBreak?: TieBreak;
   entryIds?: Partial<Record<FootballSide, string>>;
   schedule?: { date?: string; time?: string; court?: string };
   organiser: string;
   scorers: { user: string; addedBy: string; addedAt: string }[];
   activeScorer?: string;
-  scorerCode?: string;
+  /** Somebody waiting to take over from `activeScorer`. */
+  takeoverRequest?: TakeoverRequest;
   status: "scheduled" | "live" | "closed";
   /** Period in play, 1-based. */
   period: number;

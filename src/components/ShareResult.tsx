@@ -41,7 +41,7 @@ export function ShareResult({ match }: { match: Match }) {
   return (
     <section className="rounded-2xl border border-border bg-surface p-4">
       <h2 className="font-semibold">Share the result</h2>
-      <p data-testid="share-text" className="mt-2 rounded-lg bg-surface-2 p-2 text-sm text-muted">
+      <p data-testid="share-text" className="mt-2 rounded-lg bg-surface-2 p-2 text-sm text-muted wrap-anywhere">
         {text}
       </p>
       <button

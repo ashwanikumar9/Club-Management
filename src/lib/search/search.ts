@@ -27,7 +27,7 @@ import type { AthleticsEvent } from "../athletics/types";
 import { matchState } from "../rally/engine";
 import type { Meet } from "../meet/types";
 import type { PlayerCard } from "../players/cards";
-import type { AnySport } from "../sports";
+import { SPORT_LABEL, type AnySport } from "../sports";
 import type { Match } from "../rally/types";
 import type { Team } from "../teams/teams";
 import type { Tournament } from "../tournament/types";
@@ -69,13 +69,9 @@ const LIMIT = 50;
 
 const normalise = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
-const SPORT_LABEL: Record<string, string> = {
-  badminton: "Badminton",
-  table_tennis: "Table tennis",
-  volleyball: "Volleyball",
-};
-
 interface Candidate extends SearchResult {
+  /** Every sport it belongs to, for a player or a meet with more than one. */
+  sports?: AnySport[];
   /** Every string the query may match against. Contacts are never in here. */
   haystack: string[];
   tournamentId?: string | null;
@@ -311,6 +307,7 @@ function buildCandidates(index: SearchIndex): Candidate[] {
       subtitle: [card.club, card.sports.map((s) => SPORT_LABEL[s] ?? s).join(", ")].filter(Boolean).join(" · ") || "Player",
       href: `/players/${card.id}`,
       sport: card.sports[0],
+      sports: card.sports,
       haystack: [card.name, card.club ?? ""],
     }),
   );
@@ -342,6 +339,7 @@ function buildCandidates(index: SearchIndex): Candidate[] {
     title: m.name,
     subtitle: [m.venue, m.city, m.startDate].filter(Boolean).join(" · "),
     href: `/meets/${m.id}`,
+    sports: m.events.map((e) => e.sport),
     haystack: [m.name, m.venue, m.city],
   }));
 
@@ -385,7 +383,7 @@ export function search(index: SearchIndex, query: SearchQuery): SearchResult[] {
 
   const scored = buildCandidates(index)
     .filter((c) => !query.kind || c.kind === query.kind)
-    .filter((c) => !query.sport || c.sport === query.sport)
+    .filter((c) => !query.sport || c.sport === query.sport || !!c.sports?.includes(query.sport))
     .filter((c) => !query.tournamentId || c.tournamentId === query.tournamentId)
     .map((c) => ({ c, score: rank(c, text) }))
     .filter((entry): entry is { c: Candidate; score: number } => entry.score !== null)

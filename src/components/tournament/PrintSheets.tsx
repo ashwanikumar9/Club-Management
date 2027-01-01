@@ -14,6 +14,7 @@
 import { useState } from "react";
 import {
   fixtureOutcome,
+  shownScore,
   isByeFixture,
   resolveSides,
   standings,
@@ -84,7 +85,8 @@ function OrderOfPlay({ t, data, blank }: { t: Tournament; data: Data; blank: boo
                 const { a, b } = resolveSides(f, t.fixtures, data);
                 const outcome = fixtureOutcome(f, data);
                 const done = outcome.status === "closed";
-                const score = done ? `${outcome.score.A}–${outcome.score.B}` : "";
+                const shown = shownScore(outcome);
+                const score = done ? `${shown.A}–${shown.B}` : "";
                 const winner = done && outcome.winner ? name(t, outcome.winner === "A" ? a : b) : "";
                 return (
                   <tr key={f.id}>
@@ -193,7 +195,7 @@ export function PrintSheets({ t, data }: { t: Tournament; data: Data }) {
 
         {sheet === "order" && clashes.length > 0 && (
           <p className="rounded-lg border border-danger/40 bg-danger/5 p-2 text-xs text-danger" data-testid="print-clashes">
-            ⚠ This schedule has {clashes.length === 1 ? "a clash" : `${clashes.length} clashes`} in it. Printing it will
+            This schedule has {clashes.length === 1 ? "a clash" : `${clashes.length} clashes`} in it. Printing it will
             print them too.
           </p>
         )}

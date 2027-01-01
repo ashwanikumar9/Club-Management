@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import { useEffect, useState } from "react";
 import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { isRemote, onSyncError, sendSignInCode, setUser, useUser, verifySignInCode } from "@/lib/store";
@@ -32,7 +33,8 @@ export function UserMenu() {
         <Sheet title={user ? "Signed in" : "Sign in"} onClose={() => setOpen(false)}>
           {user && (
             <p className="mb-3 text-sm">
-              {IDENTITY_ICON[identityKind(user)]} You are signed in as <strong className="break-all">{user}</strong>.
+              <Glyph name={IDENTITY_ICON[identityKind(user)]} className="mr-1 inline h-4 w-4" />
+              You are signed in as <strong className="break-all">{user}</strong>.
             </p>
           )}
           {isRemote ? (
@@ -201,9 +203,9 @@ export function SyncNotice() {
       <button
         type="button"
         onClick={() => setMessage(null)}
-        className="mx-auto block w-full max-w-lg rounded-xl bg-danger px-4 py-3 text-left text-sm font-medium text-white shadow-lg"
+        className="mx-auto block w-full max-w-lg rounded-xl bg-danger-fill px-4 py-3 text-left text-sm font-medium text-white shadow-lg"
       >
-        {message} <span className="float-right">✕</span>
+        {message} <Glyph name="close" className="float-right h-4 w-4" />
       </button>
     </div>
   );

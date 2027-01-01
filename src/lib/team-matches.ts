@@ -6,7 +6,7 @@
  * listed only the rally sports, so three of the six were invisible unless you knew the URL.
  */
 import { footballState } from "./football/engine";
-import { footballResult } from "./football/result";
+import { footballHeadline } from "./football/result";
 import type { FootballMatch } from "./football/types";
 import { cricketState } from "./cricket/engine";
 import { inningsScoreText } from "./cricket/summary";
@@ -86,7 +86,6 @@ export function khoKhoCards(matches: KhoKhoMatch[]): TeamCardMatch[] {
 export function footballCards(matches: FootballMatch[]): TeamCardMatch[] {
   return matches.map((m) => {
     const state = footballState(m);
-    const result = footballResult(m, state);
     return {
       id: m.id,
       sport: "football" as const,
@@ -99,7 +98,7 @@ export function footballCards(matches: FootballMatch[]): TeamCardMatch[] {
       },
       // A shootout win is still a draw on the scoreline, which is why the note carries the brackets.
       winner: state.winner,
-      note: m.status === "closed" ? result.text : undefined,
+      note: m.status === "closed" ? footballHeadline(m, state) : undefined,
       createdAt: m.createdAt,
       inEvent: !!m.tournament,
     };
@@ -118,7 +117,8 @@ export function cricketCards(matches: CricketMatch[]): TeamCardMatch[] {
     const state = cricketState(m);
     const line = (side: "A" | "B") => {
       const innings = state.innings.find((i) => i.battingSide === side);
-      return innings ? inningsScoreText(innings) : "";
+      // "0" for a side that has not batted reads as all out for nothing.
+      return innings ? inningsScoreText(innings) : m.status === "scheduled" ? "" : "Yet to bat";
     };
     const runs = (side: "A" | "B") =>
       state.innings.filter((i) => i.battingSide === side).reduce((n, i) => n + i.runs, 0);

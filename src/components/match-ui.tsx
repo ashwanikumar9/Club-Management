@@ -1,5 +1,7 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
+import { StatusPill } from "@/components/Bits";
 import { MatchMissing } from "@/components/match/MatchMissing";
 import { useMemo, type ReactNode } from "react";
 import { buildCommentary, type CommentaryLine } from "@/lib/rally/commentary";
@@ -11,6 +13,8 @@ import { useMatch } from "@/lib/store";
 
 export const sideText: Record<SideKey, string> = { A: "text-side-a", B: "text-side-b" };
 export const sideBg: Record<SideKey, string> = { A: "bg-side-a", B: "bg-side-b" };
+/** For a solid area with white words on it: the side colours themselves are too light for that in the dark. */
+export const sideFill: Record<SideKey, string> = { A: "bg-side-a-fill", B: "bg-side-b-fill" };
 export const sideSoft: Record<SideKey, string> = { A: "bg-side-a-soft", B: "bg-side-b-soft" };
 
 export function useMatchView(id: string) {
@@ -34,15 +38,13 @@ export function MatchGate({
 }
 
 export function StatusBadge({ match, state }: { match: Match; state: MatchState }) {
-  if (match.status === "live")
+  if (match.status === "live" && state.winner)
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-live/10 px-2 py-0.5 text-xs font-semibold text-live">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-live" /> {state.winner ? "Awaiting close" : "Live"}
+      <span className="pill pill-live">
+        <span className="live-dot" aria-hidden="true" /> Awaiting close
       </span>
     );
-  if (match.status === "closed")
-    return <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted">Final</span>;
-  return <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted">Upcoming</span>;
+  return <StatusPill status={match.status} />;
 }
 
 export function matchSubtitle(match: Match) {
@@ -82,10 +84,10 @@ export function Scoreboard({ match, state, compact = false }: { match: Match; st
             <span className={`h-8 w-1.5 shrink-0 rounded-full ${sideBg[side]}`} />
             <div className="min-w-0 flex-1">
               <div className={`truncate font-semibold ${compact ? "text-base" : "text-lg"}`}>
-                {match.sides[side].name} {isWinner && <span className="text-accent">✓</span>}
+                {match.sides[side].name} {isWinner && <Glyph name="check" className="inline h-4 w-4 text-accent" />}
                 {state.server === side && (
-                  <span className="ml-1.5 inline-block rounded-full bg-live/10 px-1.5 align-middle text-[10px] font-bold uppercase tracking-wide text-live" title="Serving">
-                    serve
+                  <span className="pill pill-live ml-1.5 align-middle" title="Serving">
+                    serving
                   </span>
                 )}
               </div>

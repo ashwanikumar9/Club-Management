@@ -1,5 +1,6 @@
 "use client";
 
+import { SportGlyph } from "@/components/SportGlyph";
 import Link from "next/link";
 import { useState } from "react";
 import { Sheet } from "@/components/Sheet";
@@ -8,19 +9,19 @@ import { initials, myCards } from "@/lib/players/cards";
 import type {} from "@/lib/rally/types";
 import { saveTeam, usePlayerContacts, usePlayers, useTeams, useUser } from "@/lib/store";
 import { createTeam, myTeams, searchTeams, type Team } from "@/lib/teams/teams";
-import { SPORT_ICON as ANY_SPORT_ICON, type AnySport, SPORT_LABEL } from "@/lib/sports";
+import { type AnySport, SPORT_LABEL } from "@/lib/sports";
 
 /** Team as a card: sport colour, name, city and squad size. */
 export function TeamCard({ team, href = `/teams/${team.id}`, onClick, note }: { team: Team; href?: string | null; onClick?: () => void; note?: string }) {
   const body = (
     <>
-      <span className={`sport-${team.sport} sport-tile grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg font-bold`} aria-hidden>
-        {initials(team.name) || ANY_SPORT_ICON[team.sport]}
+      <span className={`sport-${team.sport} sport-badge grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg font-bold`} aria-hidden>
+        {initials(team.name) || <SportGlyph sport={team.sport} className="h-6 w-6" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{team.name}</span>
         <span className="block truncate text-xs text-muted">
-          {[`${ANY_SPORT_ICON[team.sport]} ${SPORT_LABEL[team.sport]}`, team.city, `${team.players.length} player${team.players.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+          {[SPORT_LABEL[team.sport], team.city, `${team.players.length} player${team.players.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
         </span>
         {note && <span className="block text-xs font-medium text-accent">{note}</span>}
       </span>
@@ -66,8 +67,8 @@ export function TeamPicker({ sport, onPick, label = "Pick a saved team" }: { spo
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="w-full rounded-xl border border-dashed border-border py-2 text-sm font-medium text-side-a">
-        {ANY_SPORT_ICON[sport]} {label}
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border-strong py-2.5 text-sm font-medium text-side-a">
+        <SportGlyph sport={sport} className="h-5 w-5" /> {label}
       </button>
       {open && (
         <Sheet title={`${SPORT_LABEL[sport]} teams`} onClose={() => setOpen(false)}>

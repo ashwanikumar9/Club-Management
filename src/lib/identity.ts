@@ -76,7 +76,8 @@ export function identityKind(key: string): IdentityKind {
   return "phone";
 }
 
-export const IDENTITY_ICON: Record<IdentityKind, string> = { phone: "📱", email: "✉️", username: "👤" };
+/** Which drawn icon stands for each way of signing in. */
+export const IDENTITY_ICON = { phone: "phone", email: "mail", username: "people" } as const satisfies Record<IdentityKind, string>;
 
 /**
  * How an identity should be shown on a page other people can open.

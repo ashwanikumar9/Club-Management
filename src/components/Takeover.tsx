@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   TAKEOVER_SECONDS,
   cancelTakeover,
@@ -9,9 +9,10 @@ import {
   requestTakeover,
   respondToTakeover,
   settleTakeover,
-} from "@/lib/rally/mutations";
-import type { Match, TakeoverRequest } from "@/lib/rally/types";
-import { updateMatch } from "@/lib/store";
+  type Scorable,
+} from "@/lib/match/access";
+import type { TakeoverRequest } from "@/lib/rally/types";
+import type { Change } from "./ScorersPanel";
 import { Sheet } from "./Sheet";
 
 /** Current time, ticking while `active`. */
@@ -34,23 +35,27 @@ function secondsLeft(request: TakeoverRequest, now: number): number {
  * While a request is pending, every device with the scorer screen open checks whether its time is up and
  * completes it. That way the hand-over happens even if the current scorer's phone is dead.
  */
-export function useTakeoverSettler(match: Match) {
+export function useTakeoverSettler(match: Scorable, change: Change) {
   const pendingId = pendingTakeover(match)?.id;
+  const latest = useRef(change);
+  useEffect(() => {
+    latest.current = change;
+  });
   useEffect(() => {
     if (!pendingId) return;
-    const timer = setInterval(() => updateMatch(match.id, (m) => settleTakeover(m)), 500);
+    const timer = setInterval(() => latest.current((m) => settleTakeover(m)), 500);
     return () => clearInterval(timer);
-  }, [match.id, pendingId]);
+  }, [pendingId]);
 }
 
 /** Pop-up shown to the current scorer when someone asks to take over. */
-export function TakeoverPrompt({ match, user }: { match: Match; user: string }) {
+export function TakeoverPrompt({ match, user, change }: { match: Scorable; user: string; change: Change }) {
   const pending = pendingTakeover(match);
   const now = useNow(!!pending);
   const [error, setError] = useState<string | null>(null);
   if (!pending || pending.to !== user || match.activeScorer !== user) return null;
   const left = secondsLeft(pending, now);
-  const answer = (allow: boolean) => setError(updateMatch(match.id, (m) => respondToTakeover(m, user, allow)));
+  const answer = (allow: boolean) => setError(change((m) => respondToTakeover(m, user, allow)));
 
   return (
     // Tapping outside does nothing: not answering means scoring passes on when the time is up.
@@ -68,7 +73,7 @@ export function TakeoverPrompt({ match, user }: { match: Match; user: string }) 
       </div>
       {error && <p className="mb-3 text-sm text-danger">{error}</p>}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => answer(false)} className="rounded-xl bg-danger py-3 font-bold text-white">
+        <button type="button" onClick={() => answer(false)} className="rounded-xl bg-danger-fill py-3 font-bold text-white">
           Decline
         </button>
         <button type="button" onClick={() => answer(true)} className="rounded-xl border border-border py-3 font-bold">
@@ -80,18 +85,22 @@ export function TakeoverPrompt({ match, user }: { match: Match; user: string }) 
 }
 
 /** Card for someone with access who is not scoring: request a take-over and follow its progress. */
-export function TakeoverCard({ match, user }: { match: Match; user: string }) {
+export function TakeoverCard({ match, user, change }: { match: Scorable; user: string; change: Change }) {
   const request = match.takeoverRequest;
   const pending = pendingTakeover(match);
   const now = useNow(!!pending);
   const [error, setError] = useState<string | null>(null);
-  const run = (mutation: (m: Match) => Match) => setError(updateMatch(match.id, mutation));
+  const run: Change = (mutation) => {
+    const message = change(mutation);
+    setError(message);
+    return message;
+  };
   const myPending = pending?.from === user;
   const declined = request?.status === "declined" && request.from === user && request.to === match.activeScorer;
 
   if (isOrganiser(match, user)) {
     return (
-      <div className="rounded-2xl border-2 border-border bg-surface p-4">
+      <div className="rounded-2xl border-2 border-border bg-surface p-4" data-testid="takeover-card">
         <p className="font-semibold">
           {match.activeScorer ? `${match.activeScorer} is scoring this match` : "Nobody is scoring right now"}
         </p>
@@ -115,7 +124,7 @@ export function TakeoverCard({ match, user }: { match: Match; user: string }) {
   }
 
   return (
-    <div className="rounded-2xl border-2 border-border bg-surface p-4">
+    <div className="rounded-2xl border-2 border-border bg-surface p-4" data-testid="takeover-card">
       <p className="font-semibold">
         {match.activeScorer ? `${match.activeScorer} is scoring this match` : "Nobody is scoring right now"}
       </p>
@@ -162,5 +171,21 @@ export function TakeoverCard({ match, user }: { match: Match; user: string }) {
       )}
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}
     </div>
+  );
+}
+
+/**
+ * Everything about taking over, for a scoring screen to put under its scoreboard.
+ *
+ * Shows nothing while the person looking is the one scoring, apart from a request to take over when one
+ * arrives.
+ */
+export function Takeover({ match, user, change }: { match: Scorable; user: string; change: Change }) {
+  useTakeoverSettler(match, change);
+  return (
+    <>
+      {match.status === "live" && match.activeScorer !== user && <TakeoverCard match={match} user={user} change={change} />}
+      <TakeoverPrompt match={match} user={user} change={change} />
+    </>
   );
 }

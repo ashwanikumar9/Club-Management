@@ -1,5 +1,6 @@
 "use client";
 
+import { Glyph } from "@/components/Glyph";
 import { useState } from "react";
 import type { AnySport } from "@/lib/sports";
 import { IdentityForm } from "@/components/IdentityForm";
@@ -16,7 +17,8 @@ export interface Picked {
 
 /**
  * Small button next to a player's name: pick the player's card (so the match counts on their profile), or
- * create a new card with their mobile number / email. Shows "✓ Card" once linked.
+ * create a new card with their mobile number / email. Shows "<Glyph name="check" className="mr-1 inline h-3.5 w-3.5" />
+        Card" once linked.
  */
 export function CardPicker({
   name,
@@ -35,7 +37,8 @@ export function CardPicker({
   if (cardId) {
     return (
       <button type="button" onClick={onUnlink} title="Linked to a player card. Tap to unlink." className="shrink-0 rounded-lg bg-accent/15 px-2 text-xs font-semibold text-accent">
-        ✓ Card
+        <Glyph name="check" className="mr-1 inline h-3.5 w-3.5" />
+        Card
       </button>
     );
   }
@@ -143,7 +146,7 @@ function PickerSheet({
                   <li key={c} className="flex items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
                     {c}
                     <button type="button" aria-label={`Remove ${c}`} onClick={() => setNewContacts(newContacts.filter((x) => x !== c))} className="px-2 text-muted">
-                      ✕
+                      <Glyph name="close" className="h-4 w-4" />
                     </button>
                   </li>
                 ))}

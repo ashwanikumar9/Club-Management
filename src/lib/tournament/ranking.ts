@@ -322,6 +322,19 @@ function ittfResolve(ids: string[], results: GroupResult[], config: PointsConfig
   return [...ids].sort((p, q) => order.indexOf(p) - order.indexOf(q)); // drawn by lot
 }
 
+/**
+ * Net run rate: runs per over scored less runs per over conceded.
+ *
+ * Null for a side that has neither faced nor bowled a ball. It has no rate at all, and showing or
+ * sorting it as zero would put it above a side that has played and lost.
+ */
+export function netRunRate(r: StandingRow, ballsPerOver = 6): number | null {
+  if (r.ballsFor === 0 && r.ballsAgainst === 0) return null;
+  const scored = r.ballsFor > 0 ? r.pointsFor / r.ballsFor : 0;
+  const conceded = r.ballsAgainst > 0 ? r.pointsAgainst / r.ballsAgainst : 0;
+  return (scored - conceded) * ballsPerOver;
+}
+
 /** The ordered table for one group from its finished fixtures. `ids` is the group's entry order (used for lots). */
 export function rankGroup(ids: string[], allResults: GroupResult[], config: PointsConfig, ranking: RankingKey = "custom"): StandingRow[] {
   let results = allResults.filter((r) => ids.includes(r.a) && ids.includes(r.b));
@@ -343,18 +356,7 @@ export function rankGroup(ids: string[], allResults: GroupResult[], config: Poin
   const setDiff: Criterion = (r) => r.setsFor - r.setsAgainst;
   const gameDiff: Criterion = (r) => r.gamesFor - r.gamesAgainst;
   const pointDiff: Criterion = (r) => r.pointsFor - r.pointsAgainst;
-  /**
-   * Net run rate: runs per over scored less runs per over conceded.
-   *
-   * A side that has faced no balls has no rate at all, and must not sort above one with a negative
-   * rate, so it is sent to the bottom rather than treated as zero.
-   */
-  const netRunRate: Criterion = (r) => {
-    if (r.ballsFor === 0 && r.ballsAgainst === 0) return Number.NEGATIVE_INFINITY;
-    const scored = r.ballsFor > 0 ? r.pointsFor / r.ballsFor : 0;
-    const conceded = r.ballsAgainst > 0 ? r.pointsAgainst / r.ballsAgainst : 0;
-    return scored - conceded;
-  };
+  const byRunRate: Criterion = (r) => netRunRate(r) ?? Number.NEGATIVE_INFINITY;
   let ordered: StandingRow[];
   switch (ranking) {
     case "bwf":
@@ -375,14 +377,15 @@ export function rankGroup(ids: string[], allResults: GroupResult[], config: Poin
       );
       break;
     case "football":
-      // Points, goal difference, goals scored, then the match between two level sides. `pointsFor`
+      // Points, goal difference, goals scored, and only then the match between two level sides: two
+      // sides level on points are separated by goals first, which is the order printed under the table. `pointsFor`
       // carries goals for football (see the fixture outcome), so goal difference is pointDiff and
       // goals scored is pointsFor.
-      ordered = rankBy(active, [(r) => r.points, pointDiff, (r) => r.pointsFor], results, true);
+      ordered = rankBy(active, [(r) => r.points, pointDiff, (r) => r.pointsFor], results, false);
       break;
     case "cricket":
       // Points, then net run rate, then the match between two level sides — the limited-overs order.
-      ordered = rankBy(active, [(r) => r.points, netRunRate], results, true);
+      ordered = rankBy(active, [(r) => r.points, byRunRate], results, false);
       break;
     default:
       ordered = rankBy(active, [(r) => r.points, setDiff, pointDiff], results, true);

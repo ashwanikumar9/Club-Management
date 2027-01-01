@@ -6,6 +6,7 @@ import { matchState } from "@/lib/rally/engine";
 import { SPORTS } from "@/lib/rally/sports";
 import {
   fixtureOutcome,
+  shownScore,
   fixtureWinner,
   isByeFixture,
   resolveSides,
@@ -15,8 +16,9 @@ import {
 } from "@/lib/tournament/engine";
 import { fixtureLabel } from "@/lib/tournament/mutations";
 import { formatReferees, formatSchedule } from "@/lib/tournament/schedule";
-import { RANKINGS } from "@/lib/tournament/ranking";
+import { netRunRate, RANKINGS, type StandingRow } from "@/lib/tournament/ranking";
 import type { Fixture, Group, Tournament } from "@/lib/tournament/types";
+import { fixtureDoc } from "@/lib/tournament/links";
 import { isRallySport } from "@/lib/sports";
 
 export const entryName = (t: Tournament, id?: string) => (id ? (t.entries.find((e) => e.id === id)?.name ?? "?") : undefined);
@@ -37,26 +39,21 @@ export function PointsTable({
   const ranking = RANKINGS[t.ranking ?? "custom"];
   const showPoints = ranking.key !== "bwf"; // BWF ranks on wins alone
   const ties = !!t.tieMatchCount;
-  const setLabel = ties ? "Match" : isRallySport(t.sport) ? SPORTS[t.sport].setLabel : "Match";
+  const setLabel = isRallySport(t.sport) ? SPORTS[t.sport].setLabel : "Match";
   // A D column only where a draw is possible: in badminton or table tennis it would be a column of
   // zeroes. Football draws about a quarter of its matches, so there it is one of the main columns.
   const canDraw = !isRallySport(t.sport);
-  // Football's difference column is goal difference, which rides in pointsFor / pointsAgainst — the
-  // set difference the other sports show would be "matches won minus lost", which is not a thing
-  // any football table prints.
-  const football = t.sport === "football";
-  const diffLabel = football ? "GD" : ties ? "MD" : `${setLabel.slice(0, 1)}D`;
-  const diffTitle = football ? "Goal difference" : ties ? "Matches won – lost" : `${setLabel}s won – lost`;
+  const difference = differenceColumn(t, ties, setLabel);
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-surface">
       <div className="flex items-center justify-between bg-surface-2 px-4 py-2">
         <h3 className="font-semibold">{group.name}</h3>
         {qualify > 0 && <span className="text-xs text-muted">Top {qualify} qualify</span>}
       </div>
-      <table className="tabular w-full text-sm">
+      <table className="tabular w-full table-fixed text-sm">
         <thead className="text-xs text-muted">
           <tr>
-            <th className="w-8 py-2 pl-4 text-left font-medium">#</th>
+            <th className="w-9 py-2 pl-4 text-left font-medium">#</th>
             <th className="py-2 text-left font-medium">Team</th>
             <th className="w-8 font-medium" title="Played">P</th>
             <th className="w-8 font-medium" title="Won">W</th>
@@ -66,8 +63,8 @@ export function PointsTable({
               </th>
             )}
             <th className="w-8 font-medium" title="Lost">L</th>
-            <th className="w-12 font-medium" title={diffTitle}>
-              {diffLabel}
+            <th className="w-14 font-medium" title={difference.title}>
+              {difference.label}
             </th>
             {showPoints && (
               <th className="w-12 pr-4 text-right font-medium" title="Points">
@@ -88,7 +85,7 @@ export function PointsTable({
               <td className="text-center">{r.won}</td>
               {canDraw && <td className="text-center">{r.drawn}</td>}
               <td className="text-center">{r.lost}</td>
-              <td className="text-center">{signed(football ? r.pointsFor - r.pointsAgainst : r.setsFor - r.setsAgainst)}</td>
+              <td className="text-center">{difference.of(r)}</td>
               {showPoints && <td className="pr-4 text-right font-bold">{r.points}</td>}
             </tr>
           ))}
@@ -101,8 +98,32 @@ export function PointsTable({
   );
 }
 
-function signed(n: number) {
-  return n > 0 ? `+${n}` : String(n);
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/**
+ * The one column that differs by sport: what a table shows beside the results.
+ *
+ * Goals in football, net run rate in cricket, points in kabaddi and kho-kho, sets or ties in the rally
+ * sports. It is also what each of them is ranked on once points are level, so showing the wrong one leaves
+ * two level sides with no visible reason for the order they are in.
+ */
+function differenceColumn(t: Tournament, ties: boolean, setLabel: string): { label: string; title: string; of: (r: StandingRow) => string } {
+  const points = (r: StandingRow) => signed(r.pointsFor - r.pointsAgainst);
+  if (t.sport === "cricket") {
+    const per = t.cricketRules?.ballsPerOver ?? 6;
+    return {
+      label: "NRR",
+      title: "Net run rate: runs an over scored, less runs an over conceded",
+      of: (r) => {
+        const rate = netRunRate(r, per);
+        return rate === null ? "–" : `${rate > 0 ? "+" : ""}${rate.toFixed(2)}`;
+      },
+    };
+  }
+  if (t.sport === "football") return { label: "GD", title: "Goal difference", of: points };
+  if (!isRallySport(t.sport)) return { label: "+/–", title: "Points scored less points conceded", of: points };
+  if (ties) return { label: "MD", title: "Matches won less lost", of: (r) => signed(r.setsFor - r.setsAgainst) };
+  return { label: `${setLabel.slice(0, 1)}D`, title: `${setLabel}s won less lost`, of: (r) => signed(r.setsFor - r.setsAgainst) };
 }
 
 const STATUS_TEXT = { none: "Waiting", scheduled: "Upcoming", live: "Live", closed: "Final" } as const;
@@ -122,28 +143,18 @@ export function FixtureCard({
   /** Off where the time is already shown next to the card (the Schedule tab). */
   showSchedule?: boolean;
 }) {
-  const match = fixture.matchId ? data.matches[fixture.matchId] : undefined;
-  const tie = fixture.tieId ? data.ties[fixture.tieId] : undefined;
-  const kabaddiMatch = fixture.kabaddiId ? data.kabaddi?.[fixture.kabaddiId] : undefined;
-  const khoKhoMatch = fixture.khoKhoId ? data.khokho?.[fixture.khoKhoId] : undefined;
-  const footballMatch = fixture.footballId ? data.football?.[fixture.footballId] : undefined;
+  const link = fixtureDoc(fixture, data)?.link;
+  const match = link?.docs === "matches" ? data.matches[link.id] : undefined;
+  const tie = link?.docs === "ties" ? data.ties[link.id] : undefined;
   const sides = resolveSides(fixture, t.fixtures, data);
   const winner = fixtureWinner(fixture, t.fixtures, data);
   const outcome = fixtureOutcome(fixture, data);
   const bye = isByeFixture(fixture);
   const state = match ? matchState(match) : null;
   const live = outcome.status === "live";
-  const href = match
-    ? `/matches/${match.id}`
-    : tie
-      ? `/ties/${tie.id}`
-      : kabaddiMatch
-        ? `/kabaddi/${kabaddiMatch.id}`
-        : khoKhoMatch
-          ? `/khokho/${khoKhoMatch.id}`
-          : footballMatch
-            ? `/football/${footballMatch.id}`
-            : undefined;
+  // Level on the field and settled another way: penalties, a golden raid, a super over.
+  const through = outcome.status === "closed" && !outcome.winner && outcome.advances ? outcome.advances : null;
+  const score = shownScore(outcome);
 
   const placeholder = (side: "a" | "b") => {
     const source = fixture[side];
@@ -164,7 +175,7 @@ export function FixtureCard({
         <span className={`h-4 w-1 shrink-0 rounded-full ${id ? sideBg[matchSide] : "bg-border"}`} />
         <span className="min-w-0 flex-1 truncate">{entryName(t, id) ?? placeholder(side)}</span>
         {outcome.status !== "none" && outcome.status !== "scheduled" && (
-          <span className="tabular w-5 text-right">{outcome.score[matchSide]}</span>
+          <span className="tabular min-w-5 shrink-0 text-right">{score[matchSide]}</span>
         )}
         {live && state && !state.winner && (
           <span className="tabular w-7 text-right text-xs font-semibold text-live">{state.sets[state.currentSet][matchSide]}</span>
@@ -181,14 +192,19 @@ export function FixtureCard({
           <span className="min-w-0 truncate">
             {label}
             {tie && !compact ? ` · team tie, best of ${tie.matchCount}` : ""}
-            {!compact && showSchedule && fixture.schedule ? ` · ${formatSchedule(fixture.schedule)}` : ""}
           </span>
-          {!compact && <span className={live ? "font-semibold text-live" : ""}>{bye ? "Advances" : STATUS_TEXT[outcome.status]}</span>}
+          {!compact && <span className={live ? "pill pill-live ml-2" : "ml-2 shrink-0"}>{bye ? "Advances" : STATUS_TEXT[outcome.status]}</span>}
         </div>
       )}
       {row("a", "A")}
       {row("b", "B")}
-      {compact && showSchedule && fixture.schedule && <div className="tabular truncate pt-0.5 text-[11px] text-muted">{formatSchedule(fixture.schedule)}</div>}
+      {through && !outcome.shown?.A.includes("(") && (
+        <div className="pt-0.5 text-[11px] font-medium text-accent">{entryName(t, outcome.entries[through])} went through on a tie-break</div>
+      )}
+      {/* When and where on a line of its own. Sharing one with the round name cut the ground off half-way. */}
+      {showSchedule && fixture.schedule && formatSchedule(fixture.schedule) && (
+        <div className={`tabular pt-0.5 text-[11px] text-muted ${compact ? "truncate" : ""}`}>{formatSchedule(fixture.schedule)}</div>
+      )}
       {/* The referee is on its own line rather than strung after the court: it answers a different
           question ("who do I report to"), and on a phone the when-and-where line is already full. */}
       {showSchedule && formatReferees(fixture.schedule) && (
@@ -198,8 +214,8 @@ export function FixtureCard({
       )}
     </div>
   );
-  return href ? (
-    <Link href={href} className="block">
+  return link ? (
+    <Link href={link.href} className="block">
       {body}
     </Link>
   ) : (

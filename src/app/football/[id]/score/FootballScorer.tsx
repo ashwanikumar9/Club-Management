@@ -1,12 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
+import { withTieBreak } from "@/lib/match/tiebreak";
+import { ErrorNote, StatusPill } from "@/components/Bits";
 import { use, useEffect, useState } from "react";
 import { formatClock, formatStoppage, matchClock, periodHasClock } from "@/lib/football/clock";
 import { bench, footballState, otherSide } from "@/lib/football/engine";
 import { FootballRulesEditor } from "@/components/football/RulesEditor";
 import { describeFootballRules, lastPlayingPeriod, periodKind, periodLabel, periodsInMatch } from "@/lib/football/rules";
-import { footballResult } from "@/lib/football/result";
+import { footballHeadline, footballResult } from "@/lib/football/result";
 
 import { JerseyPicker } from "@/components/players/JerseyPicker";
 import { MatchMissing } from "@/components/match/MatchMissing";
@@ -22,6 +24,7 @@ import {
   goToPenalties,
   hasFootballAccess,
   nextPeriod,
+  reopenFootballMatch,
   recordAction,
   recordCard,
   recordGoal,
@@ -37,6 +40,9 @@ import {
 } from "@/lib/football/mutations";
 import { ACTION_KINDS, ACTION_SHORT, GOAL_LABEL, type FootballMatch, type FootballSide, type GoalKind } from "@/lib/football/types";
 import { updateFootballMatch, useFootballMatch, useUser } from "@/lib/store";
+import { Takeover } from "@/components/Takeover";
+import { ScorersPanel, type Change } from "@/components/ScorersPanel";
+import { ScreenTop } from "@/components/scorer/ScreenTop";
 
 /**
  * Scoring a football match.
@@ -46,12 +52,13 @@ import { updateFootballMatch, useFootballMatch, useUser } from "@/lib/store";
  * side, pick the players, say what it was. The goal panel is the one that has to be fast; cards and
  * substitutions sit behind their own toggles because they are rarer and nobody is in a hurry.
  */
-export function FootballScorer({ params }: { params: Promise<{ id: string }> }) {
+/** `viewing` is the public page: what everybody else sees, even for somebody who may score it. */
+export function FootballScorer({ params, viewing = false }: { params: Promise<{ id: string }>; viewing?: boolean }) {
   const { id } = use(params);
   const match = useFootballMatch(id);
   if (match === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
   if (match === null) return <MatchMissing sport="football" />;
-  return <Scorer match={match} />;
+  return <Scorer match={match} viewing={viewing} />;
 }
 
 
@@ -74,7 +81,7 @@ function nextStepText(args: {
   }
   if (args.inShootout) {
     return args.shootoutDecided
-      ? "The shootout is decided — close the match to record the result."
+      ? "The shootout is decided. Close the match to record the result."
       : "Pick the side taking the kick and tap the taker's shirt, then Scored or Missed.";
   }
   if (args.clockUnstarted) return "Tap the clock to start it when the half kicks off.";
@@ -94,7 +101,7 @@ const PANEL_HINT: Record<Panel, string> = {
   sub: "Takes one player off and brings another on. Minutes played follow the change.",
 };
 
-function Scorer({ match }: { match: FootballMatch }) {
+function Scorer({ match, viewing }: { match: FootballMatch; viewing: boolean }) {
   const user = useUser();
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("goal");
@@ -107,6 +114,7 @@ function Scorer({ match }: { match: FootballMatch }) {
   const [offId, setOffId] = useState<string | undefined>();
   const [onId, setOnId] = useState<string | undefined>();
   const [editingRules, setEditingRules] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   const state = footballState(match);
   const result = footballResult(match, state);
@@ -132,14 +140,37 @@ function Scorer({ match }: { match: FootballMatch }) {
       setOnId(undefined);
       setHow("open_play");
     }
+    return !message;
   };
 
-  const canScore = user && hasFootballAccess(match, user);
+  const allowed = user && hasFootballAccess(match, user);
+  // One person scores at a time. Everybody else with access is offered the chance to take over, rather than
+  // a full set of buttons that each answer "somebody else is scoring".
+  const inControl = match.status !== "live" || match.activeScorer === user;
+  const canScore = allowed && !viewing && inControl;
+  const change: Change = (mutation) => updateFootballMatch(match.id, mutation);
+
+  /** Kicks are taken in turn, so the other side is up next without being asked. */
+  const kick = (scored: boolean) => {
+    if (run((m) => recordShootoutKick(m, user!, { scored, playerId: scorerId, side }))) setSide(otherSide(side));
+  };
   const live = match.events.filter((e) => !e.undoneAt && !e.deletedAt).sort((a, b) => a.order - b.order);
   const lastId = live.at(-1)?.id;
   const inShootout = periodKind(match.rules, match.period) === "shootout";
   const regulationOver = match.period >= Math.max(1, match.rules.halves);
   const levelNow = state.leader === null;
+  const names = { A: match.sides.A.name, B: match.sides.B.name };
+  const knockout = useKnockoutMatch(match.tournament);
+  const undecided = knockout && levelNow && !state.shootoutWinner && !match.tieBreak;
+
+  /** The people who could have done it: those on the pitch first, the bench behind them, nobody sent off. */
+  const playing = (s: FootballSide) => {
+    const { onPitch, sentOff } = state.sides[s];
+    return match.sides[s].players
+      .filter((p) => !sentOff.includes(p.id))
+      .map((p) => ({ ...p, dimmed: !onPitch.includes(p.id) }))
+      .sort((a, b) => Number(a.dimmed) - Number(b.dimmed));
+  };
   // An own goal is scored by a player on the other side, so the picker has to switch squads.
   const scoringSquad = how === "own_goal" ? otherSide(side) : side;
   const step = nextStepText({
@@ -154,34 +185,25 @@ function Scorer({ match }: { match: FootballMatch }) {
 
   return (
     <section className="space-y-4 pb-10">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-sm text-muted">Football{match.venue ? ` · ${match.venue}` : ""}</h1>
-        {/* A spectator is already on the public view; the link is only useful to a scorer who
-            wants to see what everyone else sees. */}
-        {canScore && (
-          <Link href={`/football/${match.id}`} className="text-sm font-medium text-side-a">
-            Public view →
-          </Link>
-        )}
-      </div>
+      <ScreenTop sport="Football" venue={match.venue} base={`/football/${match.id}`} allowed={!!allowed} viewing={viewing} />
 
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center justify-between text-xs text-muted">
-          <span data-testid="football-period">{periodLabel(match.rules, match.period)}</span>
-          <span data-testid="football-status">
-            {match.status === "live" ? "● Live" : match.status === "closed" ? "Final" : "Not started"}
-          </span>
+          <span data-testid="football-period">{match.status === "closed" ? "Full time" : periodLabel(match.rules, match.period)}</span>
+          <StatusPill status={match.status} testid="football-status" />
         </div>
         {(["A", "B"] as FootballSide[]).map((s) => (
           <div key={s} className="mt-2 flex items-center gap-2">
             <span className={`h-6 w-1 rounded ${s === "A" ? "bg-side-a" : "bg-side-b"}`} />
             <span className="font-bold">{match.sides[s].name}</span>
-            <span className="text-xs text-muted" data-testid={`on-pitch-${s}`}>
-              {state.sides[s].onPitch.length}
-            </span>
+            {match.status !== "closed" && state.sides[s].onPitch.length > 0 && (
+              <span className="text-xs text-muted">
+                <span data-testid={`on-pitch-${s}`}>{state.sides[s].onPitch.length}</span> on
+              </span>
+            )}
             {state.sides[s].sentOff.length > 0 && (
-              <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
-                −{state.sides[s].sentOff.length}
+              <span className="rounded bg-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                {state.sides[s].sentOff.length} sent off
               </span>
             )}
             {inShootout && (
@@ -201,11 +223,12 @@ function Scorer({ match }: { match: FootballMatch }) {
         {/* The result, written once in one place: see src/lib/football/result.ts. */}
         {match.status === "closed" && (
           <p className="mt-3 border-t border-border pt-3 text-sm font-semibold" data-testid="football-result">
-            {result.text}
+            {footballHeadline(match, state)}
           </p>
         )}
+        <TieBreakLine names={names} tieBreak={levelNow && !state.shootoutWinner ? match.tieBreak : undefined} />
 
-        {periodHasClock(match.rules, match.period) && (
+        {match.status !== "closed" && periodHasClock(match.rules, match.period) && (
           <MatchClock
             label={formatClock(clock.totalMs)}
             stoppage={formatStoppage(clock.stoppageMs)}
@@ -271,9 +294,10 @@ function Scorer({ match }: { match: FootballMatch }) {
 
       {canScore && step && <NextStep>{step}</NextStep>}
 
-      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {allowed && !viewing && user && <Takeover match={match} user={user} change={change} />}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-      {!canScore && (
+      {!allowed && !viewing && (
         <p className="rounded-xl border border-border bg-surface p-3 text-sm text-muted">
           You can watch, but you do not have scoring access.
         </p>
@@ -344,7 +368,7 @@ function Scorer({ match }: { match: FootballMatch }) {
             <>
               <SidePicker match={match} side={side} onPick={setSide} />
               <JerseyPicker
-                players={match.sides[side].players}
+                players={playing(side)}
                 selected={scorerId}
                 onPick={setScorerId}
                 testid="kick-taker"
@@ -354,7 +378,7 @@ function Scorer({ match }: { match: FootballMatch }) {
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => run((m) => recordShootoutKick(m, user!, { scored: true, playerId: scorerId, side }))}
+                  onClick={() => kick(true)}
                   data-testid="pen-scored"
                   className="btn-grad rounded-xl py-3 text-sm font-semibold text-white"
                 >
@@ -362,7 +386,7 @@ function Scorer({ match }: { match: FootballMatch }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => run((m) => recordShootoutKick(m, user!, { scored: false, playerId: scorerId, side }))}
+                  onClick={() => kick(false)}
                   data-testid="pen-missed"
                   className="rounded-xl border-2 border-side-b py-3 text-sm font-semibold text-side-b"
                 >
@@ -414,7 +438,7 @@ function Scorer({ match }: { match: FootballMatch }) {
               </div>
 
               <JerseyPicker
-                players={match.sides[scoringSquad].players}
+                players={playing(scoringSquad)}
                 selected={scorerId}
                 onPick={setScorerId}
                 testid="scorer-picker"
@@ -424,7 +448,7 @@ function Scorer({ match }: { match: FootballMatch }) {
 
               {how !== "own_goal" && how !== "penalty" && (
                 <JerseyPicker
-                  players={match.sides[side].players.filter((p) => p.id !== scorerId)}
+                  players={playing(side).filter((p) => p.id !== scorerId)}
                   selected={assistId}
                   onPick={setAssistId}
                   testid="assist-picker"
@@ -447,7 +471,7 @@ function Scorer({ match }: { match: FootballMatch }) {
           {panel === "action" && (
             <>
               <JerseyPicker
-                players={match.sides[side].players}
+                players={playing(side)}
                 selected={actionPlayer}
                 onPick={setActionPlayer}
                 testid="action-picker"
@@ -478,7 +502,7 @@ function Scorer({ match }: { match: FootballMatch }) {
           {panel === "card" && (
             <>
               <JerseyPicker
-                players={match.sides[side].players}
+                players={playing(side)}
                 selected={cardPlayer}
                 onPick={setCardPlayer}
                 testid="card-picker"
@@ -490,7 +514,7 @@ function Scorer({ match }: { match: FootballMatch }) {
                   type="button"
                   onClick={() => run((m) => recordCard(m, user!, { side, playerId: cardPlayer, colour: "yellow" }))}
                   data-testid="card-yellow"
-                  className="rounded-xl border-2 border-amber-400 bg-amber-50 py-3 text-sm font-semibold text-amber-800"
+                  className="card-yellow rounded-xl py-3 text-sm font-semibold"
                 >
                   Yellow
                 </button>
@@ -498,7 +522,7 @@ function Scorer({ match }: { match: FootballMatch }) {
                   type="button"
                   onClick={() => run((m) => recordCard(m, user!, { side, playerId: cardPlayer, colour: "red" }))}
                   data-testid="card-red"
-                  className="rounded-xl border-2 border-red-500 bg-red-50 py-3 text-sm font-semibold text-red-700"
+                  className="card-red rounded-xl py-3 text-sm font-semibold"
                 >
                   Red
                 </button>
@@ -547,15 +571,6 @@ function Scorer({ match }: { match: FootballMatch }) {
           <div className="mt-4 space-y-2 border-t border-border pt-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Match controls</p>
 
-            {lastId && (
-              <ControlButton
-                label="↶ Undo the last entry"
-                hint="Takes back whatever was recorded most recently. The score goes back with it."
-                onClick={() => run((m) => undoLastFootball(m, lastId, user!))}
-                testid="football-undo"
-              />
-            )}
-
             {match.period < periodsInMatch(match.rules) && !(regulationOver && !levelNow) && (
               <ControlButton
                 label={`End ${periodLabel(match.rules, match.period).toLowerCase()}`}
@@ -598,13 +613,28 @@ function Scorer({ match }: { match: FootballMatch }) {
 
             <ControlButton
               label="Close the match"
-              hint={`Writes the result as it stands — ${result.text} — into every player's record. Nothing more can be scored after this.`}
-              confirm="close the match"
-              onClick={() => run((m) => closeFootballMatch(m, user!))}
+              hint={
+                undecided
+                  ? "The scores are level and this is a knockout, so you will be asked who goes through."
+                  : `Writes the result as it stands (${result.score}) into every player's record.`
+              }
+              confirm={undecided ? undefined : "close the match"}
+              onClick={() => (undecided ? setAsking(true) : run((m) => closeFootballMatch(m, user!)))}
               testid="close-football"
             />
           </div>
         </div>
+      )}
+
+      {/* Outside the panels: the goal panel is not on screen during a shootout, which left a kick recorded for
+          the wrong side with no way to take it back. */}
+      {canScore && match.status === "live" && lastId && (
+        <ControlButton
+          label={inShootout ? "Undo the last kick" : "Undo the last entry"}
+          hint="Takes back whatever was recorded most recently. The score goes back with it."
+          onClick={() => run((m) => undoLastFootball(m, lastId, user!))}
+          testid="football-undo"
+        />
       )}
 
       {canScore && match.status === "live" && inShootout && state.shootoutWinner && (
@@ -616,6 +646,29 @@ function Scorer({ match }: { match: FootballMatch }) {
           onClick={() => run((m) => closeFootballMatch(m, user!))}
           testid="close-football"
         />
+      )}
+
+      {canScore && knockout && levelNow && !state.shootoutWinner && (asking || match.tieBreak || match.status === "closed") && (
+        <KnockoutDecider
+          sport="football"
+          names={names}
+          score={result.score}
+          tieBreak={match.tieBreak}
+          onChoose={(choice) => void run((m) => withTieBreak(m, user!, choice))}
+        />
+      )}
+      {canScore && match.status !== "closed" && (
+        <NotPlayedOut names={names} started={match.events.length > 0} onEnd={(o) => void run((m) => closeFootballMatch(m, user!, o))} />
+      )}
+      {canScore && user === match.organiser && match.status === "closed" && <ReopenMatch onReopen={() => void run((m) => reopenFootballMatch(m, user!))} />}
+
+      {allowed && !viewing && user && (
+        <details className="rounded-2xl border border-border bg-surface p-4" data-testid="who-can-score">
+          <summary className="cursor-pointer text-sm font-semibold">Who can score this</summary>
+          <div className="mt-2">
+            <ScorersPanel bare match={match} user={user} collection="football" change={change} />
+          </div>
+        </details>
       )}
 
       <FootballMatchDetail match={match} />

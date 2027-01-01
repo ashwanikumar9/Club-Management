@@ -62,10 +62,6 @@ describe("starting", () => {
   it("starts once the first raider is known", () => {
     expect(newMatch().status).toBe("live");
   });
-
-  it("gives the match a scoring link, like every other sport", () => {
-    expect(newMatch().scorerCode).toBeTruthy();
-  });
 });
 
 describe("recording a raid", () => {

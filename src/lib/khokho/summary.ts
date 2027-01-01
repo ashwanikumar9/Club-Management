@@ -18,7 +18,7 @@ export interface TurnLine {
   side: KhoKhoSide;
   text: string;
   score: string;
-  mark: string;
+  mark: "star" | "dot" | "clock";
   big: boolean;
 }
 
@@ -59,7 +59,7 @@ export function khoKhoTurnLines(match: KhoKhoMatch, turn: TurnState): TurnLine[]
       side: turn.chasing,
       text,
       score: `${o.scoreAfter.A}–${o.scoreAfter.B}`,
-      mark: o.allOut ? "★" : o.out.how === "sky_dive" ? "✦" : "•",
+      mark: o.allOut || o.out.how === "sky_dive" ? "star" : "dot",
       big: o.allOut,
     });
   }
@@ -73,7 +73,7 @@ export function khoKhoTurnLines(match: KhoKhoMatch, turn: TurnState): TurnLine[]
         d.points === 1 ? "point" : "points"
       } to them.`,
       score: `${d.scoreAfter.A}–${d.scoreAfter.B}`,
-      mark: "⏱",
+      mark: "clock",
       big: d.points >= 3,
     });
   }
@@ -213,7 +213,7 @@ export function khoKhoInsights(match: KhoKhoMatch, state: KhoKhoState): Insight[
     const best = [...completed].sort((a, b) => b.chasePoints - a.chasePoints)[0];
     out.push({
       id: "best-turn",
-      text: `Best turn so far: ${name(best.chasing)} with ${plural(best.chasePoints, "point")} in turn ${best.turn}.`,
+      text: `${match.status === "closed" ? "Best turn" : "Best turn so far"}: ${name(best.chasing)} with ${plural(best.chasePoints, "point")} in turn ${best.turn}.`,
     });
   }
 

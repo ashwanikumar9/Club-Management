@@ -29,12 +29,8 @@ export function TeamScoreCard({ match }: { match: TeamCardMatch }) {
           <span className={`sport-${match.sport} sport-dot shrink-0`} aria-hidden />
           <span className="truncate">{[SPORT_LABEL[match.sport], match.label].filter(Boolean).join(" · ")}</span>
         </span>
-        <span
-          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-            match.status === "live" ? "bg-live/10 text-live" : "bg-surface-2 text-muted"
-          }`}
-        >
-          {match.status === "live" && <span className="live-dot mr-1.5 align-middle" />}
+        <span className={`pill shrink-0 ${match.status === "live" ? "pill-live" : ""}`}>
+          {match.status === "live" && <span className="live-dot" aria-hidden="true" />}
           {statusLabel}
         </span>
       </div>
@@ -45,10 +41,11 @@ export function TeamScoreCard({ match }: { match: TeamCardMatch }) {
           <span className={`min-w-0 flex-1 truncate ${match.winner === side ? "font-bold" : "font-medium"}`}>
             {match.sides[side].name}
           </span>
-          <span className={`shrink-0 tabular-nums ${match.winner === side ? "font-bold" : "font-semibold"}`}>
+          <span className={`shrink-0 tabular-nums ${match.sides[side].detail === "Yet to bat" ? "text-xs text-muted" : match.winner === side ? "font-bold" : "font-semibold"}`}>
             {/* A sport whose score is not a number gives its own line — cricket's "164/6 (18.2)" —
                 because the runs alone would not say how many overs they took. */}
-            {match.sides[side].detail || match.sides[side].score}
+            {/* Nothing before the start: 0 and 0 is a score, and there is not one yet. */}
+            {match.status === "scheduled" ? "" : match.sides[side].detail || match.sides[side].score}
           </span>
         </div>
       ))}

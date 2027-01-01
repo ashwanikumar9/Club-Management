@@ -1,5 +1,8 @@
 "use client";
 
+import { ControlButton } from "@/components/scorer/Controls";
+import { BackLabel, Place } from "@/components/Bits";
+import { Glyph } from "@/components/Glyph";
 import { EmailReportButton } from "@/components/Reports";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
@@ -8,12 +11,13 @@ import { IdentityForm } from "@/components/IdentityForm";
 import { cardPlayer, emptyPlayer, PlayerInput, resolveListed, resolvePlayers, type PlayerDraft } from "@/components/PlayerInput";
 import { TeamPicker } from "@/components/TeamBits";
 import { Bracket, PointsTable, entryName } from "@/components/tournament/parts";
+import { TournamentRules } from "@/components/tournament/TournamentRules";
+import { describeTournamentRules } from "@/lib/tournament/describe";
 import { ScheduleTab } from "@/components/tournament/ScheduleTab";
 import { AddMatch, EditFixtureSheet, FixtureList, RoundsTab } from "@/components/tournament/RoundsTab";
 import { addEntries, parseBulkEntries } from "@/lib/tournament/schedule";
-import { FORMAT_LABELS, SPORTS } from "@/lib/rally/sports";
-import { describeRules } from "@/lib/rally/rules";
-import { fixtureOutcome, groupStageComplete, isMain, podium, type Data } from "@/lib/tournament/engine";
+import { FORMAT_LABELS } from "@/lib/rally/sports";
+import { fixtureOutcome, groupStageComplete, isMain, missingPairings, podium, type Data } from "@/lib/tournament/engine";
 import {
   addEntry,
   addTournamentScorer,
@@ -22,6 +26,7 @@ import {
   startFixtures,
   removeEntry,
   removeTournamentScorer,
+  finishLeague,
   renameGroup,
   setGroupCount,
   setLegs,
@@ -34,48 +39,22 @@ import {
   canManageTournament,
 } from "@/lib/tournament/mutations";
 import type { Fixture, Tournament } from "@/lib/tournament/types";
-import { runTournamentAction, updateTournament, useMatches, useFootballMatches, useKabaddiMatches, useKhoKhoMatches, useTies, useTournament, useUser } from "@/lib/store";
+import { runTournamentAction, updateTournament, useTournament, useTournamentData, useUser } from "@/lib/store";
 import { tieSystem } from "@/lib/tie/systems";
 import { suggestedGroups, suggestedSeeds } from "@/lib/tournament/presets";
 import { RANKINGS, type RankingKey } from "@/lib/tournament/ranking";
 import { STRUCTURES, rankingChoices } from "../new/TournamentForm";
 import { displayIdentity } from "@/lib/identity";
 import { isRallySport, rallySportOf, SPORT_LABEL } from "@/lib/sports";
-import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
-import { KHO_KHO_RULES, describeKhoKhoRules } from "@/lib/khokho/rules";
-import { FOOTBALL_RULES, describeFootballRules } from "@/lib/football/rules";
-
-/**
- * The rules line for a tournament outside the rally family.
- *
- * Each non-rally sport keeps its rules in its own field, so this has to branch on the sport. It used
- * to fall through to kabaddi for anything that was not a rally sport, which meant a kho-kho
- * tournament's header confidently described seven a side with a bonus line and a super tackle — none
- * of which exist in kho-kho, and all of which an organiser would reasonably believe.
- */
-function describeNonRallyRules(t: Tournament): string {
-  if (t.sport === "kho_kho") return describeKhoKhoRules(t.khoKhoRules ?? KHO_KHO_RULES);
-  if (t.sport === "football") return describeFootballRules(t.footballRules ?? FOOTBALL_RULES);
-  return describeKabaddiRules(t.kabaddiRules ?? KABADDI_RULES);
-}
 
 type Tab = "entries" | "groups" | "fixtures" | "schedule" | "bracket" | "rounds";
 
 export function TournamentView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const t = useTournament(id);
-  const matches = useMatches();
   useEffect(() => rememberVisit("tournament", id), [id]);
-  const ties = useTies();
-  // Kabaddi and kho-kho matches live in their own collections, and a tournament in either sport
-  // reads its fixtures from them. Leaving them out is silent: the fixtures still render, but every
-  // one of them reports "no result", so the points table and the bracket stay empty for the whole
-  // event. That is worth loading two more collections on a page that may not need them.
-  const kabaddi = useKabaddiMatches();
-  const khokho = useKhoKhoMatches();
-  const football = useFootballMatches();
-  if (t === undefined || matches === null || ties === null || kabaddi === null || khokho === null || football === null)
-    return <p className="py-10 text-center text-muted">Loading…</p>;
+  const data = useTournamentData();
+  if (t === undefined || !data) return <p className="py-10 text-center text-muted">Loading…</p>;
   if (t === null)
     return (
       <div className="py-10 text-center">
@@ -85,7 +64,7 @@ export function TournamentView({ params }: { params: Promise<{ id: string }> }) 
         </Link>
       </div>
     );
-  return <View t={t} data={{ matches, ties, kabaddi, khokho, football }} />;
+  return <View t={t} data={data} />;
 }
 
 function View({ t, data }: { t: Tournament; data: Data }) {
@@ -116,16 +95,12 @@ function View({ t, data }: { t: Tournament; data: Data }) {
   };
 
   const top = podium(t, data);
-  // Rally configuration only: a kabaddi tournament has no SPORTS entry, and the places that use
-  // `sport` below are rally-specific rules and labels.
-  const sport = isRallySport(t.sport) ? SPORTS[t.sport] : undefined;
-
   return (
     <div className="space-y-4 pb-10">
       <div>
         {t.meet && (
           <Link href={`/meets/${t.meet.id}`} className="text-sm font-medium text-side-a">
-            ← {t.meet.name}
+            <BackLabel>{t.meet.name}</BackLabel>
           </Link>
         )}
         <p className="text-sm text-muted">
@@ -136,21 +111,32 @@ function View({ t, data }: { t: Tournament; data: Data }) {
         <h1 className="text-xl font-bold">{t.name}</h1>
         <p className="mt-0.5 text-xs text-muted">
           Organiser {displayIdentity(t.organiser, user)}
-          {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.join(", ")}`} · {sport ? describeRules(t.rules, sport.setLabel) : describeNonRallyRules(t)}
+          {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.join(", ")}`} · {describeTournamentRules(t)}
           {tieSystem(t.tieSystem) && ` · ${tieSystem(t.tieSystem)!.label} ties`}
           {t.structure !== "knockout" && ` · ${RANKINGS[t.ranking ?? "custom"].label} table`}
           {t.structure !== "knockout" && (t.legs ?? 1) === 2 && " · home and away"}
         </p>
       </div>
 
+      {organiser && setup && <TournamentRules t={t} user={user!} edit={edit} />}
+
       {top.first && (
-        <div className="rounded-2xl border-2 border-accent bg-accent/10 p-4 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wide text-accent">Champion</p>
-          <p className="text-2xl font-black">🏆 {entryName(t, top.first)}</p>
+        <div className="winner-card p-5 text-center" data-testid="podium">
+          <Glyph name="trophy" className="mx-auto h-9 w-9 text-[var(--gold)]" />
+          <p className="t-label mt-1.5">Champion</p>
+          <p className="text-2xl font-black tracking-tight">{entryName(t, top.first)}</p>
           {(top.second || top.third) && (
-            <p className="mt-1 text-sm">
-              {top.second && <>🥈 {entryName(t, top.second)}</>}
-              {top.third && <span className="ml-3">🥉 {entryName(t, top.third)}</span>}
+            <p className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm">
+              {top.second && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Place place={2} /> {entryName(t, top.second)}
+                </span>
+              )}
+              {top.third && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Place place={3} /> {entryName(t, top.third)}
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -160,7 +146,7 @@ function View({ t, data }: { t: Tournament; data: Data }) {
 
       {error && (
         <button type="button" onClick={() => setError(null)} className="w-full rounded-lg bg-danger/10 px-3 py-2 text-left text-sm text-danger">
-          {error} <span className="float-right">✕</span>
+          {error} <Glyph name="close" className="float-right h-4 w-4" />
         </button>
       )}
 
@@ -228,7 +214,7 @@ function PhaseBar({
   onAdvanced: (stage: "groups" | "knockout") => void;
 }) {
   const groupFixtures = t.fixtures.filter((f) => f.stage === "group" && isMain(f));
-  const done = groupFixtures.filter((f) => fixtureOutcome(f, data).winner).length;
+  const done = groupFixtures.filter((f) => fixtureOutcome(f, data).status === "closed").length;
   const thirdToggle = organiser && t.structure !== "league" && t.phase !== "complete" && (
     <label className="mt-3 flex items-center gap-2 text-sm">
       <input type="checkbox" checked={t.thirdPlace} onChange={(e) => edit((x) => setThirdPlace(x, user, e.target.checked))} />
@@ -274,13 +260,34 @@ function PhaseBar({
       </div>
     );
   }
-  if (t.phase === "groups" && groupFixtures.length > 0) {
+  if ((t.phase === "groups" || (t.structure === "league" && t.phase === "complete")) && groupFixtures.length > 0) {
+    const missing = missingPairings(t);
+    const pair = ([a, b]: [string, string]) => `${entryName(t, a)} v ${entryName(t, b)}`;
+    const allClosed = groupStageComplete(t, data);
     const ready = t.structure === "groups_knockout" && groupStageComplete(t, data);
     return (
       <div className="rounded-2xl border border-border bg-surface p-4">
         <p className="font-semibold">
           {t.structure === "league" ? "League" : "Group stage"}: {done} of {groupFixtures.length} matches finished
         </p>
+        {missing.length > 0 && !t.finishedEarly && (
+          <p className="mt-1 text-sm text-muted" data-testid="missing-pairings">
+            {missing.length === 1 ? "1 pairing has" : `${missing.length} pairings have`} no fixture yet: {missing.slice(0, 3).map(pair).join(", ")}
+            {missing.length > 3 ? ` and ${missing.length - 3} more` : ""}.
+          </p>
+        )}
+        {t.finishedEarly && <p className="mt-1 text-sm text-muted">Finished early by the organiser. The table stands.</p>}
+        {organiser && t.structure === "league" && ((allClosed && missing.length > 0) || t.finishedEarly) && (
+          <div className="mt-3">
+            <ControlButton
+              testid="finish-league"
+              label={t.finishedEarly ? "Carry on with the league" : "Finish the league as it stands"}
+              hint={t.finishedEarly ? "Opens it again so more matches can be added." : "For when the remaining matches will not be played. The top of the table is the champion."}
+              confirm={t.finishedEarly ? "open the league again" : "finish it now"}
+              onClick={() => run((x, all) => ({ item: finishLeague(x, user, all, !x.finishedEarly) }))}
+            />
+          </div>
+        )}
         {t.structure === "groups_knockout" &&
           (organiser ? (
             <button
@@ -375,7 +382,7 @@ function EntriesTab({
                       .filter((p) => p.cardId)
                       .map((p) => (
                         <Link key={p.cardId} href={`/players/${p.cardId}`} title={`${p.name}'s card`} className="text-accent">
-                          🪪
+                          <Glyph name="card" className="inline h-4 w-4" />
                         </Link>
                       ))}
                   </span>
@@ -406,7 +413,7 @@ function EntriesTab({
                   />
                 </label>
                 <button type="button" aria-label={`Remove ${e.name}`} onClick={() => edit((x) => removeEntry(x, user, e.id))} className="px-1 text-danger">
-                  ✕
+                  <Glyph name="close" className="h-4 w-4" />
                 </button>
               </>
             ) : (
@@ -429,7 +436,7 @@ function EntriesTab({
                 <li key={s} className="flex items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
                   {s}
                   <button type="button" aria-label={`Remove ${s}`} onClick={() => edit((x) => removeTournamentScorer(x, user, s))} className="px-2 text-muted">
-                    ✕
+                    <Glyph name="close" className="h-4 w-4" />
                   </button>
                 </li>
               ))}
@@ -790,11 +797,13 @@ function TableSettings({ t, edit, user }: { t: Tournament; edit: (mutate: (x: To
   const current = t.ranking ?? "custom";
   const [win, setWin] = useState(String(t.points.win));
   const [loss, setLoss] = useState(String(t.points.loss));
+  const [draw, setDraw] = useState(String(t.points.draw ?? 1));
+  const canDraw = !isRallySport(t.sport);
   const choose = (key: RankingKey) => edit((x) => setRanking(x, user, key));
   return (
     <section className="space-y-2 rounded-2xl border border-border bg-surface p-4">
       <h2 className="font-semibold">How the table is ranked</h2>
-      {rankingChoices(rallySportOf(t.sport)).map((key) => (
+      {rankingChoices(t.sport).map((key) => (
         <button
           key={key}
           type="button"
@@ -805,19 +814,25 @@ function TableSettings({ t, edit, user }: { t: Tournament; edit: (mutate: (x: To
           <span className="mt-0.5 block text-xs text-muted">{RANKINGS[key].points}</span>
         </button>
       ))}
-      {current === "custom" && (
-        <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+      {(current === "custom" || current === "football" || current === "cricket") && (
+        <div className={`grid items-end gap-2 ${canDraw ? "grid-cols-[1fr_1fr_1fr_auto]" : "grid-cols-[1fr_1fr_auto]"}`}>
           <label className="block">
             <span className="mb-1 block text-xs font-medium">Win</span>
             <input type="number" inputMode="numeric" value={win} onChange={(e) => setWin(e.target.value)} />
           </label>
+          {canDraw && (
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium">{t.sport === "cricket" ? "Tie" : "Draw"}</span>
+              <input type="number" inputMode="numeric" value={draw} onChange={(e) => setDraw(e.target.value)} />
+            </label>
+          )}
           <label className="block">
             <span className="mb-1 block text-xs font-medium">Loss</span>
             <input type="number" inputMode="numeric" value={loss} onChange={(e) => setLoss(e.target.value)} />
           </label>
           <button
             type="button"
-            onClick={() => edit((x) => setRanking(x, user, "custom", { win: Number(win), loss: Number(loss) }))}
+            onClick={() => edit((x) => setRanking(x, user, current, { win: Number(win), loss: Number(loss), ...(canDraw ? { draw: Number(draw) } : {}) }))}
             className="rounded-lg border border-border px-3 py-2 text-sm font-medium"
           >
             Save

@@ -13,7 +13,7 @@ import { InfoTab } from "@/components/match/InfoTab";
 import { LineupTab } from "@/components/match/LineupTab";
 import { MatchTabs, TabEmpty, TabSection } from "@/components/match/MatchTabs";
 import { ScorecardTable, type ScorecardColumn } from "@/components/match/ScorecardTable";
-import { SummaryTab } from "@/components/match/Summary";
+import { Mark, SummaryTab } from "@/components/match/Summary";
 import { TeamStats } from "@/components/match/TeamStats";
 import { buildKhoKhoCommentary } from "@/lib/khokho/commentary";
 import { khoKhoState } from "@/lib/khokho/engine";
@@ -77,7 +77,7 @@ function Turn({ summary, openByDefault }: { summary: TurnSummary; openByDefault:
                 <span className={`mt-1 h-4 w-1 shrink-0 rounded ${l.side === "A" ? "bg-side-a" : "bg-side-b"}`} />
                 <span className="w-8 shrink-0 text-xs text-muted">{l.when}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="mr-1.5">{l.mark}</span>
+                  <Mark mark={l.mark} />
                   {l.text}
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-muted">{l.score}</span>
@@ -154,7 +154,11 @@ export function KhoKhoMatchDetail({ match }: { match: KhoKhoMatch }) {
               periods={khoKhoTurnScores(match, state)}
               events={turns.flatMap((t) => t.lines.filter((l) => l.big))}
               awards={khoKhoAwards(match)}
-              emptyHint="All-outs and the biggest dream runs appear here. Every out is in the Turns tab."
+              emptyHint={
+                match.status === "closed"
+                  ? "No all-outs or long dream runs in this match."
+                  : "All-outs and the biggest dream runs appear here. Every out is in the Turns tab."
+              }
             />
           ),
         },

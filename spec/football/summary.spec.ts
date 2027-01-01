@@ -59,7 +59,7 @@ describe("summary events", () => {
     const [goal] = footballSummaryEvents(m);
     expect(goal.text).toBe("Sunil scores for Patna, set up by Gurpreet.");
     expect(goal.score).toBe("1–0");
-    expect(goal.mark).toBe("⚽");
+    expect(goal.mark).toBe("goal");
     expect(goal.big).toBe(true);
   });
 
@@ -70,7 +70,7 @@ describe("summary events", () => {
     const lines = footballSummaryEvents(m);
     expect(lines[0].text).toContain("from the penalty spot");
     // The own goal says which side it counts for, because the scorer is on the other one.
-    expect(lines[1].text).toContain("his own net");
+    expect(lines[1].text).toContain("their own net");
     expect(lines[1].text).toContain("counts for Patna");
     // Both counted for Patna, which is what an own goal means.
     expect(lines[1].score).toBe("2–0");
@@ -83,9 +83,9 @@ describe("summary events", () => {
     m = recordCard(m, S, { side: "A", colour: "yellow", playerId: sunil });
     const lines = footballSummaryEvents(m);
     expect(lines[0].text).toBe("Sunil is booked.");
-    expect(lines[0].mark).toBe("🟨");
+    expect(lines[0].mark).toBe("yellow");
     expect(lines[1].text).toContain("second yellow");
-    expect(lines[1].mark).toBe("🟥");
+    expect(lines[1].mark).toBe("red");
     expect(lines[1].big).toBe(true);
   });
 
@@ -94,7 +94,7 @@ describe("summary events", () => {
     const m = recordSubstitution(base, S, { side: "A", offId: idOf(base, "Sunil"), onId: idOf(base, "Manvir") });
     const [sub] = footballSummaryEvents(m);
     expect(sub.text).toBe("Patna change: Manvir on, Sunil off.");
-    expect(sub.mark).toBe("⇄");
+    expect(sub.mark).toBe("sub");
     expect(sub.big).toBe(false);
   });
 

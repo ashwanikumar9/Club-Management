@@ -8,24 +8,16 @@
  * the discipline — lanes and a time for a race, six attempt boxes for a throw, a row of heights for
  * the high jump.
  */
+import { Place } from "@/components/Bits";
+import { COMBINED_EVENTS } from "@/lib/athletics/combined";
 import { formatMark, formatWind } from "@/lib/athletics/rules";
 import type { Placing } from "@/lib/athletics/engine";
 import type { Discipline } from "@/lib/athletics/types";
 
-/** 1st, 2nd, 3rd — and nothing at all for an athlete without a place. */
-function Place({ place }: { place: number | null }) {
-  if (place === null) return <span className="text-muted">–</span>;
-  const medal = place === 1 ? "bg-amber-100 text-amber-800" : place === 2 ? "bg-slate-200 text-slate-700" : place === 3 ? "bg-orange-100 text-orange-800" : "";
-  return (
-    <span
-      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
-        medal || "text-muted"
-      }`}
-    >
-      {place}
-    </span>
-  );
-}
+const SHORT: Record<string, string> = Object.fromEntries(Object.values(COMBINED_EVENTS).flat().map((e) => [e.key, e.short]));
+
+/** 1st, 2nd, 3rd, and nothing at all for an athlete without a place. */
+const PlaceOrDash = ({ place }: { place: number | null }) => (place === null ? <span className="text-muted">–</span> : <Place place={place} />);
 
 export function ResultTable({
   placings,
@@ -85,12 +77,17 @@ export function ResultTable({
               className={`border-t border-border ${p.status !== "ok" ? "text-muted" : ""}`}
             >
               <td className="px-2 py-2">
-                <Place place={p.place} />
+                <PlaceOrDash place={p.place} />
               </td>
               <td className="px-2 py-2 tabular-nums text-muted">{p.bib}</td>
               <td className="min-w-0 px-2 py-2">
                 <span className={`block truncate ${p.place === 1 ? "font-bold" : "font-medium"}`}>{p.name}</span>
                 {p.club && <span className="block truncate text-[11px] text-muted">{p.club}</span>}
+                {p.events && p.events.length > 0 && (
+                  <span className="block text-[11px] leading-snug text-muted" data-testid={`events-${p.bib}`}>
+                    {p.events.map((e) => `${SHORT[e.key] ?? e.key} ${e.points}`).join(" · ")}
+                  </span>
+                )}
               </td>
               {showLane && <td className="px-2 py-2 text-right tabular-nums text-muted">{p.lane ?? "–"}</td>}
               {showAttempts &&
@@ -101,7 +98,7 @@ export function ResultTable({
                       {!a ? (
                         <span className="text-muted">·</span>
                       ) : a.result === "foul" ? (
-                        <span className="text-red-600">X</span>
+                        <span className="text-danger">X</span>
                       ) : a.result === "pass" ? (
                         <span className="text-muted">–</span>
                       ) : (
@@ -117,7 +114,7 @@ export function ResultTable({
                     <td
                       key={h}
                       className={`px-1.5 py-2 text-right text-xs font-bold ${
-                        v?.cleared ? "text-accent" : v ? "text-red-600" : "text-muted"
+                        v?.cleared ? "text-accent" : v ? "text-danger" : "text-muted"
                       }`}
                       data-testid={`height-${p.bib}-${h}`}
                     >
@@ -131,7 +128,7 @@ export function ResultTable({
                   <span className="ml-1 text-[11px] text-muted">{formatWind(p.wind)}</span>
                 )}
                 {p.windAssisted && (
-                  <span className="ml-1 text-[10px] font-bold text-amber-700" title="over the wind limit: not record-eligible">
+                  <span className="ml-1 text-[10px] font-bold text-warn" title="over the wind limit: not record-eligible">
                     w
                   </span>
                 )}
@@ -143,7 +140,8 @@ export function ResultTable({
       <p className="border-t border-border px-3 py-2 text-[11px] text-muted">
         {showHeights && "O cleared · X failed · – passed · NH no height. "}
         {showAttempts && "X foul · – passed · NM no mark. "}
-        {"A w marks a mark over the wind limit: it stands, but it cannot be a record."}
+        {(discipline === "track" || discipline === "horizontal") && "A w marks a mark over the wind limit: it stands, but it cannot be a record."}
+        {discipline === "combined" && "Points for each event in the order they are held, then the total."}
       </p>
     </div>
   );
