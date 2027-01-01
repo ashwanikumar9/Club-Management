@@ -11,7 +11,7 @@ test("a kabaddi tournament generates a kabaddi fixture", async ({ page }) => {
   await page.goto("/");
   await signIn(page, "+919876543210");
 
-  await page.getByText("+ Tournament").click();
+  await page.getByTestId("new-trophy").click();
   await page.getByRole("button", { name: /kabaddi/i }).first().click({ force: true });
   await shot(page, "sport-chosen");
 

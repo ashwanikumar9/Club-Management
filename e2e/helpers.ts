@@ -31,7 +31,8 @@ export async function signIn(page: Page, identity = "+919876543210") {
 
 /** Creates a badminton singles match and returns its id. Player mobiles are required by the form. */
 export async function createMatch(page: Page, a = "Riya", bName = "Karan") {
-  await page.getByText("+ Match").click();
+  // By test id rather than by the visible words: renaming these tiles once broke 17 tests.
+  await page.getByTestId("new-match").click();
   await page.getByRole("button", { name: /badminton/i }).first().click();
   await page.getByRole("button", { name: /next: players/i }).click();
   const names = page.getByPlaceholder("Name");

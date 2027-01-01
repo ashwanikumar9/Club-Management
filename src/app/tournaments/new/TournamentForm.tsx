@@ -22,6 +22,8 @@ import { KabaddiRulesEditor } from "@/components/kabaddi/RulesEditor";
 import { KABADDI_RULES, describeKabaddiRules } from "@/lib/kabaddi/rules";
 import { KhoKhoRulesEditor } from "@/components/khokho/RulesEditor";
 import { KHO_KHO_RULES, describeKhoKhoRules } from "@/lib/khokho/rules";
+import { CricketRulesEditor } from "@/components/cricket/RulesEditor";
+import { CRICKET_RULES, describeCricketRules } from "@/lib/cricket/rules";
 import { FootballRulesEditor } from "@/components/football/RulesEditor";
 import { FOOTBALL_RULES, describeFootballRules } from "@/lib/football/rules";
 
@@ -53,6 +55,7 @@ export function TournamentForm() {
   const [kabaddiRules, setKabaddiRules] = useState(KABADDI_RULES);
   const [khoKhoRules, setKhoKhoRules] = useState(KHO_KHO_RULES);
   const [footballRules, setFootballRules] = useState(FOOTBALL_RULES);
+  const [cricketRules, setCricketRules] = useState(CRICKET_RULES);
   const [template, setTemplate] = useState<string | null>(null);
   const [format, setFormat] = useState<MatchFormat>("singles");
   const [structure, setStructure] = useState<Structure>("groups_knockout");
@@ -157,6 +160,7 @@ export function TournamentForm() {
         kabaddiRules: sport === "kabaddi" ? kabaddiRules : undefined,
         khoKhoRules: sport === "kho_kho" ? khoKhoRules : undefined,
         footballRules: sport === "football" ? footballRules : undefined,
+        cricketRules: sport === "cricket" ? cricketRules : undefined,
       });
       saveTournament(t);
       router.push(`/tournaments/${t.id}`);
@@ -176,7 +180,9 @@ export function TournamentForm() {
         ? describeKhoKhoRules(khoKhoRules)
         : sport === "football"
           ? describeFootballRules(footballRules)
-          : describeKabaddiRules(kabaddiRules),
+          : sport === "cricket"
+            ? describeCricketRules(cricketRules)
+            : describeKabaddiRules(kabaddiRules),
     structure !== "knockout" ? `${RANKINGS[ranking].label} table` : null,
     structure !== "league" && thirdPlace ? "third-place match" : null,
   ].filter(Boolean);
@@ -341,6 +347,11 @@ export function TournamentForm() {
               <KhoKhoRulesEditor rules={khoKhoRules} onChange={setKhoKhoRules} />
             ) : sport === "football" ? (
               <FootballRulesEditor rules={footballRules} onChange={setFootballRules} />
+            ) : sport === "cricket" ? (
+              // Without this the form fell through to kabaddi's editor and a cricket tournament
+              // silently took the default twenty overs — leaving the net-run-rate table it builds
+              // unreachable for anyone running a ten- or fifty-over competition.
+              <CricketRulesEditor rules={cricketRules} onChange={setCricketRules} />
             ) : (
               <KabaddiRulesEditor rules={kabaddiRules} onChange={setKabaddiRules} />
             )}

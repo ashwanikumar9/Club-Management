@@ -4,10 +4,15 @@ import { FORMAT_LABELS, SPORTS } from "../rally/sports";
 import type { MatchFormat } from "../rally/types";
 import { createTournament, usesTies } from "../tournament/mutations";
 import { TEMPLATES } from "../tournament/presets";
+import { createAthleticsEvent } from "../athletics/mutations";
+import { BASE as ATHLETICS_BASE, presetByKey } from "../athletics/rules";
+import type { AthleticsEvent } from "../athletics/types";
 import type { Tournament } from "../tournament/types";
 import type { Meet, MeetEvent } from "./types";
 
 export interface NewEventInput {
+  /** Which athletics event this is, from the catalogue, when the sport is athletics. */
+  athleticsPreset?: string;
   sport: AnySport;
   format: MatchFormat;
   /** Defaults to "Badminton · Singles". */
@@ -92,6 +97,10 @@ function eventTournament(meet: Pick<Meet, "id" | "name" | "venue" | "city" | "st
     thirdPlace: s.thirdPlace,
     tieSystem: team ? (s.tieSystem ?? (event.sport === "badminton" ? "thomas_uber" : "swaythling")) : undefined,
   });
+  if (!event.tournamentId) {
+    // Only reachable if a caller asks for the tournament of an athletics event, which has none.
+    throw new MutationError("An athletics event is not played as a tournament.");
+  }
   return {
     ...t,
     id: event.tournamentId,
@@ -108,19 +117,28 @@ function makeEvent(input: NewEventInput, organiser: string, existing: MeetEvent[
   if (isRallySport(input.sport) && !SPORTS[input.sport].formats.includes(input.format)) {
     throw new MutationError(`${SPORTS[input.sport].name} has no ${FORMAT_LABELS[input.format].toLowerCase()} format.`);
   }
-  if (!isRallySport(input.sport) && input.format !== "team") {
+  // Athletics is the exception to "not rally means team": it is neither. A 100 metres is a field of
+  // athletes, so it has no format to validate and no tournament behind it.
+  if (!isRallySport(input.sport) && input.sport !== "athletics" && input.format !== "team") {
     throw new MutationError(`${SPORT_LABEL[input.sport]} is played between teams, so its event format is Team.`);
+  }
+  if (input.sport === "athletics" && !input.name?.trim()) {
+    throw new MutationError("Give the athletics event a name, such as \u201cUnder-16 Girls\u2019 100m\u201d.");
   }
   const name = input.name?.trim() || eventLabel(input.sport, input.format);
   if (existing.some((e) => e.name.toLowerCase() === name.toLowerCase())) {
     throw new MutationError(`There is already an event called "${name}". Give it a different name, e.g. "${name} (Women)".`);
   }
+  // Exactly one of the two: an athletics event points at an athletics document, everything else at
+  // a tournament.
+  const athletics = input.sport === "athletics";
   return {
     id: newId(),
     sport: input.sport,
     format: input.format,
     name,
-    tournamentId: newId(),
+    tournamentId: athletics ? undefined : newId(),
+    athleticsId: athletics ? newId() : undefined,
     admins: [...new Set(input.admins ?? [])].filter((a) => a && a !== organiser),
     formUrl: cleanUrl(input.formUrl),
   };
@@ -155,10 +173,49 @@ export function createMeet(input: NewMeetInput): { meet: Meet; tournaments: Tour
   return { meet, tournaments };
 }
 
-export function addMeetEvent(meet: Meet, by: string, input: NewEventInput): { meet: Meet; tournament: Tournament } {
+/**
+ * Adds an event to a meet.
+ *
+ * Returns a tournament for every sport but athletics, and an athletics event for athletics — the
+ * caller saves whichever came back. They are genuinely different documents, so there is no shared
+ * shape to return and pretending otherwise would only move the branch somewhere less obvious.
+ */
+export function addMeetEvent(
+  meet: Meet,
+  by: string,
+  input: NewEventInput,
+): { meet: Meet; tournament?: Tournament; athletics?: AthleticsEvent } {
   requireOrganiser(meet, by);
   const event = makeEvent(input, meet.organiser, meet.events);
-  return { meet: { ...meet, events: [...meet.events, event] }, tournament: eventTournament(meet, event, input.template) };
+  const withEvent = { ...meet, events: [...meet.events, event] };
+  if (event.athleticsId) {
+    return { meet: withEvent, athletics: meetAthleticsEvent(meet, event, input) };
+  }
+  return { meet: withEvent, tournament: eventTournament(meet, event, input.template) };
+}
+
+/**
+ * The athletics event behind a meet event.
+ *
+ * Created empty: the organiser enters the field on the event's own screen, the way they would for a
+ * standalone event. A sports day is entered house by house on the day, not at the moment the meet
+ * is set up.
+ */
+function meetAthleticsEvent(meet: Meet, event: MeetEvent, input: NewEventInput): AthleticsEvent {
+  const preset = input.athleticsPreset ? presetByKey(input.athleticsPreset) : undefined;
+  const created = createAthleticsEvent({
+    name: event.name,
+    venue: meet.venue,
+    rules: preset?.rules ?? ATHLETICS_BASE,
+    athletes: [],
+    organiser: meet.organiser,
+    meet: { id: meet.id, label: meet.name },
+  });
+  return {
+    ...created,
+    id: event.athleticsId as string,
+    scorers: [...event.admins],
+  };
 }
 
 /** Removes an event whose tournament hasn't started (no fixtures, no entries). */
@@ -168,6 +225,29 @@ export function removeMeetEvent(meet: Meet, by: string, eventId: string, tournam
     throw new MutationError("This event already has teams or fixtures, so it can't be removed.");
   }
   return { ...meet, events: meet.events.filter((e) => e.id !== eventId) };
+}
+
+/**
+ * Sets how placings become house points.
+ *
+ * Stored on the meet rather than per event, because a sports day uses one scale throughout — a race
+ * worth 5-3-1 and a high jump worth 10-6-2 in the same meet would be a scoring dispute, not a
+ * feature.
+ */
+export function setMeetScoring(meet: Meet, by: string, placePoints: number[]): Meet {
+  requireOrganiser(meet, by);
+  if (placePoints.length === 0) throw new MutationError("Give at least the points for first place.");
+  if (placePoints.length > 10) throw new MutationError("Ten places is as deep as a meet scores.");
+  if (placePoints.some((n) => !Number.isFinite(n) || n < 0 || n > 1000)) {
+    throw new MutationError("Each place must be worth between 0 and 1000 points.");
+  }
+  // Second place worth more than first would silently invert the table.
+  for (let i = 1; i < placePoints.length; i++) {
+    if (placePoints[i] > placePoints[i - 1]) {
+      throw new MutationError("A later place cannot be worth more than an earlier one.");
+    }
+  }
+  return { ...meet, scoring: { placePoints } };
 }
 
 /** Sets an event's admins; they also become admins and scorers of its tournament. */

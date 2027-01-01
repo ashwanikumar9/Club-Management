@@ -29,7 +29,7 @@ test("a kho-kho tournament's fixture leads to the kho-kho scorer", async ({ page
   await page.goto("/");
   await signIn(page, "+919876543210");
 
-  await page.getByText("+ Tournament").click();
+  await page.getByTestId("new-trophy").click();
   await page.getByRole("button", { name: /kho-kho/i }).first().click({ force: true });
   await page.getByRole("button", { name: /^next$/i }).click();
   await page.getByPlaceholder(/Inter-College Sports Meet/).fill("Bihar Kho-Kho Cup");

@@ -1,12 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4f5f7;
+  /*
+   * Light. Slightly warmer and lower-contrast than before: a pure-white surface on a grey page
+   * makes every card shout, and with six sports on one screen that is a lot of shouting. The page
+   * is now a touch darker and the surface a touch softer, so a card separates by elevation rather
+   * than by brightness.
+   */
+  --background: #f6f7f9;
   --surface: #ffffff;
-  --surface-2: #eef0f3;
-  --border: #dde1e7;
-  --foreground: #14171c;
-  --muted: #5d6673;
+  --surface-2: #eff1f4;
+  --border: #e2e6ec;
+  --border-strong: #cbd2db;
+  --foreground: #11151b;
+  --muted: #5b6471;
   --side-a: #1d5fd6;
   --side-a-soft: #e3ecfb;
   --side-b: #d4500f;
@@ -38,12 +45,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0e1014;
-    --surface: #171a20;
-    --surface-2: #1f232b;
-    --border: #2c313b;
-    --foreground: #eceef2;
-    --muted: #98a1ae;
+    --background: #0b0d11;
+    --surface: #15181e;
+    --surface-2: #1d2128;
+    --border: #282d36;
+    --border-strong: #3a414d;
+    --foreground: #eef0f4;
+    --muted: #9aa3b0;
     --side-a: #5b8ef0;
     --side-a-soft: #1a2740;
     --side-b: #f07a3e;
@@ -62,6 +70,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-side-a: var(--side-a);
@@ -78,6 +87,40 @@ body {
   color: var(--foreground);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
+  /* Numbers are everywhere in this app — scores, overs, times, points. Lining figures of an even
+     width stop a score jittering as it changes, which on a live scoreboard is very visible. */
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.011em;
+}
+
+/*
+ * Type scale.
+ *
+ * Four roles, used consistently: a section label, a card title, a body line, and the score itself.
+ * Before this every screen picked its own sizes, so a kabaddi card and a cricket card looked like
+ * they came from different apps.
+ */
+.t-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.t-title {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.t-score {
+  font-size: 1.5rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.t-hint {
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
 .tabular {
@@ -373,4 +416,129 @@ main :is(section, [data-testid]) {
   @page {
     margin: 14mm;
   }
+}
+
+/*
+ * Cards.
+ *
+ * The old treatment gave every card a full sport gradient, so six sports on one screen meant six
+ * gradients competing — and the live match, the one thing a viewer came for, looked no more urgent
+ * than a button. The sport now shows as a 3px spine down the left edge: still instantly
+ * identifiable, but it frames the content rather than outshouting it.
+ */
+.card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgb(16 20 28 / 0.04);
+}
+.card-spine::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background-image: linear-gradient(to bottom, var(--sport-a, var(--brand)), var(--sport-b, var(--brand-2)));
+}
+
+/* A live card earns the extra weight: a tinted face and a warmer border. */
+.card-live {
+  border-color: color-mix(in srgb, var(--live) 35%, var(--border));
+  background-image: linear-gradient(to bottom, color-mix(in srgb, var(--live) 4%, var(--surface)), var(--surface) 60%);
+  box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--live) 30%, transparent);
+}
+
+/* The live dot, which pulses so the eye finds it without reading. */
+.live-dot {
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--live);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--live) 70%, transparent);
+  animation: live-pulse 2s ease-out infinite;
+}
+@keyframes live-pulse {
+  70% {
+    box-shadow: 0 0 0 0.35rem transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}
+
+/*
+ * Quiet action tiles.
+ *
+ * Three full-bleed gradients used to dominate the home page — teal, orange and yellow, all shouting
+ * over the live score. They are actions, not content, so they now read as surfaces with a single
+ * tinted glyph, and only the primary one keeps the brand gradient.
+ */
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0.875rem;
+  text-align: left;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+.tile:active {
+  transform: scale(0.99);
+}
+.tile:hover {
+  border-color: var(--border-strong);
+}
+.tile-glyph {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--tile-tint, var(--brand)) 12%, var(--surface));
+  color: var(--tile-tint, var(--brand));
+}
+/* The one primary action carries the brand gradient. Its own class, because relying on .btn-grad
+   here lost the gradient: .tile-glyph is declared later and its background won. */
+.tile-glyph-primary {
+  background-image: linear-gradient(135deg, var(--brand), var(--brand-2));
+  color: #fff;
+  box-shadow: 0 4px 12px -6px var(--brand-2);
+}
+
+/* A sport's own colour, for a spine, a glyph or a dot, without the gradient fill. */
+.sport-ink {
+  color: var(--sport-a);
+}
+/*
+ * A solid colour, not the sport gradient.
+ *
+ * At eight pixels a two-colour gradient has nowhere to travel and simply averages — cricket's blue
+ * and orange came out a muddy grey. The spine is tall enough to carry the gradient; a dot is not.
+ */
+.sport-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--sport-a);
+}
+
+/* Empty states: a dashed frame reads as "nothing here yet" rather than as a broken card. */
+.empty {
+  border: 1px dashed var(--border-strong);
+  border-radius: 1rem;
+  padding: 1.25rem 1rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.875rem;
 }

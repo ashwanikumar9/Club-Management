@@ -19,16 +19,18 @@ export function AthleticsCard({ event }: { event: AthleticsEvent }) {
     <Link
       href={`/athletics/${event.id}`}
       data-testid={`athletics-card-${event.id}`}
-      className="sport-athletics block rounded-2xl border border-border bg-surface p-3"
+      className={`sport-athletics card card-spine block py-3 pl-4 pr-3 ${
+        event.status === "live" ? "card-live" : ""
+      }`}
     >
       <div className="flex items-baseline gap-2">
         <span className="min-w-0 flex-1 truncate font-semibold">{event.name}</span>
         <span
           className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-            event.status === "live" ? "bg-live/15 text-live" : "bg-surface-2 text-muted"
+            event.status === "live" ? "bg-live/10 text-live" : "bg-surface-2 text-muted"
           }`}
         >
-          {event.status === "live" && <span className="mr-1">●</span>}
+          {event.status === "live" && <span className="live-dot mr-1.5 align-middle" />}
           {statusLabel}
         </span>
       </div>

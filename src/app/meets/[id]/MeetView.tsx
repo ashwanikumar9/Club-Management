@@ -6,14 +6,19 @@ import { use, useEffect, useState, useSyncExternalStore } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
 import { Sheet } from "@/components/Sheet";
 import { IDENTITY_ICON, identityKind, displayIdentity } from "@/lib/identity";
-import { addMeetEvent, canManageEvent, canManageMeet, formFor, managedEvents, removeMeetEvent, setEventAdmins, updateMeet as changeMeet } from "@/lib/meet/meet";
+import { addMeetEvent, canManageEvent, canManageMeet, formFor, managedEvents, removeMeetEvent, setEventAdmins, setMeetScoring, updateMeet as changeMeet } from "@/lib/meet/meet";
 import { approveRegistration, rejectRegistration } from "@/lib/meet/registration";
 import type { Meet, MeetEvent, Registration } from "@/lib/meet/types";
 import { MutationError } from "@/lib/rally/mutations";
-import { SPORT_ICON as ANY_SPORT_ICON } from "@/lib/sports";
-import { FORMAT_LABELS, SPORT_LIST, SPORT_ICON } from "@/lib/rally/sports";
-import type { MatchFormat, SportKey } from "@/lib/rally/types";
+import { ALL_SPORTS, SPORT_ICON as ANY_SPORT_ICON, SPORT_LABEL as ANY_SPORT_LABEL, type AnySport } from "@/lib/sports";
+import { EVENT_PRESETS } from "@/lib/athletics/rules";
+import { HouseScorers, HouseTable } from "@/components/meet/HouseTable";
+import { DEFAULT_PLACE_POINTS, describePlacePoints, meetStandings, parsePlacePoints } from "@/lib/meet/standings";
+import { FORMAT_LABELS, SPORT_LIST } from "@/lib/rally/sports";
+import type { MatchFormat } from "@/lib/rally/types";
 import { rememberVisit } from "@/lib/recent";
+import { athleticsState } from "@/lib/athletics/engine";
+import type { AthleticsEvent } from "@/lib/athletics/types";
 import { champion, type Data } from "@/lib/tournament/engine";
 import type { Tournament } from "@/lib/tournament/types";
 import {
@@ -24,6 +29,7 @@ import {
   useMeet,
   useRegistrations,
   useTies,
+  useAthleticsEvents,
   useTournaments,
   useUser,
   withdrawRegistration,
@@ -36,6 +42,7 @@ export function MeetView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const meet = useMeet(id);
   const tournaments = useTournaments();
+  const athletics = useAthleticsEvents() ?? {};
   const matches = useMatches();
   const ties = useTies();
   useEffect(() => rememberVisit("meet", id), [id]);
@@ -49,12 +56,23 @@ export function MeetView({ params }: { params: Promise<{ id: string }> }) {
         </Link>
       </div>
     );
-  return <View meet={meet} tournaments={tournaments} data={{ matches, ties }} />;
+  return <View meet={meet} tournaments={tournaments} athletics={athletics} data={{ matches, ties }} />;
 }
 
-function View({ meet, tournaments, data }: { meet: Meet; tournaments: Record<string, Tournament>; data: Data }) {
+function View({
+  meet,
+  tournaments,
+  athletics,
+  data,
+}: {
+  meet: Meet;
+  tournaments: Record<string, Tournament>;
+  athletics: Record<string, AthleticsEvent>;
+  data: Data;
+}) {
   const user = useUser();
   const regs = useRegistrations().filter((r) => r.meetId === meet.id);
+  const standings = meetStandings(meet, Object.values(athletics));
   const organiser = canManageMeet(meet, user);
   const managed = managedEvents(meet, user);
   const mine = regs.filter((r) => r.captain === user);
@@ -135,6 +153,11 @@ function View({ meet, tournaments, data }: { meet: Meet; tournaments: Record<str
 
       {managed.length > 0 && <Requests meet={meet} regs={regs.filter((r) => managed.some((e) => e.id === r.eventId))} user={user!} setError={setError} />}
 
+      {/* The house table goes above the events, because it is what a sports day is about: twenty
+          races are run and somebody hands a cup to a house. */}
+      <HouseTable standings={standings} />
+      {organiser && standings.counted > 0 && <HouseScorers standings={standings} />}
+
       <section>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Events</h2>
@@ -146,22 +169,39 @@ function View({ meet, tournaments, data }: { meet: Meet; tournaments: Record<str
         </div>
         <ul className="space-y-2">
           {meet.events.map((e) => {
-            const t = tournaments[e.tournamentId];
+            // An athletics event has no tournament behind it: it is a field of athletes, so it links
+            // to the event itself and reports its winner rather than a champion of a bracket.
+            const t = e.tournamentId ? tournaments[e.tournamentId] : undefined;
+            const track = e.athleticsId ? athletics[e.athleticsId] : undefined;
+            const trackState = track ? athleticsState(track) : null;
+            const trackWinner = trackState?.overall.find((p) => p.place === 1);
             const winner = t && champion(t, data);
             const waiting = regs.filter((r) => r.eventId === e.id && r.status === "pending").length;
+            const href = e.athleticsId ? `/athletics/${e.athleticsId}` : `/tournaments/${e.tournamentId}`;
             return (
               <li key={e.id} className="rounded-2xl border border-border bg-surface">
-                <Link href={`/tournaments/${e.tournamentId}`} className="flex items-center gap-3 p-4">
+                <Link href={href} className="flex items-center gap-3 p-4">
                   <span className={`sport-${e.sport} sport-tile grid h-12 w-12 shrink-0 place-items-center rounded-xl text-2xl`} aria-hidden>
                     {ANY_SPORT_ICON[e.sport]}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{e.name}</span>
                     <span className="block text-sm text-muted">
-                      {t ? `${t.entries.length} ${e.format === "singles" ? "players" : e.format === "doubles" ? "pairs" : "teams"} · ${PHASE[t.phase]}` : "Loading…"}
+                      {track
+                        ? `${track.athletes.length} athletes · ${
+                            track.status === "closed" ? "Result" : track.status === "live" ? "Under way" : "Not started"
+                          }`
+                        : t
+                          ? `${t.entries.length} ${e.format === "singles" ? "players" : e.format === "doubles" ? "pairs" : "teams"} · ${PHASE[t.phase]}`
+                          : "Loading…"}
                       {canManageEvent(meet, e, user) && waiting > 0 && <span className="ml-2 font-semibold text-live">{waiting} waiting</span>}
                     </span>
                     {winner && <span className="block text-sm font-semibold text-accent">🏆 {t!.entries.find((x) => x.id === winner)?.name}</span>}
+                    {trackWinner && track?.status === "closed" && (
+                      <span className="block text-sm font-semibold text-accent">
+                        🏆 {trackWinner.name} · {trackWinner.mark}
+                      </span>
+                    )}
                   </span>
                   <span className="text-muted">›</span>
                 </Link>
@@ -174,7 +214,14 @@ function View({ meet, tournaments, data }: { meet: Meet; tournaments: Record<str
                       </button>
                       <button
                         type="button"
-                        onClick={() => setError(runMeetAction(meet.id, (m, all) => ({ meet: removeMeetEvent(m, user!, e.id, all[e.tournamentId]), deleteTournament: e.tournamentId })))}
+                        onClick={() =>
+                          setError(
+                            runMeetAction(meet.id, (m, all) => ({
+                              meet: removeMeetEvent(m, user!, e.id, e.tournamentId ? all[e.tournamentId] : undefined),
+                              deleteTournament: e.tournamentId,
+                            })),
+                          )
+                        }
                         className="font-medium text-danger"
                       >
                         Remove
@@ -335,42 +382,89 @@ function Requests({ meet, regs, user, setError }: { meet: Meet; regs: Registrati
 }
 
 function AddEvent({ meet, user, onClose, setError }: { meet: Meet; user: string; onClose: () => void; setError: (e: string | null) => void }) {
-  const [sport, setSport] = useState<SportKey>("badminton");
+  const [sport, setSport] = useState<AnySport>("badminton");
   const [format, setFormat] = useState<MatchFormat>("singles");
   const [name, setName] = useState("");
-  const formats = SPORT_LIST.find((s) => s.key === sport)!.formats;
+  const [preset, setPreset] = useState("100m");
+  const rally = SPORT_LIST.find((s) => s.key === sport);
+  const formats = rally?.formats ?? [];
+  const athleticsEvent = sport === "athletics";
   return (
     <Sheet title="Add an event" onClose={onClose}>
       <div className="space-y-3">
+        {/* Every sport the app scores, not only the rally ones: this sheet offered three while the
+            create-meet form already offered all six, so a meet could never gain a kabaddi or a
+            cricket event after it was made. */}
         <div className="grid grid-cols-3 gap-2">
-          {SPORT_LIST.map((s) => (
+          {ALL_SPORTS.map((key) => (
             <button
-              key={s.key}
+              key={key}
               type="button"
               onClick={() => {
-                setSport(s.key);
-                if (!s.formats.includes(format)) setFormat(s.formats[0]);
+                setSport(key);
+                const next = SPORT_LIST.find((s) => s.key === key);
+                if (next && !next.formats.includes(format)) setFormat(next.formats[0]);
+                if (!next) setFormat("team");
               }}
-              className={`rounded-xl border py-2 text-sm ${sport === s.key ? "opt-on font-semibold" : "border-border"}`}
+              className={`rounded-xl border py-2 text-sm ${sport === key ? "opt-on font-semibold" : "border-border"}`}
             >
-              {SPORT_ICON[s.key]} {s.name}
+              {ANY_SPORT_ICON[key]} {ANY_SPORT_LABEL[key]}
             </button>
           ))}
         </div>
-        <div className="flex gap-2">
-          {formats.map((f) => (
-            <button key={f} type="button" onClick={() => setFormat(f)} className={`flex-1 rounded-lg border py-2 text-sm ${format === f ? "opt-on font-semibold" : "border-border"}`}>
-              {FORMAT_LABELS[f]}
-            </button>
-          ))}
-        </div>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional), e.g. Women's singles" aria-label="Event name" />
+        {formats.length > 1 && (
+          <div className="flex gap-2">
+            {formats.map((f) => (
+              <button key={f} type="button" onClick={() => setFormat(f)} className={`flex-1 rounded-lg border py-2 text-sm ${format === f ? "opt-on font-semibold" : "border-border"}`}>
+                {FORMAT_LABELS[f]}
+              </button>
+            ))}
+          </div>
+        )}
+        {athleticsEvent && (
+          <div>
+            <p className="text-xs font-semibold">Which event</p>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {EVENT_PRESETS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => {
+                    setPreset(p.key);
+                    // The name is what appears on the meet, and a sports day runs the same event
+                    // for several age groups, so it is prefilled and then edited.
+                    if (!name.trim()) setName(p.name);
+                  }}
+                  data-testid={`meet-event-${p.key}`}
+                  className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                    preset === p.key ? "opt-on" : "border-border"
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={athleticsEvent ? "Name, e.g. Under-16 Girls' 100m" : "Name (optional), e.g. Women's singles"}
+          aria-label="Event name"
+          data-testid="meet-event-name"
+        />
         <button
           type="button"
           onClick={() => {
             const err = runMeetAction(meet.id, (m) => {
-              const r = addMeetEvent(m, user, { sport, format, name, template: format === "team" && sport !== "volleyball" ? "team_championship" : "championship" });
-              return { meet: r.meet, newTournament: r.tournament };
+              const r = addMeetEvent(m, user, {
+                sport,
+                format,
+                name,
+                athleticsPreset: athleticsEvent ? preset : undefined,
+                template: format === "team" && sport !== "volleyball" ? "team_championship" : "championship",
+              });
+              return { meet: r.meet, newTournament: r.tournament, newAthletics: r.athletics };
             });
             setError(err);
             if (!err) onClose();
@@ -415,7 +509,8 @@ function AdminsSheet({ meet, event, user, onClose }: { meet: Meet; event: MeetEv
         type="button"
         onClick={() => {
           const err = runMeetAction(meet.id, (m, all) => {
-            const t = all[event.tournamentId];
+            // Athletics events have no tournament, so their admins are the meet event's alone.
+            const t = event.tournamentId ? all[event.tournamentId] : undefined;
             if (!t) throw new MutationError("This event's tournament hasn't loaded yet.");
             return setEventAdmins(m, user, event.id, admins, t);
           });
@@ -435,9 +530,10 @@ function SettingsSheet({ meet, user, onClose }: { meet: Meet; user: string; onCl
   const [formUrl, setFormUrl] = useState(meet.registration.formUrl ?? "");
   const [info, setInfo] = useState(meet.registration.info ?? "");
   const [city, setCity] = useState(meet.city);
+  const [points, setPoints] = useState(describePlacePoints(meet.scoring?.placePoints ?? DEFAULT_PLACE_POINTS));
   const [error, setError] = useState<string | null>(null);
   return (
-    <Sheet title="Registration settings" onClose={onClose}>
+    <Sheet title="Meet settings" onClose={onClose}>
       <div className="space-y-3">
         <label className="flex items-center gap-2 font-medium">
           <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />
@@ -455,11 +551,31 @@ function SettingsSheet({ meet, user, onClose }: { meet: Meet; user: string; onCl
           <span className="mb-1 block text-sm font-medium">City</span>
           <input value={city} onChange={(e) => setCity(e.target.value)} />
         </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">House points</span>
+          <input
+            value={points}
+            onChange={(e) => setPoints(e.target.value)}
+            placeholder="5-3-1"
+            data-testid="place-points"
+            className="tabular-nums"
+          />
+          <span className="mt-1 block text-xs text-muted">
+            What first, second, third and so on are worth in the athletics events. 5-3-1 is usual.
+          </span>
+        </label>
         {error && <p className="text-sm text-danger">{error}</p>}
         <button
           type="button"
           onClick={() => {
-            const err = updateMeet(meet.id, (m) => changeMeet(m, user, { city, registration: { open, formUrl, info } }));
+            const scale = parsePlacePoints(points);
+            if (!scale) {
+              setError("Write the house points as numbers, highest first, like 5-3-1.");
+              return;
+            }
+            const err = updateMeet(meet.id, (m) =>
+              setMeetScoring(changeMeet(m, user, { city, registration: { open, formUrl, info } }), user, scale),
+            );
             setError(err);
             if (!err) onClose();
           }}

@@ -194,7 +194,7 @@ export function meetReport(meet: Meet, tournaments: Record<string, Tournament>, 
   let body = h.title(meet.name, [[meet.venue, meet.city].filter(Boolean).join(", "), meet.startDate].filter(Boolean).join(" · "));
   const lines: string[] = [];
   for (const e of events) {
-    const t = tournaments[e.tournamentId];
+    const t = e.tournamentId ? tournaments[e.tournamentId] : undefined;
     const mine = regs.filter((r) => r.eventId === e.id);
     const count = (st: Registration["status"]) => mine.filter((r) => r.status === st).length;
     const s = t ? summarise(t, data) : null;

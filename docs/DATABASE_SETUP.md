@@ -178,10 +178,18 @@ Left sidebar → **Project Settings** (gear icon at the bottom) → **API** or *
 - **Your computer**: create a file `.env.local` in the project folder with the same two lines
   (`NAME=value`), then restart `npm run dev`.
 
-- **Or in the repository** (what this project does now): the file `.env.production` holds the Project URL
-  and the publishable key, and every Vercel build uses it, with no Vercel settings needed. Both values are
-  public by design. Variables set in Vercel take precedence over the file. Note that `npm run build` on a
-  computer then also connects to the live database; `npm run dev` stays in prototype mode.
+- **In Vercel** (what this project does now): the Project URL and the publishable key are set as
+  production environment variables on the Vercel project. Both are public by design — the publishable
+  key ships in every visitor's browser, and the database's permission rules are what protect the data.
+
+  They used to live in a committed `.env.production` instead, which is a trap worth knowing about:
+  `next build` reads that file automatically whenever `NODE_ENV` is production, so a build run on a
+  laptop or in a test harness silently connected to the **live** database. That happened once. With
+  the values in Vercel, a local `npm run build` has no database configured and falls back to
+  prototype mode, which is the safe default.
+
+  To point a local build at a real database on purpose, put the two values in `.env.local`, which is
+  not committed.
 
 Never use the `service_role` / secret key in the app or in any file.
 

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Glyph } from "@/components/Glyph";
 import { useState, useSyncExternalStore } from "react";
 import { ScoreCard } from "@/components/cards/ScoreCard";
 import { TeamScoreCard } from "@/components/cards/TeamScoreCard";
@@ -253,17 +254,31 @@ export function MatchList() {
         </Section>
       )}
 
+      {/*
+        Three gradient tiles used to be the loudest thing on this page, shouting over the live score
+        a viewer actually came for. They are actions, not content: now one surface each with a
+        tinted glyph, and the only gradient left is the brand's, on the primary action.
+      */}
       <div className="grid grid-cols-3 gap-2">
-        {[
-          ["/matches/new", "＋", "Match", "badminton"],
-          ["/tournaments/new", "🏆", "Tournament", "table_tennis"],
-          ["/meets/new", "🏅", "Sports meet", "volleyball"],
-        ].map(([href, icon, label, tone]) => (
-          <Link key={href} href={href} className={`sport-${tone} sport-tile rounded-2xl px-2 py-3 text-center shadow-sm active:scale-[0.98]`}>
-            <span className="block text-2xl" aria-hidden>
-              {icon}
+        {(
+          [
+            ["/matches/new", "match", "Match", "Score a game", true],
+            ["/tournaments/new", "trophy", "Tournament", "Run a bracket", false],
+            ["/meets/new", "medal", "Sports meet", "A whole day", false],
+          ] as const
+        ).map(([href, glyph, label, hint, primary]) => (
+          <Link key={href} href={href} className="tile" data-testid={`new-${glyph}`}>
+            <span
+              className={`tile-glyph ${primary ? "tile-glyph-primary" : ""}`}
+              style={primary ? undefined : { ["--tile-tint" as string]: "var(--side-a)" }}
+              aria-hidden
+            >
+              <Glyph name={glyph} />
             </span>
-            <span className="mt-1 block text-xs font-semibold">+ {label}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">{label}</span>
+              <span className="block truncate text-[11px] text-muted">{hint}</span>
+            </span>
           </Link>
         ))}
       </div>
@@ -282,13 +297,16 @@ export function MatchList() {
 
       <Link
         href="/search"
-        className="flex items-center justify-between rounded-2xl border border-border bg-surface px-4 py-3 text-sm"
+        className="card flex items-center justify-between px-4 py-3 text-sm"
+        data-testid="find-link"
       >
-        <span>
-          <span className="font-semibold">Find a match, player or team</span>
+        <span className="min-w-0">
+          <span className="block font-semibold">Find a match, player or team</span>
           <span className="block text-xs text-muted">Browse by sport, or search by name</span>
         </span>
-        <span aria-hidden>🔍</span>
+        <span className="tile-glyph shrink-0" style={{ ["--tile-tint" as string]: "var(--muted)" }} aria-hidden>
+          <Glyph name="search" />
+        </span>
       </Link>
 
       <Section title="Near you" action={city ? <CityPicker city={city} setCity={setCity} cities={knownCities(meets, tournaments)} /> : undefined}>

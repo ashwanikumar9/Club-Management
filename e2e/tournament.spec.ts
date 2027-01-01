@@ -12,7 +12,7 @@ test("create a knockout tournament and add entries", async ({ page }) => {
   await page.goto("/");
   await signIn(page);
 
-  await page.getByText("+ Tournament").click();
+  await page.getByTestId("new-trophy").click();
   await page.getByRole("button", { name: /badminton/i }).first().click({ force: true });
   await page.getByRole("button", { name: /club night/i }).first().click({ force: true });
   await shot(page, "template-chosen");

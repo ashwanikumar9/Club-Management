@@ -8,7 +8,16 @@ export interface MeetEvent {
   sport: AnySport;
   format: MatchFormat;
   name: string;
-  tournamentId: string;
+  /**
+   * The tournament this event is played as — for every sport but athletics.
+   *
+   * Optional because athletics does not fit: a 100 metres is a field of athletes ranked against the
+   * clock, not a bracket of fixtures between two sides, so it is an athletics event rather than a
+   * tournament. Exactly one of these two is set.
+   */
+  tournamentId?: string;
+  /** The athletics event this is, when the sport is athletics. */
+  athleticsId?: string;
   /** People who run this event like the organiser (approve its registrations, manage its tournament). */
   admins: string[];
   /** Organiser's form for this event (player details, fees); falls back to the meet's form. */
@@ -32,6 +41,14 @@ export interface Meet {
     /** Fees, deadline, rules: shown to teams on the registration page. */
     info?: string;
   };
+  /**
+   * How placings become team points.
+   *
+   * A school sports day is not won by an individual; it is won by a house. `placePoints[0]` is what
+   * first place is worth, `[1]` second, and so on, so 5-3-1 is `[5, 3, 1]`. Without this a meet is
+   * only a list of races, which is the thing it most obviously should not be.
+   */
+  scoring?: { placePoints: number[] };
   /** Kept empty: write access to the meet itself is the organiser's (database rules read this field). */
   scorers: string[];
   createdAt: string;
@@ -65,3 +82,12 @@ export interface Registration {
   createdAt: string;
   version: number;
 }
+
+/**
+ * The tournaments behind a meet's events.
+ *
+ * Athletics events have none, so every reader that maps events to tournaments has to skip them.
+ * This exists so they all skip them the same way rather than each remembering to.
+ */
+export const eventTournamentIds = (meet: { events: MeetEvent[] }): string[] =>
+  meet.events.map((e) => e.tournamentId).filter((id): id is string => !!id);

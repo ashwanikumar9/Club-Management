@@ -1,3 +1,4 @@
+import { eventTournamentIds } from "./meet/types";
 import { canManageEvent } from "./meet/meet";
 import type { Meet, Registration } from "./meet/types";
 import { canManageTournament } from "./tournament/access";
@@ -19,7 +20,7 @@ export function eventStatus(item: EventItem, tournaments: Record<string, Tournam
     if (item.t.phase === "setup") return item.t.startDate && item.t.startDate <= on ? "live" : "upcoming";
     return "live";
   }
-  const parts = item.meet.events.map((e) => tournaments[e.tournamentId]).filter(Boolean);
+  const parts = eventTournamentIds(item.meet).map((id) => tournaments[id]).filter(Boolean);
   if (parts.length > 0 && parts.every((t) => t.phase === "complete")) return "finished";
   if (item.meet.endDate && item.meet.endDate < on) return "finished";
   if (parts.some((t) => t.phase === "groups" || t.phase === "knockout")) return "live";
@@ -60,7 +61,7 @@ export function yourEvents(
   const involvedIn = (t: Tournament) => canManageTournament(t, user) || (!!user && t.scorers.includes(user)) || plays(t);
   const items: EventItem[] = [];
   for (const meet of Object.values(meets)) {
-    const parts = meet.events.map((e) => tournaments[e.tournamentId]).filter(Boolean);
+    const parts = eventTournamentIds(meet).map((id) => tournaments[id]).filter(Boolean);
     const mine =
       meet.organiser === user ||
       meet.events.some((e) => canManageEvent(meet, e, user)) ||

@@ -1086,7 +1086,18 @@ export const updateMeet = (id: string, mutate: (m: Meet) => Meet) => meets.updat
 /** Changes a meet together with one event's tournament (e.g. its admins), or adds / removes an event. */
 export function runMeetAction(
   id: string,
-  action: (m: Meet, all: Collection<Tournament>) => { meet: Meet; tournament?: Tournament; newTournament?: Tournament; deleteTournament?: string },
+  action: (
+    m: Meet,
+    all: Collection<Tournament>,
+  ) => {
+    meet: Meet;
+    tournament?: Tournament;
+    newTournament?: Tournament;
+    deleteTournament?: string;
+    /** An athletics event created alongside the meet event, for an athletics event. */
+    newAthletics?: AthleticsEvent;
+    deleteAthletics?: string;
+  },
 ): string | null {
   let result: ReturnType<typeof action> | null = null;
   return meets.update(
@@ -1100,6 +1111,8 @@ export function runMeetAction(
       if (result.newTournament) void tournaments.saveMany([result.newTournament]);
       if (result.tournament) tournaments.update(result.tournament.id, () => result!.tournament!);
       if (result.deleteTournament) tournaments.remove(result.deleteTournament);
+      if (result.newAthletics) void athletics.saveMany([result.newAthletics]);
+      if (result.deleteAthletics) athletics.remove(result.deleteAthletics);
     },
   );
 }
