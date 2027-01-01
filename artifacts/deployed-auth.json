@@ -1,0 +1,15 @@
+{
+  "cookies": [
+    {
+      "name": "_vercel_jwt",
+      "value": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJjbHViLW1hbmFnZW1lbnQtNTdoYmtmdmZiLWNsdWItbWFuYWdlbWVudDIudmVyY2VsLmFwcCIsInN1YiI6InByb3RlY3Rpb24tYnlwYXNzLXVybCIsImV4cCI6MTc5ODg1OTk3MCwiYnlwYXNzIjoiTHhPR05hNUVmTzZjZUkxckZBMDRuektJODNhU2l3UnoiLCJpYXQiOjE3OTg3Nzg0Nzh9.MzV9O9ZV9hFmcgnSbqlkEp5NwUHlMrlq7JSjdl9cdkQ",
+      "domain": "club-management-57hbkfvfb-club-management2.vercel.app",
+      "path": "/",
+      "expires": 1799383278.505943,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": []
+}

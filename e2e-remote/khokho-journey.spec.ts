@@ -135,7 +135,11 @@ test("a spectator with no account sees the finished match", async ({ page, brows
   // result actually looks like, and it only works if the row is readable by an anonymous reader.
   const guest = await browser.newContext();
   const guestPage = await guest.newPage();
-  await guestPage.goto(`http://localhost:3125/khokho/${id}`);
+  // The base URL rather than a hardcoded localhost: a new context does not inherit baseURL, and
+  // hardcoding it meant this test quietly checked whatever was running locally even when the run
+  // was pointed at a deployment.
+  const base = test.info().project.use.baseURL ?? "http://localhost:3125";
+  await guestPage.goto(`${base}/khokho/${id}`);
   await expect(guestPage.getByTestId("score-A")).toHaveText("1");
   await expect(guestPage.getByTestId("khokho-status")).toHaveText(/final/i);
   await guestPage.getByTestId("tab-commentary").click();

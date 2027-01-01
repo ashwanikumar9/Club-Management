@@ -127,7 +127,11 @@ test("a spectator with no account sees the finished football match", async ({ pa
 
   const guest = await browser.newContext();
   const guestPage = await guest.newPage();
-  await guestPage.goto(`http://localhost:3125/football/${id}`);
+  // The base URL rather than a hardcoded localhost: a new context does not inherit baseURL, and
+  // hardcoding it meant this test quietly checked whatever was running locally even when the run
+  // was pointed at a deployment.
+  const base = test.info().project.use.baseURL ?? "http://localhost:3125";
+  await guestPage.goto(`${base}/football/${id}`);
   await expect(guestPage.getByTestId("football-result")).toHaveText("1–0");
   // A finished match opens on the summary; commentary is one tab away, for a guest too.
   await guestPage.getByTestId("tab-commentary").click();
