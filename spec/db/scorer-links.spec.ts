@@ -12,16 +12,21 @@ const STRANGER = "+919000000099";
 const CODE = "k7mwq2x9abcdefgh";
 
 let t: TestDb;
-beforeAll(async () => { t = await freshDb(); }, 120_000);
+/** What records call each of them. The numbers above are only ever used to sign in. */
+const id: Record<string, string> = {};
+beforeAll(async () => {
+  t = await freshDb();
+  for (const who of [ORGANISER, VOLUNTEER, STRANGER]) id[who] = await t.person(who);
+}, 120_000);
 afterAll(async () => { await t?.close(); });
 
 const add = async (collection: string, extra: object = {}) => {
   await t.signIn(ORGANISER);
   await t.db.query("insert into public.documents (collection, id, data, version) values ($1, 'm1', $2, 3)", [
     collection,
-    JSON.stringify({ id: "m1", version: 3, organiser: ORGANISER, scorers: [], status: "live", ...extra }),
+    JSON.stringify({ id: "m1", version: 3, organiser: id[ORGANISER], scorers: [], status: "live", ...extra }),
   ]);
-  await t.db.query("insert into public.scorer_links (collection, doc_id, code, created_by) values ($1, 'm1', $2, $3)", [collection, CODE, ORGANISER]);
+  await t.db.query("insert into public.scorer_links (collection, doc_id, code, created_by) values ($1, 'm1', $2, $3)", [collection, CODE, id[ORGANISER]]);
 };
 const join = (collection: string, code = CODE, id = "m1") =>
   t.db.query<{ join_scoring: number }>("select public.join_scoring($1, $2, $3)", [collection, id, code]);
@@ -42,7 +47,7 @@ describe("joining", () => {
     const row = await read(collection);
     expect(row.version).toBe(4);
     expect(row.data.version).toBe(4);
-    expect(row.data.scorers).toEqual([expect.objectContaining({ user: VOLUNTEER, addedBy: ORGANISER })]);
+    expect(row.data.scorers).toEqual([expect.objectContaining({ user: id[VOLUNTEER], addedBy: id[ORGANISER] })]);
     const wrote = await t.db.query("update public.documents set version = 5 where collection = $1 returning id", [collection]);
     expect(wrote.rows).toHaveLength(1);
   });
@@ -51,7 +56,7 @@ describe("joining", () => {
     await add(collection);
     await t.signIn(VOLUNTEER);
     await join(collection);
-    expect((await read(collection)).data.scorers).toEqual([VOLUNTEER]);
+    expect((await read(collection)).data.scorers).toEqual([id[VOLUNTEER]]);
   });
 
   it("does nothing the second time, or for the organiser", async () => {
@@ -109,7 +114,7 @@ describe("the code", () => {
     await t.asOwner(async () => { await t.db.exec("delete from public.scorer_links"); });
     await t.signIn(STRANGER);
     await expect(
-      t.db.query("insert into public.scorer_links (collection, doc_id, code, created_by) values ('matches', 'm1', 'mycodemycodemycode', $1)", [STRANGER]),
+      t.db.query("insert into public.scorer_links (collection, doc_id, code, created_by) values ('matches', 'm1', 'mycodemycodemycode', $1)", [id[STRANGER]]),
     ).rejects.toThrow(/row-level security/);
   });
 

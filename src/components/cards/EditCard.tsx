@@ -5,10 +5,10 @@ import { useState } from "react";
 import { ALL_SPORTS, SPORT_LABEL, type AnySport } from "@/lib/sports";
 import { IdentityForm } from "@/components/IdentityForm";
 import { Sheet } from "@/components/Sheet";
-import { addContact, PROFILE_FIELDS, updateCard, type PlayerCard, type SportProfile } from "@/lib/players/cards";
+import { addContact, cleanBirthYear, PROFILE_FIELDS, updateCard, type PlayerCard, type SportProfile } from "@/lib/players/cards";
 import { MutationError } from "@/lib/rally/mutations";
 
-import { addPlayerContact, updatePlayerCard, usePlayerContacts, useUser } from "@/lib/store";
+import { addPlayerContact, saveBirthYear, updatePlayerCard, useBirthYears, usePlayerContacts, useUser } from "@/lib/store";
 
 /**
  * Edits the profile part of a card: name, year of birth, club, sports and the playing style in each. The
@@ -18,7 +18,9 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
   const user = useUser()!;
   const contacts = usePlayerContacts();
   const [name, setName] = useState(card.name);
-  const [birthYear, setBirthYear] = useState(card.birthYear ? String(card.birthYear) : "");
+  const savedYear = useBirthYears()[card.id] ?? null;
+  const [typedYear, setBirthYear] = useState<string | null>(null);
+  const birthYear = typedYear ?? (savedYear ? String(savedYear) : "");
   const [club, setClub] = useState(card.club ?? "");
   const [sports, setSports] = useState<AnySport[]>(card.sports);
   const [profiles, setProfiles] = useState<Partial<Record<AnySport, SportProfile>>>(() => {
@@ -38,10 +40,18 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
     setProfiles({ ...profiles, [sport]: { ...profiles[sport], [key]: value || undefined } });
   }
 
-  function save() {
+  async function save() {
+    try {
+      const next = birthYear.trim() ? cleanBirthYear(year) : null;
+      const failed = next === savedYear ? null : await saveBirthYear(card.id, next);
+      if (failed) return setError(failed);
+    } catch (e) {
+      if (e instanceof MutationError) return setError(e.message);
+      throw e;
+    }
     const kept = Object.fromEntries(sports.map((s) => [s, profiles[s] ?? {}]));
     const err = updatePlayerCard(card.id, (c) =>
-      updateCard(c, contacts, user, { name, club, sports, hidden, birthYear: birthYear.trim() ? year : null, profiles: kept, hand: null }),
+      updateCard(c, contacts, user, { name, club, sports, hidden, profiles: kept, hand: null }),
     );
     setError(err);
     if (!err) onClose();
@@ -64,7 +74,7 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
               inputMode="numeric"
               aria-label="Year of birth"
             />
-            <span className="mt-1 block text-xs text-muted">{age !== null && age > 0 ? `Shows as age ${age}` : "Optional. Shows your age"}</span>
+            <span className="mt-1 block text-xs text-muted">{age !== null && age > 0 ? `Age ${age}. ` : "Optional. "}Only {mine ? "you and whoever made the card" : "you and the player"} can see it.</span>
           </label>
           <label className="block">
             <span className="mb-1 block text-sm font-medium">Club / team</span>
@@ -137,9 +147,6 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
             {own.map((c) => (
               <li key={c.contact}>{c.contact}</li>
             ))}
-            {card.contactHints.length > own.length && (
-              <li className="text-muted">{card.contactHints.length - own.length} more added by someone else</li>
-            )}
           </ul>
           <div className="mt-2">
             <IdentityForm
@@ -147,8 +154,8 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
               allowUsername={false}
               onSubmit={(key) => {
                 try {
-                  const r = addContact(card, contacts, user, key);
-                  return addPlayerContact(r.row, r.card);
+                  addPlayerContact(addContact(card, contacts, user, key));
+                  return null;
                 } catch (e) {
                   if (e instanceof MutationError) return e.message;
                   throw e;
@@ -162,7 +169,7 @@ export function EditCard({ card, mine, onClose }: { card: PlayerCard; mine: bool
           <button type="button" onClick={onClose} className="rounded-xl border border-border py-2.5 text-sm">
             Cancel
           </button>
-          <button type="button" onClick={save} className="btn-grad rounded-xl py-2.5 text-sm font-semibold">
+          <button type="button" onClick={() => void save()} className="btn-grad rounded-xl py-2.5 text-sm font-semibold">
             Save
           </button>
         </div>

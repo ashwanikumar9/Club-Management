@@ -1,11 +1,12 @@
 "use client";
 
 import { Glyph } from "@/components/Glyph";
-import { useEffect, useState } from "react";
-import { IDENTITY_ICON, identityKind } from "@/lib/identity";
+import { useState } from "react";
+import { useInvitedAs, useNames } from "@/lib/directory";
 import { addScorer, handOverScoring, isOrganiser, oneScorerAtATime, removeScorer, scorersOf, type Scorable } from "@/lib/match/access";
-import { scorerCode, type ScoredCollection } from "@/lib/store";
-import { IdentityForm } from "./IdentityForm";
+import type { ScoredCollection } from "@/lib/store";
+import { PersonForm } from "./People";
+import { useLinkCode } from "./useLinkCode";
 
 /** Applies a change to the match on screen; returns a message when it is refused. */
 export type Change = (mutation: <T extends Scorable>(m: T) => T) => string | null;
@@ -29,12 +30,14 @@ export function ScorersPanel({
   bare?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const name = useNames();
+  const invitedAs = useInvitedAs();
   const organiser = isOrganiser(match, user);
   const turns = oneScorerAtATime(match);
   const inControl = turns && match.activeScorer === user;
   const people = [
     { user: match.organiser, note: "Organiser" },
-    ...scorersOf(match).map((s) => ({ user: s.user, note: s.addedBy ? `Added by ${s.addedBy === user ? "you" : s.addedBy}` : "Scorer" })),
+    ...scorersOf(match).map((s) => ({ user: s.user, note: s.addedBy ? `Added by ${name(s.addedBy)}` : "Scorer" })),
   ];
   const run: Change = (mutation) => {
     const message = change(mutation);
@@ -56,15 +59,17 @@ export function ScorersPanel({
       <ul className="mt-3 divide-y divide-border">
         {people.map((p) => {
           const active = match.activeScorer === p.user;
+          const label = name.plain(p.user);
+          const hint = invitedAs(p.user);
           return (
             <li key={p.user} className="flex items-center gap-2 py-2 text-sm">
-              <Glyph name={IDENTITY_ICON[identityKind(p.user)]} className="h-4 w-4 shrink-0 text-muted" />
+              <Glyph name="people" className="h-4 w-4 shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">
-                  {p.user}
+                  {label}
                   {p.user === user && <span className="font-normal text-muted"> (you)</span>}
                 </div>
-                <div className="text-xs text-muted">{p.note}</div>
+                <div className="text-xs text-muted">{hint && !label.includes(hint) ? `${p.note} · ${hint}` : p.note}</div>
               </div>
               {active && (
                 <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">Scoring now</span>
@@ -81,7 +86,7 @@ export function ScorersPanel({
               {organiser && p.user !== match.organiser && (
                 <button
                   type="button"
-                  aria-label={`Remove ${p.user}`}
+                  aria-label={`Remove ${label}`}
                   onClick={() => run((m) => removeScorer(m, user, p.user))}
                   className="shrink-0 rounded px-1.5 text-danger"
                 >
@@ -96,7 +101,7 @@ export function ScorersPanel({
       {match.status !== "closed" && (
         <div className="mt-3">
           <p className="mb-1.5 text-sm font-medium">Give someone scoring access</p>
-          <IdentityForm submitLabel="Add" onSubmit={(key) => change((m) => addScorer(m, user, key))} />
+          <PersonForm onPerson={(id) => change((m) => addScorer(m, user, id))} />
         </div>
       )}
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}
@@ -111,28 +116,7 @@ export function ScorersPanel({
  */
 function ScorerLink({ id, collection, user, organiser }: { id: string; collection: ScoredCollection; user: string; organiser: boolean }) {
   const [copied, setCopied] = useState(false);
-  const [code, setCode] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let here = true;
-    scorerCode(collection, id, user)
-      .then((c) => here && setCode(c))
-      .catch(() => here && setFailed(true));
-    return () => {
-      here = false;
-    };
-  }, [collection, id, user]);
-
-  const onRotate = () => {
-    scorerCode(collection, id, user, true)
-      .then((c) => {
-        setCode(c);
-        setFailed(false);
-      })
-      .catch(() => setFailed(true));
-  };
-  const url = code && typeof window !== "undefined" ? `${window.location.origin}/${collection}/${id}/join/${code}` : "";
+  const { url, failed, renew } = useLinkCode(collection, id, user);
 
   const copy = async () => {
     try {
@@ -157,7 +141,7 @@ function ScorerLink({ id, collection, user, organiser }: { id: string; collectio
         </p>
       ) : (
         <p className="mt-2 rounded-lg bg-surface p-2 text-xs text-muted">
-          {failed ? "The link needs a connection. Add people by mobile number below, or try again when there is signal." : "Making the link…"}
+          {failed ? "The link needs a connection. Try again when there is signal." : "Making the link…"}
         </p>
       )}
       <div className="mt-2 flex gap-2">
@@ -165,7 +149,7 @@ function ScorerLink({ id, collection, user, organiser }: { id: string; collectio
           {copied ? "Copied" : "Copy link"}
         </button>
         {organiser && (
-          <button type="button" onClick={onRotate} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold">
+          <button type="button" onClick={renew} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold">
             New link
           </button>
         )}

@@ -132,3 +132,56 @@ test("nobody signed out can read a scoring code or use the join function", async
   const join = await page.request.post(`${url}/rest/v1/rpc/join_scoring`, { headers, data: { col: "matches", doc_id: "nothing-here", invite_code: "notarealcode" } });
   expect(join.ok()).toBe(false);
 });
+
+/** What the database hands out to anybody, which is more than any page shows. */
+test("no record holds a number, an email or a private detail, and neither does any page", async ({ page }) => {
+  let key = "";
+  let url = "";
+  page.on("request", (r) => {
+    if (r.url().includes(".supabase.co/rest/v1/")) {
+      url ||= new URL(r.url()).origin;
+      key ||= r.headers()["apikey"] ?? "";
+    }
+  });
+  await page.goto("/");
+  await expect.poll(() => !!key && !!url).toBe(true);
+  const headers = { apikey: key };
+  const records = (await (await page.request.get(`${url}/rest/v1/documents?select=collection,id,data`, { headers })).json()) as { collection: string; id: string; data: object }[];
+  expect(records.length).toBeGreaterThan(0);
+  const contact = String.raw`(\+\d{8,15}|[^"@ ]+@[^"@ ]+)`;
+  const who = "organiser|user|by|addedBy|createdBy|undoneBy|deletedBy|closedBy|decidedBy|editedBy|activeScorer|from|to|captain";
+  const leak = new RegExp(String.raw`"(${who})":"${contact}"|"(scorers|admins)":\[[^\]]*"${contact}"|"(contact|contactHints|birthYear|inviteCode|scorerCode)":`);
+  // Ids only, so that a failure does not print what it is complaining about.
+  expect(records.filter((r) => leak.test(JSON.stringify(r.data))).map((r) => `${r.collection}/${r.id}`)).toEqual([]);
+
+  const base: Record<string, string> = { meets: "meets", tournaments: "tournaments", ties: "ties", teams: "teams", players: "players" };
+  for (const r of records) {
+    const path = `/${base[r.collection] ?? r.collection}/${r.id}`;
+    for (const at of r.collection === "matches" ? [path, `${path}/edit`] : [path]) {
+      await page.goto(at);
+      await expect(page.locator("main")).not.toContainText(/^Loading…$/);
+      const text = await page.locator("main").innerText();
+      expect(/\+\d{8,15}|\bu_[a-z0-9]{12}\b|(organiser|admins?)[^\n]{0,12}\S+@\S+\.[a-z]{2,}/i.test(text), at).toBe(false);
+    }
+  }
+});
+
+test("nobody signed out can look a person up, or read who is behind a username", async ({ page }) => {
+  let key = "";
+  let url = "";
+  page.on("request", (r) => {
+    if (r.url().includes(".supabase.co/rest/v1/")) {
+      url ||= new URL(r.url()).origin;
+      key ||= r.headers()["apikey"] ?? "";
+    }
+  });
+  await page.goto("/");
+  await expect.poll(() => !!key && !!url).toBe(true);
+  const headers = { apikey: key, "Content-Type": "application/json" };
+  // Refused before they look at anything, so none of these can change a record.
+  for (const [name, data] of [["ensure_me", {}], ["set_username", { wanted: "nobody" }], ["find_person", { key: "+910000000000" }], ["find_player", { contact_key: "+910000000000" }]] as const) {
+    expect((await page.request.post(`${url}/rest/v1/rpc/${name}`, { headers, data })).ok(), name).toBe(false);
+  }
+  const names = (await (await page.request.get(`${url}/rest/v1/profiles?select=*`, { headers })).json()) as object[];
+  expect(JSON.stringify(names)).not.toMatch(/@|\+\d{8}/);
+});

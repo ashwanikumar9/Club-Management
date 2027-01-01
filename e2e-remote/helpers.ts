@@ -29,6 +29,33 @@ export async function signInForReal(page: Page, email: string) {
   );
 }
 
+/** A token for asking the database things the way the app would for this person. */
+export async function tokenFor(page: Page, email: string) {
+  const res = await page.request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+    data: { email, password: PASSWORD },
+  });
+  return (await res.json()).access_token as string;
+}
+
+/** Calls a database function as somebody, or as a visitor without a token. */
+export async function rpc(page: Page, name: string, args: object, token?: string) {
+  return page.request.post(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    data: args,
+  });
+}
+
+/** What records call the person who signs in with this address, and the name everybody sees. */
+export async function personOf(page: Page, email: string): Promise<{ id: string; username: string; token: string }> {
+  const token = await tokenFor(page, email);
+  const [me] = (await (await rpc(page, "ensure_me", {}, token)).json()) as { person: string; handle: string }[];
+  return { id: me.person, username: me.handle, token };
+}
+
+/** The app knows who is holding the phone. Until it has been told once, going offline leaves it signed out. */
+export const recognised = (page: Page) => expect(page.getByRole("button", { name: /^signed in as @/i })).toBeVisible({ timeout: 20_000 });
+
 export function shotter(prefix: string) {
   let n = 0;
   return async (page: Page, name: string) => {

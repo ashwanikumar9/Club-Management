@@ -27,14 +27,11 @@ export interface Team {
   /** Player card of the captain. */
   captainCardId?: string;
   players: TeamMember[];
-  /** Secret part of the invite link; anyone with the link can join after signing in. */
-  inviteCode: string;
   createdAt: string;
   version: number;
 }
 
 const now = () => new Date().toISOString();
-const code = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
 
 export function createTeam(input: { name: string; sport: AnySport; city: string; by: string }, existing: Team[]): Team {
   const name = input.name.trim();
@@ -43,7 +40,7 @@ export function createTeam(input: { name: string; sport: AnySport; city: string;
   const city = input.city.trim();
   const clash = existing.find((t) => t.sport === input.sport && t.name.toLowerCase() === name.toLowerCase() && t.city.toLowerCase() === city.toLowerCase());
   if (clash) throw new MutationError(`There is already a ${SPORT_LABEL[input.sport].toLowerCase()} team called ${clash.name}${city ? ` in ${city}` : ""}. Pick that team or use another name.`);
-  return { id: newId(), name, sport: input.sport, city, organiser: input.by, scorers: [], players: [], inviteCode: code(), createdAt: now(), version: 0 };
+  return { id: newId(), name, sport: input.sport, city, organiser: input.by, scorers: [], players: [], createdAt: now(), version: 0 };
 }
 
 export function canManageTeam(team: Pick<Team, "organiser" | "scorers">, user: string | null): boolean {
@@ -65,9 +62,11 @@ export function addMembers(team: Team, by: string, members: { cardId: string; na
   return { ...team, players };
 }
 
-/** A signed-in player joins through the invite link (no approval needed). */
-export function joinTeam(team: Team, codeGiven: string, member: { cardId: string; name: string }): Team {
-  if (codeGiven !== team.inviteCode) throw new MutationError("This invite link is no longer valid. Ask the captain for a new one.");
+/**
+ * A signed-in player joins through the invite link (no approval needed), once its code has been checked. The
+ * code is not part of the team: teams are public (see linkCode).
+ */
+export function joinTeam(team: Team, member: { cardId: string; name: string }): Team {
   if (team.players.some((p) => p.cardId === member.cardId)) return team;
   return { ...team, players: [...team.players, { cardId: member.cardId, name: member.name.trim(), joinedAt: now() }] };
 }
@@ -97,12 +96,6 @@ export function renameTeam(team: Team, by: string, name: string, city: string): 
   requireAdmin(team, by);
   if (!name.trim()) throw new MutationError("Give the team a name.");
   return { ...team, name: name.trim(), city: city.trim() };
-}
-
-/** A new invite link; the old one stops working. */
-export function resetInvite(team: Team, by: string): Team {
-  requireAdmin(team, by);
-  return { ...team, inviteCode: code() };
 }
 
 /** Teams this person runs, or plays in (through one of their cards). */

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SCORER_A, findKabaddiByTeam, shotter, signInForReal, waitForRow } from "./helpers";
+import { SCORER_A, findKabaddiByTeam, recognised, shotter, signInForReal, waitForRow } from "./helpers";
 
 const shot = shotter("remote-outbox");
 
@@ -81,6 +81,7 @@ test("a match created offline still reaches the database later", async ({ browse
   const page = await ctx.newPage();
   await signInForReal(page, SCORER_A);
   await page.goto("/kabaddi/new");
+  await recognised(page);
 
   await ctx.setOffline(true);
   await page.getByPlaceholder(/Raiding team/).fill(team);

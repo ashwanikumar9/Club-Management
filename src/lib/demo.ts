@@ -3,8 +3,7 @@ import { SPORTS } from "./rally/sports";
 import type { Match, SideKey } from "./rally/types";
 
 /** Builds a few sample matches so the prototype can be explored without typing in teams. */
-export function demoMatches(organiser: string): Match[] {
-  const scorers = ["@court1", "+919876543210"];
+export function demoMatches(organiser: string, scorers: string[]): Match[] {
   const badminton = createMatch({
     sport: "badminton",
     title: "Women's Singles · Semi-final",

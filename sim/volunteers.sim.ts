@@ -41,7 +41,7 @@ async function takeOver(p: Person, scored: () => Promise<void>, pad: string, tot
   await scored();
   await p.check("normal", "The volunteer carries on from the same score", total, () => p.text("score-A"), { shot: true });
   await p.become(ORGANISER);
-  await p.check("normal", "The organiser sees who is scoring", /is scoring this match/, () => p.main(), { shot: true });
+  await p.check("normal", "The organiser sees who is scoring, by username", /@player_[a-z]{6} is scoring this match/, () => p.main(), { shot: true });
   await p.button(/take over now/i);
   await p.check("normal", "And can take it back at once", "true", async () => String((await p.count(pad)) > 0));
 }
@@ -99,10 +99,75 @@ scene("Football", "an old or wrong scoring link", async (p) => {
   await expect(p.tid("scorer-link")).toBeVisible();
   await p.button(/^New link$/);
   await expect(p.tid("scorer-link")).not.toHaveText(link);
-  await p.page.getByRole("button", { name: `Remove ${VOLUNTEER}` }).click();
+  await p.page.getByRole("button", { name: /^Remove @player_/ }).click();
   await p.become(VOLUNTEER);
   await p.check("edge", "Somebody removed can no longer score", /do not have scoring access/, () => p.main(), { shot: true });
   await p.page.goto(link.replace(/^https?:\/\/[^/]+/, ""));
   await p.tap("join-scoring");
   await p.check("failing", "The old link is refused, and says what to do", /no longer valid. Ask the organiser/, () => p.main(), { shot: true });
+});
+
+test("People: usernames instead of numbers", async ({ page }) => {
+  const p = new Person(page, "People", "usernames instead of numbers");
+  const form = p.tid("username-form");
+  const field = form.getByRole("textbox");
+  const seen = () => page.locator("body").innerText();
+  const arrive = async (who: string) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /^sign in$/i }).first().click();
+    await page.getByPlaceholder(/mobile number, email or username/i).fill(who);
+    await page.getByRole("button", { name: /^sign in$/i }).last().click();
+  };
+  const save = () => form.getByRole("button", { name: /^save$/i }).click();
+
+  await p.play(async () => {
+    await arrive(VOLUNTEER);
+    await p.check("normal", "Somebody new is asked for a username", /Choose a username/, seen, { shot: true });
+    await field.fill("9000000077");
+    await p.check("failing", "A phone number will not do as a username", /at least one letter/, () => form.innerText(), { shot: true });
+    await field.fill("asha");
+    await save();
+    await p.become(null);
+
+    await arrive(ORGANISER);
+    await field.fill("asha");
+    await save();
+    await p.check("failing", "Nor will somebody else's", /@asha is taken/, () => form.innerText(), { shot: true });
+    await form.getByRole("button", { name: /^later$/i }).click();
+    await p.truth("edge", "Choosing can wait: a made-up name is used until then", "@player_…", (await page.getByRole("button", { name: /^Signed in as @player_[a-z]{6}/ }).count()) === 1, "@player_…");
+
+    await g.newFootball(p, "Mohun", "Salgaocar");
+    await p.tid("who-can-score").locator("summary").click();
+    const panel = p.tid("scorers-panel");
+    const add = async (who: string) => {
+      await panel.getByPlaceholder(/username/i).fill(who);
+      await panel.getByRole("button", { name: /^add$/i }).click();
+    };
+    await add("@asha");
+    await p.check("normal", "A scorer can be added by username", /@asha/, () => panel.innerText());
+    await add("9000000055");
+    await p.check("edge", "Somebody who has not joined yet is added by number, and shown without it", /Invited \(number ending 0055\)/, () => panel.innerText(), { shot: true });
+    await add(VOLUNTEER);
+    await p.check("failing", "The same person twice, once by name and once by number, is noticed", /@asha already has scoring access/, () => panel.innerText());
+
+    await page.getByRole("button", { name: /^Signed in as/ }).click();
+    await field.fill("coach.rao");
+    await save();
+    await p.check("normal", "A username can be changed later", "@coach.rao", () => p.text("my-username"), { shot: true });
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await p.tid("who-can-score").locator("summary").click();
+    await p.check("normal", "And shows on matches made before the change", /@coach.rao/, () => panel.innerText());
+
+    await p.become(VOLUNTEER);
+    await p.check("normal", "The other person is let in", "true", async () => String((await p.count("toss-A")) > 0));
+    await p.tid("who-can-score").locator("summary").click();
+    await p.check("edge", "And cannot see whose number was typed for the third", /Added by @coach.rao/, () => panel.innerText());
+
+    const stored = await page.evaluate(() => localStorage.getItem("cm.football.v1") ?? "");
+    await p.truth("edge", "The match as it is stored has no number in it", "none", !/\+\d{8}/.test(stored), /\+\d{8}/.test(stored) ? "a number" : "none");
+    await p.become(null);
+    const body = await seen();
+    await p.truth("edge", "Nor does anything a visitor can see", "none", !/\+\d{8}|u_[a-z0-9]{12}/.test(body), body.match(/\+\d{8,}|u_[a-z0-9]{12}/)?.[0] ?? "none", true);
+  });
 });

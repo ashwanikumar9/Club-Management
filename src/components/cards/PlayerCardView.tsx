@@ -7,6 +7,7 @@ import { ageOf, initials, profileSummary, type PlayerCard } from "@/lib/players/
 import type { PlayerStats } from "@/lib/players/stats";
 
 import { SPORT_LABEL } from "@/lib/sports";
+import { useBirthYears } from "@/lib/store";
 
 /** A player's card: who they are, their sports and their record. Used on profiles and in the directory. */
 export function PlayerCardView({
@@ -28,6 +29,8 @@ export function PlayerCardView({
   overall?: { played: number; won: number; form: ("W" | "L" | "D")[] };
 }) {
   const titles = stats.medals.filter((m) => m.place === 1).length;
+  // Only there for the player and whoever made the card.
+  const age = ageOf(useBirthYears()[card.id]);
   const played = overall?.played ?? stats.played;
   const won = overall?.won ?? stats.won;
   const form = overall?.form ?? stats.form;
@@ -42,7 +45,7 @@ export function PlayerCardView({
             {mine && <span className="ml-2 align-middle text-xs font-semibold text-accent">You</span>}
           </p>
           <p className="truncate text-sm text-muted">
-            {[card.club, ageOf(card) !== null && `Age ${ageOf(card)}`].filter(Boolean).join(" · ") || "Player"}
+            {[card.club, age !== null && `Age ${age}`].filter(Boolean).join(" · ") || "Player"}
           </p>
         </div>
         {stats.medals.length > 0 && (

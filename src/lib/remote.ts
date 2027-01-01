@@ -203,7 +203,54 @@ export function subscribe(onChange: (event: "upsert" | "delete", row: Row<unknow
     .subscribe();
 }
 
-/** Identity key for a Supabase user, matching how the app identifies people: lower-case email or +number. */
+// ---------------------------------------------------------------------------------------------------------
+// People (see supabase/migrations/20270102000000_usernames.sql)
+
+/** The signed-in person as records know them, made on their first visit. */
+export async function ensureMe(): Promise<{ id: string; username: string; chosen: boolean }> {
+  const { data, error } = await supabase().rpc("ensure_me");
+  if (error) throw asError(error);
+  const row = (Array.isArray(data) ? data[0] : data) as { person: string; handle: string; picked: boolean } | undefined;
+  if (!row) throw new Error("The database did not answer");
+  return { id: row.person, username: row.handle, chosen: row.picked };
+}
+
+export async function setUsernameRemote(wanted: string): Promise<string> {
+  const { data, error } = await supabase().rpc("set_username", { wanted });
+  if (error) throw asError(error);
+  return data as string;
+}
+
+/** The id of whoever has this username, mobile number or email. Nothing else about them comes back. */
+export async function findPersonRemote(key: string): Promise<string> {
+  const { data, error } = await supabase().rpc("find_person", { key });
+  if (error) throw asError(error);
+  return data as string;
+}
+
+export async function loadUsernames(ids: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (let from = 0; from < ids.length; from += 100) {
+    const { data, error } = await supabase().from("profiles").select("id,username").in("id", ids.slice(from, from + 100));
+    if (error) throw asError(error);
+    for (const row of data as { id: string; username: string }[]) out[row.id] = row.username;
+  }
+  return out;
+}
+
+/** Years of birth this person may see: their own card's, and those on cards they made. */
+export async function loadPlayerDetails(): Promise<{ playerId: string; birthYear: number | null }[]> {
+  const { data, error } = await supabase().from("player_details").select("player_id,birth_year");
+  if (error) throw asError(error);
+  return (data as { player_id: string; birth_year: number | null }[]).map((r) => ({ playerId: r.player_id, birthYear: r.birth_year }));
+}
+
+export async function savePlayerDetails(playerId: string, birthYear: number | null): Promise<void> {
+  const { error } = await supabase().from("player_details").upsert({ player_id: playerId, birth_year: birthYear, updated_at: new Date().toISOString() });
+  if (error) throw asError(error);
+}
+
+/** The number or email on a Supabase sign-in, in the one form the app compares: lower-case email or +number. Private to them. */
 export function identityOf(user: { email?: string | null; phone?: string | null } | null | undefined): string | null {
   if (!user) return null;
   if (user.email) return user.email.toLowerCase();

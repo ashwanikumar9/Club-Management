@@ -7,6 +7,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ScoreCard } from "@/components/cards/ScoreCard";
 import { TeamScoreCard } from "@/components/cards/TeamScoreCard";
 import { demoMatches } from "@/lib/demo";
+import { localPerson } from "@/lib/directory";
 import { eventStatus, knownCities, nearYou, yourEvents, type EventItem, type EventStatus } from "@/lib/home";
 import { myCards } from "@/lib/players/cards";
 import { hasScoringAccess } from "@/lib/rally/mutations";
@@ -399,9 +400,8 @@ export function MatchList() {
             <button
               type="button"
               onClick={() => {
-                const organiser = user ?? "@organiser";
-                if (!user) setUser(organiser);
-                demoMatches(organiser).forEach(saveMatch);
+                const organiser = user ?? setUser("@organiser")!;
+                demoMatches(organiser, ["@court1", "+919876543210"].map((key) => localPerson(key, false).id)).forEach(saveMatch);
               }}
               className="mt-4 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium"
             >

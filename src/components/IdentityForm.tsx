@@ -11,21 +11,29 @@ export function IdentityForm({
   autoFocus = false,
   allowUsername = !isRemote,
   only,
+  note,
+  placeholder,
 }: {
   submitLabel: string;
   /** Usernames can't receive sign-in codes, so they are only offered in prototype mode. */
   allowUsername?: boolean;
   /** Returns an error message to show, or null on success. */
-  onSubmit: (key: string) => string | null;
+  onSubmit: (key: string) => string | null | Promise<string | null>;
   autoFocus?: boolean;
   /** Accept just mobile numbers, or just email addresses. */
   only?: "phone" | "email";
+  /** Said under the field. */
+  note?: string;
+  /** Instead of the field's full name, where that does not fit. */
+  placeholder?: string;
 }) {
   const [value, setValue] = useState("");
   const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function submit() {
+  async function submit() {
+    if (busy) return;
     const parsed = parseIdentity(value, country, allowUsername && !only);
     if (!parsed.ok) {
       setError(parsed.error);
@@ -35,7 +43,10 @@ export function IdentityForm({
       setError(only === "phone" ? "Enter your mobile number." : "Enter an email address.");
       return;
     }
-    const err = onSubmit(parsed.key);
+    const answer = onSubmit(parsed.key);
+    if (answer instanceof Promise) setBusy(true);
+    const err = await answer;
+    setBusy(false);
     setError(err);
     if (!err) setValue("");
   }
@@ -75,22 +86,27 @@ export function IdentityForm({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              submit();
+              void submit();
             }
           }}
-          placeholder={label}
+          placeholder={placeholder ?? label}
           aria-label={label}
           inputMode={only === "phone" ? "tel" : only === "email" ? "email" : undefined}
           autoComplete="off"
           autoCapitalize="none"
           autoFocus={autoFocus}
         />
-        <button type="button" onClick={submit} className="btn-grad shrink-0 rounded-lg px-4 text-sm font-semibold">
-          {submitLabel}
+        <button type="button" disabled={busy} onClick={() => void submit()} className="btn-grad shrink-0 rounded-lg px-4 text-sm font-semibold disabled:opacity-60">
+          {busy ? "…" : submitLabel}
         </button>
       </div>
       {only !== "email" && <p className="mt-1 text-xs text-muted">The country code is used for mobile numbers typed without “+”.</p>}
-      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+      {note && <p className="mt-1 text-xs text-muted">{note}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

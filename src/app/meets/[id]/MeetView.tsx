@@ -5,9 +5,9 @@ import { Glyph } from "@/components/Glyph";
 import { EmailReportButton } from "@/components/Reports";
 import Link from "next/link";
 import { use, useEffect, useState, useSyncExternalStore } from "react";
-import { IdentityForm } from "@/components/IdentityForm";
+import { PeopleChips, PersonForm } from "@/components/People";
 import { Sheet } from "@/components/Sheet";
-import { displayIdentity } from "@/lib/identity";
+import { useNames } from "@/lib/directory";
 import { addMeetEvent, canManageEvent, canManageMeet, formFor, managedEvents, removeMeetEvent, setAthleticsAdmins, setEventAdmins, setMeetScoring, updateMeet as changeMeet } from "@/lib/meet/meet";
 import { approveRegistration, rejectRegistration } from "@/lib/meet/registration";
 import type { Meet, MeetEvent, Registration } from "@/lib/meet/types";
@@ -71,6 +71,7 @@ function View({
   data: Data;
 }) {
   const user = useUser();
+  const name = useNames();
   const regs = useRegistrations().filter((r) => r.meetId === meet.id);
   const standings = meetStandings(meet, Object.values(athletics));
   const organiser = canManageMeet(meet, user);
@@ -89,7 +90,7 @@ function View({
       <div>
         <p className="text-sm text-muted">{["Sports meet", dates, [meet.venue, meet.city].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</p>
         <h1 className="text-xl font-bold">{meet.name}</h1>
-        <p className="mt-0.5 text-xs text-muted">Organiser {displayIdentity(meet.organiser, user)}</p>
+        <p className="mt-0.5 text-xs text-muted">Organiser {name(meet.organiser)}</p>
       </div>
 
       {error && (
@@ -208,7 +209,7 @@ function View({
                   <Glyph name="chevron" className="h-4 w-4 shrink-0 text-muted" />
                 </Link>
                 <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2 text-xs text-muted">
-                  <span>Admins: {e.admins.length ? e.admins.join(", ") : "organiser"}</span>
+                  <span>Admins: {e.admins.length ? e.admins.map(name).join(", ") : "organiser"}</span>
                   {organiser && (
                     <>
                       <button type="button" onClick={() => setAdminsFor(e)} className="ml-auto font-medium text-side-a">
@@ -283,6 +284,7 @@ function ShareLink({ link, name }: { link: string; name: string }) {
 
 /** Pending requests for the events this person runs, with approve / reject, and past decisions. */
 function Requests({ meet, regs, user, setError }: { meet: Meet; regs: Registration[]; user: string; setError: (e: string | null) => void }) {
+  const name = useNames();
   const pending = regs.filter((r) => r.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const decided = regs.filter((r) => r.status !== "pending");
   const [rejecting, setRejecting] = useState<Registration | null>(null);
@@ -323,7 +325,7 @@ function Requests({ meet, regs, user, setError }: { meet: Meet; regs: Registrati
               </div>
               <p className="mt-2 text-sm">Players: {r.players.map((p) => p.name).join(", ")}</p>
               <p className="mt-1 text-sm">
-                Contact: {r.captain}
+                From {name(r.captain)}
                 {r.contact && ` · ${r.contact}`}
               </p>
               {event && formFor(meet, event) && <p className="mt-1 text-sm">{r.formDone ? "Says the form is filled in" : "Form not confirmed"}</p>}
@@ -488,23 +490,13 @@ function AdminsSheet({ meet, event, user, onClose }: { meet: Meet; event: MeetEv
   return (
     <Sheet title={`Admins · ${event.name}`} onClose={onClose}>
       <p className="mb-2 text-sm text-muted">Admins approve this event&rsquo;s teams, set up its fixtures and can score its matches.</p>
-      <ul className="mb-2 flex flex-wrap gap-2">
-        {admins.map((a) => (
-          <li key={a} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
-            {a}
-            <button type="button" aria-label={`Remove ${a}`} onClick={() => setAdmins(admins.filter((x) => x !== a))} className="px-2 text-muted">
-              <Glyph name="close" className="h-4 w-4" />
-            </button>
-          </li>
-        ))}
-        {admins.length === 0 && <li className="text-sm text-muted">None: you run this event.</li>}
-      </ul>
-      <IdentityForm
-        submitLabel="Add"
-        onSubmit={(key) => {
-          if (key === meet.organiser) return "You're the organiser already.";
-          if (admins.includes(key)) return "Already added.";
-          setAdmins([...admins, key]);
+      <PeopleChips people={admins} onRemove={(id) => setAdmins(admins.filter((x) => x !== id))} className="mb-3" />
+      {admins.length === 0 && <p className="mb-3 text-sm text-muted">None: you run this event.</p>}
+      <PersonForm
+        onPerson={(id) => {
+          if (id === meet.organiser) return "You're the organiser already.";
+          if (admins.includes(id)) return "Already added.";
+          setAdmins([...admins, id]);
           return null;
         }}
       />

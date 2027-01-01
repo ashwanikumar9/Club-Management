@@ -3,10 +3,14 @@ import { addPoint, closeMatch, createMatch, setLatestPointDetail, startMatch } f
 import { SPORTS } from "../rally/sports";
 import type { Match } from "../rally/types";
 import { addEntry, createTournament, generateFixtures } from "../tournament/mutations";
-import { addContact, ageOf, canEditCard, createCard, maskContact, myCards, profileSummary, searchCards, updateCard } from "./cards";
+import { addContact, ageOf, canEditCard, cleanBirthYear, contactHints, createCard, maskContact, myCards, profileSummary, searchCards, updateCard, type ContactRow } from "./cards";
 import { playerStats } from "./stats";
 
-const ORG = "@org";
+const ORG = "u_organiser0001";
+const RIYA = "u_riya00000001";
+const ASHA = "u_asha00000001";
+/** What the store does when somebody signs in: says which of the contacts are theirs. */
+const signedInWith = (rows: ContactRow[], contact: string, person: string) => rows.map((r) => (r.contact === contact ? { ...r, person } : r));
 const QUICK = { pointsPerSet: 2, bestOf: 1, winBy: 1, cap: null, decidingSetPoints: 2 };
 
 describe("player cards", () => {
@@ -15,49 +19,57 @@ describe("player cards", () => {
     expect(() => createCard({ name: "Riya", contacts: ["@riya"], by: ORG })).toThrow(/isn't a mobile number or email/);
     expect(() => createCard({ name: " ", contacts: ["+919876543210"], by: ORG })).toThrow(/name/);
     const { card, contacts } = createCard({ name: "Riya Sharma", contacts: ["+919876543210", "riya@example.com"], by: ORG });
-    expect(card.contactHints).toEqual(["+91 ••••• 43210", "r•••@example.com"]);
+    expect(contactHints(card.id, contacts)).toEqual(["+91 ••••• 43210", "r•••@example.com"]); // for whoever typed them
+    expect(contactHints(card.id, [])).toEqual([]); // and for everybody else
     expect(contacts.map((c) => c.contact)).toEqual(["+919876543210", "riya@example.com"]);
-    expect(JSON.stringify(card)).not.toContain("9876543210"); // the public card never holds the number
+    expect(JSON.stringify(card)).not.toMatch(/43210|example\.com/); // the public card does not hold even part of them
   });
 
   it("belongs to whoever signs in with one of its contacts", () => {
-    const { card, contacts } = createCard({ name: "Riya", contacts: ["riya@example.com"], by: ORG });
-    expect(myCards([card], contacts, "riya@example.com")).toEqual([card]);
-    expect(myCards([card], contacts, "+919999999999")).toEqual([]);
+    const { card, contacts: rows } = createCard({ name: "Riya", contacts: ["riya@example.com"], by: ORG });
+    const contacts = signedInWith(rows, "riya@example.com", RIYA);
+    expect(myCards([card], contacts, RIYA)).toEqual([card]);
+    expect(myCards([card], rows, RIYA)).toEqual([]);
+    expect(myCards([card], contacts, ASHA)).toEqual([]);
     expect(canEditCard(card, contacts, ORG)).toBe(true);
-    expect(canEditCard(card, contacts, "riya@example.com")).toBe(true);
+    expect(canEditCard(card, contacts, RIYA)).toBe(true);
     expect(() => updateCard(card, contacts, "@someone", { name: "X" })).toThrow(/Only the player/);
-    const r = addContact(card, contacts, "riya@example.com", "+919876543210");
-    expect(r.card.contactHints).toHaveLength(2);
+    expect(addContact(card, contacts, RIYA, "+919876543210")).toEqual({ playerId: card.id, contact: "+919876543210", addedBy: RIYA });
     expect(() => addContact(card, contacts, ORG, "riya@example.com")).toThrow(/already/);
   });
 
-  it("lets the player set their age and how they play each sport", () => {
-    const { card, contacts } = createCard({ name: "Riya", contacts: ["riya@example.com"], sports: ["badminton"], hand: "left", by: ORG });
+  it("lets the player set how they play each sport", () => {
+    const { card, contacts: rows } = createCard({ name: "Riya", contacts: ["riya@example.com"], sports: ["badminton"], hand: "left", by: ORG });
     expect(profileSummary(card, "badminton")).toBe("Left-handed"); // older card-wide hand still shows
-    const year = new Date().getFullYear() - 24;
-    const next = updateCard(card, contacts, "riya@example.com", {
+    const contacts = signedInWith(rows, "riya@example.com", RIYA);
+    const next = updateCard(card, contacts, RIYA, {
       name: "Riya S.",
-      birthYear: year,
       sports: ["badminton", "table_tennis"],
       profiles: { badminton: { hand: "Right-handed", style: "Attacking", event: "Nonsense" }, table_tennis: { grip: "Penhold" } },
       hand: null,
     });
     expect(next.name).toBe("Riya S.");
-    expect(ageOf(next)).toBe(24);
     expect(next.profiles).toEqual({ badminton: { hand: "Right-handed", style: "Attacking" }, table_tennis: { grip: "Penhold" } });
     expect(profileSummary(next, "badminton")).toBe("Right-handed · Attacking");
-    expect(() => updateCard(card, contacts, "riya@example.com", { birthYear: 1800 })).toThrow(/year of birth/);
-    expect(updateCard(next, contacts, "riya@example.com", { birthYear: null }).birthYear).toBeUndefined();
+  });
+
+  it("works out an age, and refuses an impossible year", () => {
+    const now = new Date("2027-01-02");
+    expect(ageOf(2003, now)).toBe(24);
+    expect(ageOf(null, now)).toBeNull();
+    expect(ageOf(undefined, now)).toBeNull();
+    expect(cleanBirthYear(2003, now)).toBe(2003);
+    expect(() => cleanBirthYear(1800, now)).toThrow(/year of birth/);
+    expect(() => cleanBirthYear(2026, now)).toThrow(/year of birth/);
   });
 
   it("searches by name and hides hidden cards from others", () => {
     const a = createCard({ name: "Riya", contacts: ["riya@example.com"], by: ORG });
     const b = createCard({ name: "Asha", contacts: ["asha@example.com"], by: ORG });
     const hidden = updateCard(b.card, b.contacts, ORG, { hidden: true });
-    const contacts = [...a.contacts, ...b.contacts];
+    const contacts = signedInWith([...a.contacts, ...b.contacts], "asha@example.com", ASHA);
     expect(searchCards([a.card, hidden], "", "@x", contacts).map((c) => c.name)).toEqual(["Riya"]);
-    expect(searchCards([a.card, hidden], "as", "asha@example.com", contacts).map((c) => c.name)).toEqual(["Asha"]);
+    expect(searchCards([a.card, hidden], "as", ASHA, contacts).map((c) => c.name)).toEqual(["Asha"]);
   });
 
   it("masks numbers without a country code length too", () => {

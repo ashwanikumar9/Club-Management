@@ -11,14 +11,23 @@ const DATA = process.env.TOUR_DATA ?? ROUND;
 const OUT = `artifacts/sim/tour-${process.env.TOUR_NAME ?? ROUND}`;
 mkdirSync(OUT, { recursive: true });
 
+const ORGANISER = "+919876543210";
+const ME = "u_organiser001";
+const everybody = new Map<string, unknown>();
+
 type Store = Record<string, Record<string, Record<string, unknown>>>;
 function played(): Store {
   const all: Store = {};
   const dir = `artifacts/sim/round-${DATA}/state`;
   for (const f of readdirSync(dir)) {
-    const s = JSON.parse(readFileSync(`${dir}/${f}`, "utf8")) as Record<string, string>;
+    // Each scenario was its own phone, with its own id for the same person. Here they are one.
+    const raw = readFileSync(`${dir}/${f}`, "utf8");
+    const people = JSON.parse((JSON.parse(raw) as Record<string, string>)["cm.people.v1"] ?? "[]") as { id: string; contact: string | null }[];
+    const mine = people.find((p) => p.contact === ORGANISER)?.id;
+    const s = JSON.parse(mine ? raw.replaceAll(mine, ME) : raw) as Record<string, string>;
+    for (const p of JSON.parse(s["cm.people.v1"] ?? "[]") as { id: string }[]) everybody.set(p.id, p);
     for (const [k, v] of Object.entries(s)) {
-      if (!/^cm\..*\.v\d$/.test(k) || /user|recent|city|Contacts|registrations/.test(k)) continue;
+      if (!/^cm\..*\.v\d$/.test(k) || /user|recent|city|Contacts|registrations|people/.test(k)) continue;
       try {
         all[k] = { ...all[k], ...JSON.parse(v) };
       } catch {
@@ -125,15 +134,19 @@ for (const scheme of ["light", "dark"] as const) {
       const ctx = await browser.newContext({ baseURL: "http://localhost:3126", viewport: { width, height: 860 }, deviceScaleFactor: 2, colorScheme: scheme });
       const page = await ctx.newPage();
       await page.goto("/");
-      await page.evaluate((s) => {
+      await page.evaluate(([s, people]) => {
         for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v));
+        localStorage.setItem("cm.people.v1", JSON.stringify(people));
         localStorage.setItem("cm.user.v1", "+919876543210");
-      }, store);
+      }, [store, [...everybody.values()]] as const);
       for (const [name, path] of screens(store)) {
         await page.goto(path);
         await page.waitForTimeout(350);
         await page.screenshot({ path: `${OUT}/${name}-${scheme}-${width}.png`, fullPage: false });
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        // The page alone: the menu shows people their own number, and the card forms what they are typing.
+        const said = (await page.locator("main").innerText()).match(/\+\d{8,15}|[^\s@•(]+@[^\s@]+\.[a-z]{2,}|\bu_[a-z0-9]{6,}|(?<=^|\s)…(?=\s|$)/gim) ?? [];
+        if (said.length && !/^(me|player-new|meet-register)$/.test(name)) notes.push(`${scheme} ${width} ${name}: shows ${[...new Set(said)].join(", ")}`);
         if (over > 1) notes.push(`${scheme} ${width} ${name}: ${over}px wider than the screen`);
         if (width === 412) for (const c of await contrast(page)) notes.push(`${scheme} ${name}: low contrast "${c}"`);
       }

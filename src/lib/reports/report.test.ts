@@ -10,7 +10,7 @@ import { meetReport, playerReport, previousMonth, tournamentReport } from "./rep
 const ORG = "@org";
 const QUICK = { pointsPerSet: 2, bestOf: 1, winBy: 1, cap: null, decidingSetPoints: 2 };
 const { card: plain, contacts } = createCard({ name: "Riya <b>", contacts: ["+919876543210"], sports: ["badminton"], by: ORG });
-const card = updateCard(plain, contacts, ORG, { birthYear: new Date().getFullYear() - 20, profiles: { badminton: { style: "Attacking" } } });
+const card = updateCard(plain, contacts, ORG, { club: "Patna SC", profiles: { badminton: { style: "Attacking" } } });
 
 function played(opponent: string, winner: "A" | "B"): Match {
   let m = createMatch({
@@ -38,7 +38,7 @@ describe("report emails", () => {
     expect(r.subject).toBe("Riya <b>: performance report");
     expect(r.html).toContain("Riya &lt;b&gt;");
     expect(r.html).not.toContain("Riya <b>");
-    expect(r.html).toContain("Age 20");
+    expect(r.html).toContain("Patna SC");
     expect(r.html).toContain("Badminton: Attacking");
     expect(r.text).toContain("All time: played 2, won 1 (50%)");
     expect(r.text).toMatch(/vs Asha: won 2–0/);
@@ -79,7 +79,7 @@ describe("meet report", () => {
       ],
       registration: { open: true },
     });
-    const reg = createRegistration(meet, { eventId: meet.events[0].id, captain: "cap@example.com", teamName: "", players: [{ name: "Riya" }], formDone: true }, []);
+    const reg = createRegistration(meet, { eventId: meet.events[0].id, captain: "cap@example.com", contact: "cap@example.com", teamName: "", players: [{ name: "Riya" }], formDone: true }, []);
     const byId = Object.fromEntries(tournaments.map((t) => [t.id, t]));
     const all = meetReport(meet, byId, { matches: {}, ties: {} }, [reg], ORG, "https://x.test");
     expect(all.text).toContain("Badminton · Singles: 0 entries, 1 waiting");

@@ -44,6 +44,14 @@ const PRELUDE = `
       then 'authenticated' else 'anon' end
   $$;
 
+  -- Accounts. Only what the migrations read.
+  create table if not exists auth.users (id uuid default gen_random_uuid(), email text, phone text);
+
+  -- Supabase lets both roles use whatever is created in the public schema unless a migration takes it back.
+  -- Granting everything afterwards instead, as this once did, undid every "revoke" and hid whether they worked.
+  alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated;
+  alter default privileges in schema public grant execute on functions to anon, authenticated;
+
   -- The realtime publication the documents migration adds a table to.
   do $$ begin
     if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
@@ -58,34 +66,41 @@ export interface TestDb {
   signIn(identity: string | null): Promise<void>;
   /** Runs something with row level security out of the way, to set up fixtures. */
   asOwner(fn: () => Promise<void>): Promise<void>;
+  /** Signs in and returns the id records know this person by, making them on their first visit as the app does. */
+  person(identity: string): Promise<string>;
+  /** Runs one migration by name, after `freshDb(before)`. */
+  migrate(file: string): Promise<void>;
   close(): Promise<void>;
 }
 
-export async function freshDb(): Promise<TestDb> {
+/** `before` stops short of a migration, to put old records in place and then run it over them. */
+export async function freshDb(before?: string): Promise<TestDb> {
   const db = await PGlite.create();
   await db.exec(PRELUDE);
 
-  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
-    const sql = readFileSync(join(MIGRATIONS, file), "utf8");
+  const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
+  const apply = async (file: string) => {
     try {
-      await db.exec(sql);
+      await db.exec(readFileSync(join(MIGRATIONS, file), "utf8"));
     } catch (error) {
       throw new Error(`Migration ${file} failed: ${(error as Error).message}`);
     }
+  };
+  for (const file of files) {
+    if (before && file >= before) break;
+    await apply(file);
   }
 
   // Policies only bite for a non-owner role, so the tests run as `authenticated` (or `anon`). A
   // superuser bypasses row level security entirely and would make every policy test pass vacuously.
   await db.exec(`
     grant usage on schema public to anon, authenticated;
-    grant select, insert, update, delete on all tables in schema public to anon, authenticated;
-    grant execute on all functions in schema public to anon, authenticated;
     grant usage on schema auth to anon, authenticated;
     grant execute on all functions in schema auth to anon, authenticated;
     grant select on auth.test_identity to anon, authenticated;
   `);
 
-  return {
+  const t: TestDb = {
     db,
     async signIn(identity) {
       const email = identity && identity.includes("@") ? identity.toLowerCase() : null;
@@ -99,6 +114,16 @@ export async function freshDb(): Promise<TestDb> {
       await db.exec("reset role");
       await fn();
     },
+    async person(identity) {
+      await t.signIn(identity);
+      const r = await db.query<{ person: string }>("select person from public.ensure_me()");
+      return r.rows[0].person;
+    },
+    async migrate(file) {
+      await db.exec("reset role");
+      await apply(file);
+    },
     close: () => db.close(),
   };
+  return t;
 }

@@ -4,7 +4,7 @@ import { Glyph } from "@/components/Glyph";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IdentityForm } from "@/components/IdentityForm";
-import { identityKind } from "@/lib/identity";
+import { useMe } from "@/lib/directory";
 import { createCard, myCards } from "@/lib/players/cards";
 import { MutationError } from "@/lib/rally/mutations";
 import { ALL_SPORTS, SPORT_LABEL, type AnySport } from "@/lib/sports";
@@ -14,6 +14,7 @@ import { savePlayerCard, usePlayerContacts, usePlayers, useUser } from "@/lib/st
 export function NewPlayerForm() {
   const router = useRouter();
   const user = useUser();
+  const mine = useMe()?.contact ?? null;
   const cards = usePlayers();
   const contacts = usePlayerContacts();
   const [name, setName] = useState("");
@@ -32,10 +33,10 @@ export function NewPlayerForm() {
       </div>
     );
   }
-  const canBeMine = identityKind(user) !== "username";
+  const canBeMine = mine !== null;
   // Default "this is me" on when the signed-in person has no card yet.
   const me = canBeMine && (isMe ?? (cards ? myCards(Object.values(cards), contacts, user).length === 0 : false));
-  const allContacts = me && !list.includes(user) ? [user, ...list] : list;
+  const allContacts = me && mine && !list.includes(mine) ? [mine, ...list] : list;
 
   function submit() {
     try {
@@ -69,7 +70,7 @@ export function NewPlayerForm() {
         {canBeMine && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={me} onChange={(e) => setIsMe(e.target.checked)} />
-            This is my own card ({user})
+            This is my own card ({mine})
           </label>
         )}
         <div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMembers, canManageTeam, createTeam, joinTeam, myTeams, parseSquadList, removeMember, resetInvite, setCaptain, setTeamAdmins } from "./teams";
+import { addMembers, canManageTeam, createTeam, joinTeam, myTeams, parseSquadList, removeMember, setCaptain, setTeamAdmins } from "./teams";
 
 const CAP = "cap@example.com";
 
@@ -29,13 +29,11 @@ describe("teams", () => {
     expect(() => setTeamAdmins(t, "vice@example.com", [])).toThrow(/created the team/);
   });
 
-  it("lets anyone with the invite link join, once", () => {
-    let t = joinTeam(team, team.inviteCode, { cardId: "c5", name: "Meera" });
-    t = joinTeam(t, team.inviteCode, { cardId: "c5", name: "Meera" });
+  it("lets a player join once, and keeps no invite code where everybody can read it", () => {
+    let t = joinTeam(team, { cardId: "c5", name: "Meera" });
+    t = joinTeam(t, { cardId: "c5", name: "Meera" });
     expect(t.players).toHaveLength(1);
-    expect(() => joinTeam(team, "wrong", { cardId: "c6", name: "X" })).toThrow(/no longer valid/);
-    const fresh = resetInvite(t, CAP);
-    expect(() => joinTeam(fresh, team.inviteCode, { cardId: "c6", name: "X" })).toThrow(/no longer valid/);
+    expect(Object.keys(t)).not.toContain("inviteCode");
     expect(myTeams([t], "meera@example.com", ["c5"])).toHaveLength(1);
   });
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asError } from "@/lib/remote";
-import { worthRetrying } from "@/lib/store";
+import { worthRetrying } from "@/lib/errors/network";
 
 /**
  * Which failed writes are worth retrying.

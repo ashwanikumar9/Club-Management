@@ -50,7 +50,7 @@ test("a captain registers, the organiser approves, and nobody sees anyone else's
   // either is missing, naming the player it means, which is why these two lines are the whole fix.
   await captain.getByPlaceholder("Name").first().fill("Ajay");
   await captain.getByPlaceholder(/Mobile number \(or email\)/).first().fill("9000000045");
-  await captain.getByPlaceholder(/coach's phone number/).fill("9000000044");
+  await captain.getByPlaceholder(/or the coach's/).fill("9000000044");
   await captain.getByRole("button", { name: /send registration request/i }).click();
   await captain.waitForTimeout(3000);
   await shot(captain, "registration-sent");

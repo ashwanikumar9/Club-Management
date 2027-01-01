@@ -5,6 +5,7 @@ import { useState } from "react";
 import { EditCard } from "@/components/cards/EditCard";
 import { ReportsPanel } from "@/components/Reports";
 import { PlayerCardView } from "@/components/cards/PlayerCardView";
+import { useMe } from "@/lib/directory";
 import { identityKind } from "@/lib/identity";
 import { myCards, type PlayerCard } from "@/lib/players/cards";
 import { overallRecord, projectClosed } from "@/lib/players/overall";
@@ -14,6 +15,7 @@ import { usePlayerContacts, usePlayers, useTournamentData, useTournaments, useUs
 /** The signed-in person's own card(s), reachable from the header at all times. */
 export function MyCard() {
   const user = useUser();
+  const contact = useMe()?.contact ?? null;
   const cards = usePlayers();
   const contacts = usePlayerContacts();
   const data = useTournamentData();
@@ -24,14 +26,13 @@ export function MyCard() {
     return (
       <div className="space-y-2 py-6 text-center">
         <h1 className="text-xl font-bold">My player card</h1>
-        <p className="text-muted">Sign in (top right) with your mobile number to see your card.</p>
+        <p className="text-muted">Sign in (top right) with your mobile number or email to see your card.</p>
       </div>
     );
   }
   if (!cards || !data || !tournaments) return <p className="py-10 text-center text-muted">Loading…</p>;
   const rows = projectClosed(data);
   const mine = myCards(Object.values(cards), contacts, user);
-  const canOwn = identityKind(user) !== "username";
 
   return (
     <div className="space-y-4 pb-10">
@@ -44,15 +45,15 @@ export function MyCard() {
           </button>
         </div>
       ))}
-      {canOwn && <ReportsPanel cards={mine.map((c) => ({ id: c.id, name: c.name }))} />}
+      {contact && <ReportsPanel cards={mine.map((c) => ({ id: c.id, name: c.name }))} />}
       {editing && <EditCard card={cards[editing.id] ?? editing} mine onClose={() => setEditing(null)} />}
       {mine.length === 0 && (
         <div className="space-y-3 rounded-2xl border border-dashed border-border p-6 text-center">
-          {canOwn ? (
+          {contact ? (
             <>
-              <p className="font-medium">No card linked to {user} yet</p>
+              <p className="font-medium">No card linked to {contact} yet</p>
               <p className="text-sm text-muted">
-                If an organiser already made a card for you with this {identityKind(user) === "email" ? "email" : "number"}, it appears here
+                If an organiser already made a card for you with this {identityKind(contact) === "email" ? "email" : "number"}, it appears here
                 automatically. Otherwise create your own.
               </p>
               <Link href="/players/new" className="btn-grad inline-block rounded-lg px-4 py-2 text-sm font-semibold">

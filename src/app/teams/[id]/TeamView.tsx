@@ -4,11 +4,13 @@ import { SportGlyph } from "@/components/SportGlyph";
 import { BackLabel } from "@/components/Bits";
 import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
-import { use, useState, useSyncExternalStore } from "react";
-import { IdentityForm } from "@/components/IdentityForm";
+import { use, useState } from "react";
+import { PeopleChips, PersonForm } from "@/components/People";
 import { emptyPlayer, PlayerInput, resolvePlayers, type PlayerDraft } from "@/components/PlayerInput";
 import { Sheet } from "@/components/Sheet";
-import { COUNTRIES, DEFAULT_COUNTRY, parseIdentity, displayIdentity } from "@/lib/identity";
+import { useLinkCode } from "@/components/useLinkCode";
+import { useNames } from "@/lib/directory";
+import { COUNTRIES, DEFAULT_COUNTRY, parseIdentity } from "@/lib/identity";
 import { initials } from "@/lib/players/cards";
 
 import { ensureCards, updateTeam, usePlayerContacts, useTeam, useUser } from "@/lib/store";
@@ -19,15 +21,12 @@ import {
   parseSquadList,
   removeMember,
   renameTeam,
-  resetInvite,
   setCaptain,
   setJersey,
   setTeamAdmins,
   type Team,
   type TeamMember,
 } from "@/lib/teams/teams";
-
-const noop = () => () => {};
 
 export function TeamView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -51,11 +50,12 @@ function View({ team }: { team: Team }) {
   const user = useUser();
   const contacts = usePlayerContacts();
   const admin = canManageTeam(team, user);
+  const name = useNames();
   const [panel, setPanel] = useState<Panel>(null);
   const [member, setMember] = useState<TeamMember | null>(null);
   const [error, setError] = useState<string | null>(null);
   const captain = team.players.find((p) => p.cardId === team.captainCardId);
-  const mine = !!user && team.players.some((p) => contacts.some((c) => c.playerId === p.cardId && c.contact === user));
+  const mine = !!user && team.players.some((p) => contacts.some((c) => c.playerId === p.cardId && c.person === user));
   const sorted = [...team.players].sort((a, b) => Number(b.cardId === team.captainCardId) - Number(a.cardId === team.captainCardId));
 
   return (
@@ -94,7 +94,7 @@ function View({ team }: { team: Team }) {
               Paste a list
             </button>
           </div>
-          <InviteLink team={team} user={user!} setError={setError} />
+          <InviteLink team={team} user={user!} />
         </div>
       ) : (
         <p className="rounded-2xl border border-border bg-surface p-3 text-sm text-muted">
@@ -142,7 +142,7 @@ function View({ team }: { team: Team }) {
           )}
         </div>
       )}
-      <p className="text-xs text-muted">Created by {displayIdentity(team.organiser, user)}</p>
+      <p className="text-xs text-muted">Created by {name(team.organiser)}</p>
 
       {panel === "add" && <AddPlayers team={team} user={user!} onClose={() => setPanel(null)} />}
       {panel === "paste" && <PasteList team={team} user={user!} onClose={() => setPanel(null)} />}
@@ -153,19 +153,19 @@ function View({ team }: { team: Team }) {
   );
 }
 
-function InviteLink({ team, user, setError }: { team: Team; user: string; setError: (e: string | null) => void }) {
+function InviteLink({ team, user }: { team: Team; user: string }) {
   const [copied, setCopied] = useState(false);
-  const origin = useSyncExternalStore(noop, () => location.origin, () => "");
-  const link = `${origin}/teams/${team.id}/join/${team.inviteCode}`;
-  const message = `Join ${team.name} (${SPORT_LABEL[team.sport]}) on Khelfolio: ${link}`;
+  const { url, failed, renew } = useLinkCode("teams", team.id, user);
+  const message = `Join ${team.name} (${SPORT_LABEL[team.sport]}) on Khelfolio: ${url}`;
   return (
     <div className="rounded-2xl border border-border bg-surface p-3">
       <p className="text-sm font-semibold">Invite link</p>
       <p className="text-xs text-muted">Players open it, sign in with their mobile number and join straight away.</p>
-      <p className="mt-2 select-all break-all rounded-lg bg-surface-2 px-3 py-2 font-mono text-xs">{link}</p>
+      <p className="mt-2 select-all break-all rounded-lg bg-surface-2 px-3 py-2 font-mono text-xs">{url || (failed ? "The link needs a connection. Try again when there is signal." : "Making the link…")}</p>
       <div className="mt-2 grid grid-cols-3 gap-2">
         <button
           type="button"
+          disabled={!url}
           onClick={() =>
             navigator.clipboard?.writeText(message).then(
               () => {
@@ -180,7 +180,7 @@ function InviteLink({ team, user, setError }: { team: Team; user: string; setErr
           {copied ? "Copied" : "Copy"}
         </button>
         <a
-          href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+          href={url ? `https://wa.me/?text=${encodeURIComponent(message)}` : undefined}
           target="_blank"
           rel="noopener noreferrer"
           className="rounded-xl border border-border py-2 text-center text-sm font-medium"
@@ -190,7 +190,7 @@ function InviteLink({ team, user, setError }: { team: Team; user: string; setErr
         <button
           type="button"
           onClick={() => {
-            if (confirm("Make a new link? The current link will stop working.")) setError(updateTeam(team.id, (t) => resetInvite(t, user)));
+            if (confirm("Make a new link? The current link will stop working.")) renew();
           }}
           className="rounded-xl border border-border py-2 text-sm font-medium"
         >
@@ -350,25 +350,14 @@ function AdminsSheet({ team, user, onClose }: { team: Team; user: string; onClos
   const [error, setError] = useState<string | null>(null);
   return (
     <Sheet title={`Admins · ${team.name}`} onClose={onClose}>
-      <p className="mb-2 text-sm text-muted">Admins add and remove players, pick the captain and enter the team in events. Add them by mobile number or email.</p>
-      <ul className="mb-2 flex flex-wrap gap-2">
-        {admins.map((a) => (
-          <li key={a} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
-            {a}
-            <button type="button" aria-label={`Remove ${a}`} onClick={() => setAdmins(admins.filter((x) => x !== a))} className="px-2 text-muted">
-              <Glyph name="close" className="h-4 w-4" />
-            </button>
-          </li>
-        ))}
-        {admins.length === 0 && <li className="text-sm text-muted">Only you.</li>}
-      </ul>
-      <IdentityForm
-        submitLabel="Add"
-        allowUsername={false}
-        onSubmit={(key) => {
-          if (key === team.organiser) return "You created the team already.";
-          if (admins.includes(key)) return "Already added.";
-          setAdmins([...admins, key]);
+      <p className="mb-2 text-sm text-muted">Admins add and remove players, pick the captain and enter the team in events.</p>
+      <PeopleChips people={admins} onRemove={(id) => setAdmins(admins.filter((x) => x !== id))} className="mb-3" />
+      {admins.length === 0 && <p className="mb-3 text-sm text-muted">Only you.</p>}
+      <PersonForm
+        onPerson={(id) => {
+          if (id === team.organiser) return "You created the team already.";
+          if (admins.includes(id)) return "Already added.";
+          setAdmins([...admins, id]);
           return null;
         }}
       />

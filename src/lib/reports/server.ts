@@ -32,15 +32,21 @@ export function db(token?: string): SupabaseClient {
   });
 }
 
-/** The signed-in person behind the request (same key as the database's my_identity()), with their token. */
-export async function caller(request: Request): Promise<{ identity: string; token: string } | null> {
+/**
+ * The signed-in person behind the request, as records know them (the database's my_identity()), with their
+ * token and the number or email they sign in with.
+ */
+export async function caller(request: Request): Promise<{ identity: string; contact: string; token: string } | null> {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return null;
   const { data, error } = await db().auth.getUser(token);
   if (error || !data.user) return null;
   const { email, phone } = data.user;
-  const identity = email ? email.toLowerCase() : phone ? `+${phone.replace(/^\+/, "")}` : null;
-  return identity ? { identity, token } : null;
+  const contact = email ? email.toLowerCase() : phone ? `+${phone.replace(/^\+/, "")}` : null;
+  if (!contact) return null;
+  const { data: me } = await db(token).rpc("ensure_me");
+  const identity = (me as { person: string }[] | null)?.[0]?.person;
+  return identity ? { identity, contact, token } : null;
 }
 
 export async function loadDocs<T>(client: SupabaseClient, collection: string): Promise<T[]> {

@@ -3,7 +3,7 @@ import { FOOTBALL_RULES } from "../src/lib/football/rules";
 import { SPORTS } from "../src/lib/rally/sports";
 import { addEntry, createTournament, generateFixtures } from "../src/lib/tournament/mutations";
 import { createMatch } from "../e2e/helpers";
-import { SCORER_A, SCORER_B, SUPABASE_KEY, SUPABASE_URL, confirmTap, readRow, shotter, signInForReal, waitForRow } from "./helpers";
+import { SCORER_A, SCORER_B, SUPABASE_KEY, SUPABASE_URL, confirmTap, personOf, readRow, shotter, signInForReal, waitForRow } from "./helpers";
 
 const shot = shotter("remote-volunteers");
 
@@ -14,14 +14,6 @@ const shot = shotter("remote-volunteers");
  * and may write to nothing else; what they cannot do is enforced by the database, so nothing in the
  * prototype can show where the app quietly relies on it.
  */
-async function tokenFor(page: Page, email: string) {
-  const res = await page.request.post(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
-    data: { email, password: process.env.TEST_USER_PASSWORD! },
-  });
-  return (await res.json()).access_token as string;
-}
-
 async function insert(page: Page, token: string, collection: string, docs: { id: string; version: number }[]) {
   const res = await page.request.post(`${SUPABASE_URL}/rest/v1/documents`, {
     headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -55,31 +47,33 @@ test("a volunteer who joins through the scoring link can score", async ({ browse
   await volunteer.getByTestId("join-scoring").click();
   await volunteer.waitForURL(/\/score/, { timeout: 20_000 });
   await shot(volunteer, "joined");
-  const saved = await waitForRow(volunteer, "matches", id, (d) => JSON.stringify(d.scorers).includes(SCORER_B), 15_000);
-  expect(JSON.stringify(saved.scorers)).toContain(SCORER_B);
+  const b = await personOf(volunteer, SCORER_B);
+  const saved = await waitForRow(volunteer, "matches", id, (d) => JSON.stringify(d.scorers).includes(b.id), 15_000);
+  expect(JSON.stringify(saved)).not.toContain("@rallyscorer.app");
 });
 
 test("volunteers finish both semi-finals, and the final appears", async ({ browser }) => {
   const organiser = await (await browser.newContext()).newPage();
-  const token = await tokenFor(organiser, SCORER_A);
+  const a = await personOf(organiser, SCORER_A);
+  const b = await personOf(organiser, SCORER_B);
   let t = createTournament({
     name: `Volunteer Cup ${Date.now().toString(36)}`,
     sport: "football",
     format: "team",
     venue: "Ground",
     startDate: "",
-    organiser: SCORER_A,
+    organiser: a.id,
     rules: SPORTS.badminton.rules,
     footballRules: FOOTBALL_RULES,
     points: { win: 3, loss: 0 },
     structure: "knockout",
   });
-  for (const n of ["Patna", "Ranchi", "Kolkata", "Cuttack"]) t = addEntry(t, SCORER_A, n, [1, 2, 3].map((i) => ({ name: `${n}${i}`, jersey: String(i) })) as never);
-  const made = generateFixtures(t, SCORER_A, { matches: {}, ties: {}, football: {} });
+  for (const n of ["Patna", "Ranchi", "Kolkata", "Cuttack"]) t = addEntry(t, a.id, n, [1, 2, 3].map((i) => ({ name: `${n}${i}`, jersey: String(i) })) as never);
+  const made = generateFixtures(t, a.id, { matches: {}, ties: {}, football: {} });
   // Each semi-final has a volunteer on it. The tournament itself does not.
-  const semis = made.football!.map((m) => ({ ...m, scorers: [{ user: SCORER_B, addedBy: SCORER_A, addedAt: new Date().toISOString() }] }));
-  await insert(organiser, token, "tournaments", [made.tournament]);
-  await insert(organiser, token, "football", semis);
+  const semis = made.football!.map((m) => ({ ...m, scorers: [{ user: b.id, addedBy: a.id, addedAt: new Date().toISOString() }] }));
+  await insert(organiser, a.token, "tournaments", [made.tournament]);
+  await insert(organiser, a.token, "football", semis);
 
   // The organiser's phone is on the home page, in a pocket.
   await signInForReal(organiser, SCORER_A);
@@ -182,7 +176,7 @@ test("a volunteer takes a kabaddi match over from the organiser's dead phone", a
   await volunteer.getByTestId("touches-1").click();
   await volunteer.getByTestId("raider-safe").click();
   const row = await waitForRow(volunteer, "kabaddi", id, (d) => (d.events as unknown[]).length === 2);
-  expect(row.activeScorer).toBe(SCORER_B);
+  expect(row.activeScorer).toBe((await personOf(volunteer, SCORER_B)).id);
   await shot(volunteer, "scoring");
 });
 

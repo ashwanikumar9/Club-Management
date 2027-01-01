@@ -5,7 +5,7 @@ import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
-import { IdentityForm } from "@/components/IdentityForm";
+import { PersonForm } from "@/components/People";
 import { sideBg, sideFill, sideText } from "@/components/match-ui";
 import { Sheet } from "@/components/Sheet";
 import { matchState } from "@/lib/rally/engine";
@@ -16,7 +16,7 @@ import { tieSystem } from "@/lib/tie/systems";
 import { addTieScorer, createSlotMatch, hasTieAccess, playerLabel, setLetters, setLineup, setPlayAll, tieState, type SlotView } from "@/lib/tie/tie";
 import type { Tie } from "@/lib/tie/types";
 import { runTieAction, useMatches, useTie, useUser } from "@/lib/store";
-import { displayIdentity } from "@/lib/identity";
+import { useNames } from "@/lib/directory";
 
 export function TieView({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -48,6 +48,7 @@ const STATUS: Record<SlotView["status"], string> = {
 function View({ tie, matches }: { tie: Tie; matches: ReturnType<typeof useMatches> & object }) {
   const router = useRouter();
   const user = useUser();
+  const name = useNames();
   const access = hasTieAccess(tie, user);
   const organiser = user === tie.organiser;
   const state = tieState(tie, matches);
@@ -138,14 +139,13 @@ function View({ tie, matches }: { tie: Tie; matches: ReturnType<typeof useMatche
       {access ? (
         <section className="rounded-2xl border border-border bg-surface p-4">
           <h2 className="font-semibold">Scoring access</h2>
-          <p className="mt-0.5 text-xs text-muted">Organiser {displayIdentity(tie.organiser, user)}{tie.scorers.length ? ` · ${tie.scorers.map((s) => displayIdentity(s, user)).join(", ")}` : ""}</p>
+          <p className="mt-0.5 text-xs text-muted">Organiser {name(tie.organiser)}{tie.scorers.length ? ` · ${tie.scorers.map(name).join(", ")}` : ""}</p>
           <p className="mt-2 text-sm font-medium">Give someone access to every match of this tie</p>
           <div className="mt-1.5">
-            <IdentityForm
-              submitLabel="Add"
-              onSubmit={(key) =>
+            <PersonForm
+              onPerson={(id) =>
                 runTieAction(tie.id, (t, data) => {
-                  const r = addTieScorer(t, user!, key, data.matches);
+                  const r = addTieScorer(t, user!, id, data.matches);
                   return { item: r.tie, matches: r.matches };
                 })
               }

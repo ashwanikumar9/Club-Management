@@ -1,4 +1,4 @@
-import { ageOf, profileSummary, type PlayerCard } from "../players/cards";
+import { profileSummary, type PlayerCard } from "../players/cards";
 import { playerStats, type Appearance } from "../players/stats";
 import { matchState } from "../rally/engine";
 import { FORMAT_LABELS, SPORTS } from "../rally/sports";
@@ -62,8 +62,7 @@ function opponent(a: Appearance): string {
 export function playerReport(card: PlayerCard, data: Data, tournaments: Tournament[], baseUrl: string, month?: { start: Date; end: Date; label: string }): Email {
   const stats = playerStats(card.id, data, tournaments);
   const titles = stats.medals.filter((m) => m.place === 1).length;
-  const age = ageOf(card);
-  const who = [age !== null ? `Age ${age}` : "", card.club ?? ""].filter(Boolean).join(" · ") || "Player card";
+  const who = card.club || "Player card";
   const inMonth = month ? stats.results.filter((r) => r.result && new Date(r.at) >= month.start && new Date(r.at) < month.end) : [];
   const monthWon = inMonth.filter((r) => r.result === "won").length;
   const link = `${baseUrl}/players/${card.id}`;

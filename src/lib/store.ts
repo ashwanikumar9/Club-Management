@@ -3,13 +3,18 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { AnySport } from "./sports";
 import { inviteCode, joinedByLink, type Scorable } from "./match/access";
+import { currentMe, findPerson, localPerson, namesInText, personFor, rememberedMe, setMe } from "./directory";
+import { worthRetrying } from "./errors/network";
+import { contactsIn, withoutContacts } from "./people";
 import { MutationError } from "./rally/mutations";
 import type { Match } from "./rally/types";
 import {
   deleteRow,
+  ensureMe,
   fetchRow,
   joinScoringRemote,
   loadScorerCode,
+  savePlayerDetails,
   saveScorerCode,
   identityOf,
   findPlayerId,
@@ -18,6 +23,7 @@ import {
   insertRows,
   insertRegistration,
   loadContacts,
+  loadPlayerDetails,
   loadRegistrations,
   subscribeRegistrations,
   updateRegistration,
@@ -31,7 +37,7 @@ import {
   type Row,
 } from "./remote";
 import type { Meet, Registration } from "./meet/types";
-import { createCard, type ContactRow, type PlayerCard } from "./players/cards";
+import { createCard, ownsCard, type ContactRow, type PlayerCard } from "./players/cards";
 import { joinTeam, type Team } from "./teams/teams";
 import type { Tie } from "./tie/types";
 import type { KabaddiMatch } from "./kabaddi/types";
@@ -67,7 +73,7 @@ function emit() {
 const syncErrorListeners = new Set<(message: string) => void>();
 
 function reportSyncError(message: string) {
-  for (const listener of syncErrorListeners) listener(message);
+  for (const listener of syncErrorListeners) listener(namesInText(message));
 }
 
 export function onSyncError(listener: (message: string) => void) {
@@ -100,22 +106,6 @@ function waitToRetry(ms: number): Promise<void> {
 
 /** Roughly a minute of retries, spread out: 1s, 2s, 4s, 8s, 16s, 30s. */
 const RETRY_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
-
-/**
- * Whether a failed write is worth retrying.
- *
- * Only transport failures are. Retrying anything else is not merely useless: writes to one document
- * are queued, so a minute of pointless retries holds up every change made after it. A match whose
- * first write hit a real error would sit there with its toss and its opening raids stuck behind a
- * request that was never going to succeed.
- */
-export function worthRetrying(error: unknown): boolean {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
-  // fetch() rejects with a TypeError when it cannot reach the host at all; a server that answered,
-  // even to refuse, gives a structured error instead.
-  // Safari says "Load failed", Firefox "NetworkError", Chrome "Failed to fetch".
-  return error instanceof TypeError || (error instanceof Error && /fetch|network|timeout|load failed|did not answer/i.test(error.message));
-}
 
 /**
  * Whether two copies of a document say the same thing.
@@ -359,6 +349,27 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
 
 
   /**
+   * Rewrites anything scored on this phone before people had ids, and never sent, so that it can be.
+   *
+   * Everything else on the phone is replaced by the database's own converted copy when it loads.
+   */
+  async function modernise(): Promise<void> {
+    for (const item of unsent()) {
+      const contacts = [...new Set(contactsIn(item).map((c) => c.toLowerCase()))];
+      if (contacts.length === 0 && sameDocument(item, withoutContacts(item, {}))) continue;
+      const ids: Record<string, string> = {};
+      for (const contact of contacts) {
+        const found = personFor(contact) ?? (await findPerson(contact));
+        if (typeof found === "string") ids[contact] = found;
+        else if ("id" in found) ids[contact] = found.id;
+        else return; // No connection yet. It is tried again with the next flush.
+      }
+      const latest = read()[item.id];
+      if (latest) setOne(withoutContacts(latest, ids));
+    }
+  }
+
+  /**
    * Sends anything the database has not acknowledged.
    *
    * Called when the app opens, when the connection returns, every few minutes, and when a match is
@@ -368,6 +379,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
    */
   async function flush(): Promise<void> {
     if (!remoteEnabled) return;
+    await modernise();
     for (const item of unsent()) {
       await new Promise<void>((resolve) => {
         enqueue(item.id, async () => {
@@ -520,7 +532,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       try {
         next = mutate(current);
       } catch (error) {
-        if (error instanceof MutationError) return error.message;
+        if (error instanceof MutationError) return namesInText(error.message);
         throw error;
       }
       if (next === current) {
@@ -581,15 +593,16 @@ function startRemote() {
   // chance to finish saving a match it scored out of signal, so it must not be wasted on a race.
   const signedIn = auth
     .getSession()
-    .then(({ data }) => setUserCache(identityOf(data.session?.user)))
+    .then(({ data }) => arrive(identityOf(data.session?.user)))
     .catch(() => undefined);
   void signedIn.then(() => flushPending());
   void signedIn.then(() => Promise.all(all.map((c) => c.load()))).then(catchUp);
 
   auth.onAuthStateChange((_event, session) => {
-    setUserCache(identityOf(session?.user));
-    // Signing in is the moment work that was refused can finally be accepted.
-    if (session) flushPending();
+    // Signing in is the moment work that was refused can finally be accepted. Not before the next turn of
+    // the event loop: supabase-js holds a lock while it calls this, and asking it anything here waits for ever.
+    const contact = identityOf(session?.user);
+    setTimeout(() => void arrive(contact).then(() => contact && flushPending()), 0);
   });
 }
 
@@ -927,15 +940,16 @@ const CONTACTS_KEY = "cm.playerContacts.v1";
 const contacts = (() => {
   let cache: ContactRow[] | null = null;
   let latestLoad = 0;
+  const whose = (rows: ContactRow[]) => rows.map((r) => ({ ...r, person: personFor(r.contact) }));
   const readLocal = (): ContactRow[] => {
     try {
-      return JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? "[]") as ContactRow[];
+      return whose(JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? "[]") as ContactRow[]);
     } catch {
       return [];
     }
   };
   const set = (rows: ContactRow[]) => {
-    cache = rows;
+    cache = whose(rows);
     if (!remoteEnabled) {
       try {
         localStorage.setItem(CONTACTS_KEY, JSON.stringify(rows));
@@ -949,7 +963,7 @@ const contacts = (() => {
     get: (): ContactRow[] => (cache ??= remoteEnabled ? [] : readLocal()),
     current: (): ContactRow[] => (remoteEnabled ? (cache ?? []) : readLocal()),
     refreshLocal: () => {
-      if (!remoteEnabled) cache = readLocal();
+      cache = remoteEnabled ? whose(cache ?? []) : readLocal();
     },
     reload: async () => {
       if (!remoteEnabled) return;
@@ -971,6 +985,66 @@ const contacts = (() => {
     },
   };
 })();
+
+const YEARS_KEY = "cm.birthYears.v1";
+type Years = Record<string, number | null>;
+
+/** Years of birth this person may see: on their own card, and on cards they made. Never part of a card. */
+const birthYears = (() => {
+  let cache: Years | null = null;
+  const readLocal = (): Years => {
+    try {
+      return JSON.parse(localStorage.getItem(YEARS_KEY) ?? "{}") as Years;
+    } catch {
+      return {};
+    }
+  };
+  const set = (next: Years) => {
+    cache = next;
+    emit();
+  };
+  return {
+    get: (): Years => (cache ??= remoteEnabled ? {} : readLocal()),
+    reload: async () => {
+      if (!remoteEnabled) return;
+      const who = userCache;
+      if (!who) return set({});
+      try {
+        const rows = await loadPlayerDetails();
+        if (who === userCache) set(Object.fromEntries(rows.map((r) => [r.playerId, r.birthYear])));
+      } catch {
+        // The age is a nicety; the card is complete without it.
+      }
+    },
+    save: async (cardId: string, year: number | null): Promise<string | null> => {
+      if (remoteEnabled) {
+        try {
+          await savePlayerDetails(cardId, year);
+        } catch (e) {
+          return worthRetrying(e) ? "The year of birth needs a connection to save. Try again when there is signal." : `Couldn't save the year of birth: ${e instanceof Error ? e.message : String(e)}`;
+        }
+      }
+      const next = { ...birthYears.get(), [cardId]: year };
+      if (!remoteEnabled) {
+        try {
+          localStorage.setItem(YEARS_KEY, JSON.stringify(next));
+        } catch {
+          // keep the in-memory copy
+        }
+      }
+      set(next);
+      return null;
+    },
+  };
+})();
+
+const NO_YEARS: Years = {};
+
+/** Years of birth visible to this person, by player card. */
+export const useBirthYears = (): Years => useSyncExternalStore(subscribe, birthYears.get, () => NO_YEARS);
+
+/** Saves a year of birth somewhere only the player and the card's creator can read. Returns a message on failure. */
+export const saveBirthYear = (cardId: string, year: number | null): Promise<string | null> => birthYears.save(cardId, year);
 
 export function usePlayers(): Collection<PlayerCard> | null {
   return useSyncExternalStore(subscribe, players.get, () => null);
@@ -1024,11 +1098,8 @@ export async function ensureCards(
 
 export const updatePlayerCard = (id: string, mutate: (card: PlayerCard) => PlayerCard) => players.update(id, mutate);
 
-export function addPlayerContact(row: ContactRow, card: PlayerCard): string | null {
-  const err = players.update(card.id, () => card);
-  if (!err) void contacts.add([row]);
-  return err;
-}
+/** Links another number or email to a card. The card itself does not change: it says nothing about contacts. */
+export const addPlayerContact = (row: ContactRow) => void contacts.add([row]);
 
 /** Creates ready knockout matches / ties, fixes not-yet-started ones after corrections, and updates the phase. */
 export function syncTournamentById(id: string) {
@@ -1097,6 +1168,8 @@ function catchUp() {
 /** The collections holding something a volunteer can be asked to score. */
 export type ScoredCollection = "matches" | "kabaddi" | "khokho" | "football" | "cricket" | "athletics";
 const scored = { matches, kabaddi, khokho, football, cricket, athletics } as const;
+/** Everything with a link that lets somebody in: matches to score, and teams to join. */
+export type LinkedCollection = ScoredCollection | "teams";
 
 const LINKS_KEY = "cm.scorerLinks.v1";
 const localLinks = (): Record<string, string> => {
@@ -1115,12 +1188,12 @@ const rememberLink = (key: string, code: string) => {
 };
 
 /**
- * The code for a match's scoring link, made the first time somebody asks for it.
+ * The code for a match's scoring link or a team's invite link, made the first time somebody asks for it.
  *
- * It is never part of the match. Matches are readable by everyone, so a code kept inside one was an
+ * It is never part of the record. Records are readable by everyone, so a code kept inside one was an
  * invitation to the whole internet, and the only reason nobody could use it was that joining did not work.
  */
-export async function scorerCode(collectionName: ScoredCollection, id: string, user: string, fresh = false): Promise<string> {
+export async function linkCode(collectionName: LinkedCollection, id: string, user: string, fresh = false): Promise<string> {
   const key = `${collectionName}/${id}`;
   if (!fresh) {
     const known = remoteEnabled ? await loadScorerCode(collectionName, id) : localLinks()[key];
@@ -1166,28 +1239,90 @@ let registrationChannel: ReturnType<typeof subscribeRegistrations> | null = null
 function setUserCache(user: string | null) {
   const changed = userCache !== user;
   userCache = user;
+  contacts.refreshLocal();
   emit();
   if (changed && remoteEnabled) {
     // Which contacts and registrations are visible depends on who is signed in. Live updates for
     // registrations are filtered by the same rules, using the identity the subscription started with,
     // so it is restarted for the new person.
     void contacts.reload();
+    void birthYears.reload();
     void registrations.reload();
     if (registrationChannel) void supabase().removeChannel(registrationChannel);
     registrationChannel = user ? subscribeRegistrations(() => void registrations.reload()) : null;
   }
 }
 
+let arrival: { contact: string | null; done: Promise<void> } | null = null;
+
+/**
+ * Somebody signed in, or out. Turns the number or email on their sign-in into the id records know them by.
+ *
+ * supabase-js announces the same person again whenever the tab is looked at, so a second announcement waits
+ * for the first instead of asking again.
+ */
+function arrive(contact: string | null): Promise<void> {
+  if (arrival && arrival.contact === contact) return arrival.done;
+  const mine: { contact: string | null; done: Promise<void> } = { contact, done: Promise.resolve() };
+  arrival = mine;
+  if (!contact) {
+    setMe(null);
+    setUserCache(null);
+    return mine.done;
+  }
+
+  const ask = async (attempt = 0): Promise<void> => {
+    try {
+      const found = await ensureMe();
+      if (arrival !== mine) return;
+      setMe({ ...found, contact });
+      setUserCache(found.id);
+    } catch (e) {
+      if (arrival !== mine) return;
+      if (attempt < RETRY_DELAYS.length && worthRetrying(e)) {
+        await waitToRetry(RETRY_DELAYS[attempt]);
+        if (arrival === mine) await ask(attempt + 1);
+        return;
+      }
+      arrival = null; // The next announcement tries again.
+      if (!userCache) reportSyncError(`Couldn't open your account: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const before = rememberedMe();
+  if (before?.contact === contact) {
+    // Known on this phone, so nothing has to wait for the answer: scoring opens without signal.
+    setMe(before);
+    setUserCache(before.id);
+    void ask();
+  } else {
+    if (userCache) setUserCache(null);
+    mine.done = ask();
+  }
+  return mine.done;
+}
+
 function readUser(): string | null {
   if (remoteEnabled) return null; // filled in by the auth listener
   try {
-    return sessionStorage.getItem(USER_KEY) ?? localStorage.getItem(USER_KEY);
+    return enter(sessionStorage.getItem(USER_KEY) ?? localStorage.getItem(USER_KEY));
   } catch {
     return null;
   }
 }
 
-/** The signed-in person's identity key (mobile number, email or @username), or null when signed out. */
+/** Prototype mode: the person a stored number, email or username stands for. */
+function enter(key: string | null): string | null {
+  if (!key) {
+    setMe(null);
+    return null;
+  }
+  const person = localPerson(key, true);
+  setMe({ id: person.id, username: person.username!, chosen: person.chosen, contact: person.contact });
+  return person.id;
+}
+
+/** The signed-in person's id, as records hold it, or null when signed out. Their own details: useMe(). */
 export function useUser(): string | null {
   return useSyncExternalStore(
     subscribe,
@@ -1196,24 +1331,25 @@ export function useUser(): string | null {
   );
 }
 
-/** Prototype mode only: sign in as anyone (no verification). */
-export function setUser(user: string | null) {
+/** Prototype mode only: sign in as anyone, by number, email or username (no verification). */
+export function setUser(key: string | null): string | null {
   if (remoteEnabled) {
-    if (!user) void supabase().auth.signOut();
-    return;
+    if (!key) void supabase().auth.signOut();
+    return null;
   }
   try {
     for (const storage of [sessionStorage, localStorage]) {
-      if (user) storage.setItem(USER_KEY, user);
+      if (key) storage.setItem(USER_KEY, key);
       else storage.removeItem(USER_KEY);
     }
   } catch {
     // ignore
   }
-  setUserCache(user);
+  const id = enter(key);
+  setUserCache(id);
+  return id;
 }
 
-/** Sends a one-time sign-in code to an email address or mobile number (identity key form). */
 /** How a one-time code reaches a phone. Email ignores this. */
 export type CodeChannel = "sms" | "whatsapp";
 
@@ -1452,20 +1588,20 @@ export const updateTeam = (id: string, mutate: (t: Team) => Team) => teams.updat
  * Joins a team through its invite link as the signed-in person, with their own card (created from their
  * sign-in if they don't have one yet).
  */
-export async function joinTeamByLink(team: Team, inviteCode: string, name: string, user: string): Promise<string | null> {
+export async function joinTeamByLink(team: Team, code: string, name: string, user: string): Promise<string | null> {
+  const contact = currentMe()?.contact;
+  if (!contact) return "Sign in with your mobile number first.";
+  // The database checks the code too, and says the same. Here it saves making a card for nothing.
+  if (!remoteEnabled && localLinks()[`teams/${team.id}`] !== code) return "This invite link is no longer valid. Ask the captain for a new one.";
   try {
-    const mine = Object.values(players.read()).find((card) => contacts.current().some((c) => c.playerId === card.id && c.contact === user));
-    const [member] = mine ? [{ cardId: mine.id, name: name.trim() || mine.name }] : await ensureCards([{ name, contact: user }], user, team.sport);
-    const joined = joinTeam(team, inviteCode, member);
-    if (remoteEnabled) {
-      const version = await joinTeamRemote(team.id, inviteCode, member.cardId, member.name);
-      teams.put({ ...joined, version });
-    } else {
-      return teams.update(team.id, (t) => joinTeam(t, inviteCode, member));
-    }
+    const mine = Object.values(players.read()).find((card) => ownsCard(card, contacts.current(), user));
+    const [member] = mine ? [{ cardId: mine.id, name: name.trim() || mine.name }] : await ensureCards([{ name, contact }], user, team.sport);
+    if (!remoteEnabled) return teams.update(team.id, (t) => joinTeam(t, member));
+    const version = await joinTeamRemote(team.id, code, member.cardId, member.name);
+    teams.put({ ...joinTeam(team, member), version });
     return null;
   } catch (e) {
-    if (e instanceof MutationError) return e.message;
+    if (e instanceof MutationError) return namesInText(e.message);
     return e instanceof Error ? e.message : String(e);
   }
 }

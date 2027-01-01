@@ -7,7 +7,7 @@ import { EmailReportButton } from "@/components/Reports";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { rememberVisit } from "@/lib/recent";
-import { IdentityForm } from "@/components/IdentityForm";
+import { PeopleChips, PersonForm } from "@/components/People";
 import { cardPlayer, emptyPlayer, PlayerInput, resolveListed, resolvePlayers, type PlayerDraft } from "@/components/PlayerInput";
 import { TeamPicker } from "@/components/TeamBits";
 import { Bracket, PointsTable, entryName } from "@/components/tournament/parts";
@@ -44,7 +44,7 @@ import { tieSystem } from "@/lib/tie/systems";
 import { suggestedGroups, suggestedSeeds } from "@/lib/tournament/presets";
 import { RANKINGS, type RankingKey } from "@/lib/tournament/ranking";
 import { STRUCTURES, rankingChoices } from "../new/TournamentForm";
-import { displayIdentity } from "@/lib/identity";
+import { useNames } from "@/lib/directory";
 import { isRallySport, rallySportOf, SPORT_LABEL } from "@/lib/sports";
 
 type Tab = "entries" | "groups" | "fixtures" | "schedule" | "bracket" | "rounds";
@@ -69,6 +69,7 @@ export function TournamentView({ params }: { params: Promise<{ id: string }> }) 
 
 function View({ t, data }: { t: Tournament; data: Data }) {
   const user = useUser();
+  const name = useNames();
   const organiser = canManageTournament(t, user);
   const setup = t.phase === "setup";
   const tabs: { key: Tab; label: string }[] = [
@@ -110,8 +111,8 @@ function View({ t, data }: { t: Tournament; data: Data }) {
         </p>
         <h1 className="text-xl font-bold">{t.name}</h1>
         <p className="mt-0.5 text-xs text-muted">
-          Organiser {displayIdentity(t.organiser, user)}
-          {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.join(", ")}`} · {describeTournamentRules(t)}
+          Organiser {name(t.organiser)}
+          {(t.admins ?? []).length > 0 && ` · Admins ${t.admins!.map(name).join(", ")}`} · {describeTournamentRules(t)}
           {tieSystem(t.tieSystem) && ` · ${tieSystem(t.tieSystem)!.label} ties`}
           {t.structure !== "knockout" && ` · ${RANKINGS[t.ranking ?? "custom"].label} table`}
           {t.structure !== "knockout" && (t.legs ?? 1) === 2 && " · home and away"}
@@ -430,24 +431,12 @@ function EntriesTab({
         <section className="rounded-2xl border border-border bg-surface p-4">
           <h2 className="font-semibold">Tournament scorers</h2>
           <p className="mt-0.5 text-xs text-muted">Get scoring access to every match of this tournament (including matches already created).</p>
-          {t.scorers.length > 0 && (
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {t.scorers.map((s) => (
-                <li key={s} className="flex items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
-                  {s}
-                  <button type="button" aria-label={`Remove ${s}`} onClick={() => edit((x) => removeTournamentScorer(x, user, s))} className="px-2 text-muted">
-                    <Glyph name="close" className="h-4 w-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PeopleChips people={t.scorers} onRemove={(id) => edit((x) => removeTournamentScorer(x, user, id))} className="mt-2" />
           <div className="mt-3">
-            <IdentityForm
-              submitLabel="Add"
-              onSubmit={(key) =>
+            <PersonForm
+              onPerson={(id) =>
                 runTournamentAction(t.id, (x, all) => {
-                  const r = addTournamentScorer(x, all, user, key);
+                  const r = addTournamentScorer(x, all, user, id);
                   return { item: r.tournament, matches: r.matches, ties: r.ties, kabaddiMatches: r.kabaddi, khoKhoMatches: r.khokho, footballMatches: r.football, cricketMatches: r.cricket };
                 })
               }

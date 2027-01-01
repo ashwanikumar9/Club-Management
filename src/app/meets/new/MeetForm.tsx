@@ -4,9 +4,8 @@ import { SportBadge, SportGlyph } from "@/components/SportGlyph";
 import { Glyph } from "@/components/Glyph";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { IdentityForm } from "@/components/IdentityForm";
+import { PeopleChips, PersonForm } from "@/components/People";
 import { ActionBar, StepHeader } from "@/components/Wizard";
-import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { createMeet, eventLabel, type NewEventInput } from "@/lib/meet/meet";
 import { MutationError } from "@/lib/rally/mutations";
 import { EVENT_PRESETS } from "@/lib/athletics/rules";
@@ -258,25 +257,15 @@ export function MeetForm() {
                 {e.name}
               </p>
               {e.admins.length > 0 ? (
-                <ul className="flex flex-wrap gap-2">
-                  {e.admins.map((a) => (
-                    <li key={a} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
-                      <Glyph name={IDENTITY_ICON[identityKind(a)]} className="h-4 w-4" /> {a}
-                      <button type="button" aria-label={`Remove ${a}`} onClick={() => update(e.key, { admins: e.admins.filter((x) => x !== a) })} className="px-2 text-muted">
-                        <Glyph name="close" className="h-4 w-4" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <PeopleChips people={e.admins} onRemove={(id) => update(e.key, { admins: e.admins.filter((x) => x !== id) })} />
               ) : (
                 <p className="text-xs text-muted">No admin: you run this event.</p>
               )}
-              <IdentityForm
-                submitLabel="Add"
-                onSubmit={(key) => {
-                  if (key === user) return "You're the organiser already.";
-                  if (e.admins.includes(key)) return "Already added.";
-                  update(e.key, { admins: [...e.admins, key] });
+              <PersonForm
+                onPerson={(id) => {
+                  if (id === user) return "You're the organiser already.";
+                  if (e.admins.includes(id)) return "Already added.";
+                  update(e.key, { admins: [...e.admins, id] });
                   return null;
                 }}
               />

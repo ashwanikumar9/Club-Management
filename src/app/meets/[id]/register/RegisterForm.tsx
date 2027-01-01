@@ -8,7 +8,7 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { cardPlayer, checkPlayers, emptyPlayer, PlayerInput, resolvePlayers, type PlayerDraft } from "@/components/PlayerInput";
 import { TeamPicker } from "@/components/TeamBits";
-import { identityKind } from "@/lib/identity";
+import { useMe } from "@/lib/directory";
 import { formFor } from "@/lib/meet/meet";
 import { createRegistration } from "@/lib/meet/registration";
 import type { Meet, MeetEvent, Registration } from "@/lib/meet/types";
@@ -28,13 +28,15 @@ const START_ROWS = { singles: 1, doubles: 2, team: 6 } as const;
 
 function Form({ meet }: { meet: Meet }) {
   const user = useUser();
+  const mine = useMe()?.contact ?? "";
   const existing = useRegistrations();
   const [event, setEvent] = useState<MeetEvent | null>(meet.events.length === 1 ? meet.events[0] : null);
   const [formDone, setFormDone] = useState(false);
   const [teamName, setTeamName] = useState("");
   const [rows, setRows] = useState<PlayerDraft[]>(Array.from({ length: event ? START_ROWS[event.format] : 1 }, emptyPlayer));
   const [team, setTeam] = useState<Team | null>(null);
-  const [contact, setContact] = useState("");
+  const [typedContact, setContact] = useState<string | null>(null);
+  const contact = typedContact ?? mine;
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<Registration | null>(null);
@@ -54,14 +56,13 @@ function Form({ meet }: { meet: Meet }) {
       </div>
     );
   }
-  if (!user || identityKind(user) === "username") {
+  if (!user) {
     return (
       <div className="space-y-3 py-4">
         {back}
         <h1 className="text-xl font-bold">Register a team</h1>
         <p className="rounded-2xl border border-border bg-surface p-4 text-sm">
-          Sign in (top right) with your mobile number first. The organiser uses it to reach you, and you&rsquo;ll see your
-          request&rsquo;s status here.
+          Sign in (top right) with your mobile number first. You&rsquo;ll see your request&rsquo;s status here.
         </p>
       </div>
     );
@@ -207,9 +208,9 @@ function Form({ meet }: { meet: Meet }) {
             )}
           </div>
           <label className="block">
-            <span className="mb-1 block text-sm font-medium">Other contact (optional)</span>
-            <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="e.g. coach's phone number" />
-            <span className="mt-1 block text-xs text-muted">The organiser already sees {user}.</span>
+            <span className="mb-1 block text-sm font-medium">How the organiser can reach you</span>
+            <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Your number, or the coach's" />
+            <span className="mt-1 block text-xs text-muted">Only the organiser and this event&rsquo;s admins see this.</span>
           </label>
           <label className="block">
             <span className="mb-1 block text-sm font-medium">Message to the organiser (optional)</span>

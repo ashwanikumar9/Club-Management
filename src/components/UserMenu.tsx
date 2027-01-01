@@ -2,74 +2,113 @@
 
 import { Glyph } from "@/components/Glyph";
 import { useEffect, useState } from "react";
+import { useMe } from "@/lib/directory";
 import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { isRemote, onSyncError, sendSignInCode, setUser, useUser, verifySignInCode } from "@/lib/store";
 import type { CodeChannel } from "@/lib/store";
 import { IdentityForm } from "./IdentityForm";
 import { Sheet } from "./Sheet";
+import { UsernameForm } from "./Username";
 
 export function UserMenu() {
   const user = useUser();
+  const me = useMe();
   const [open, setOpen] = useState(false);
+  // Right after signing in, somebody without a username is asked for one before the sheet closes.
+  const [arriving, setArriving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const show = open && !(arriving && me?.chosen);
+  const start = (arrive: boolean) => {
+    setArriving(arrive);
+    setRenaming(false);
+    setOpen(true);
+  };
+  const close = () => setOpen(false);
 
   return (
     <>
       {user ? (
         <button
           type="button"
-          onClick={() => setOpen(true)}
-          aria-label={`Signed in as ${user}`}
-          title={user}
-          className="btn-grad grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold uppercase"
+          onClick={() => start(false)}
+          aria-label={`Signed in as @${me?.username ?? "…"}${me && !me.chosen ? ". Choose a username" : ""}`}
+          title={me ? `@${me.username}` : undefined}
+          className="btn-grad relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold uppercase"
         >
-          {user.replace(/^[@+]/, "").slice(0, 1)}
+          {me?.username.replace(/[^a-z0-9]/g, "").slice(0, 1)}
+          {me && !me.chosen && <span aria-hidden className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-surface bg-live" />}
         </button>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} className="btn-grad shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold">
+        <button type="button" onClick={() => start(false)} className="btn-grad shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold">
           Sign in
         </button>
       )}
-      {open && (
-        <Sheet title={user ? "Signed in" : "Sign in"} onClose={() => setOpen(false)}>
-          {user && (
-            <p className="mb-3 text-sm">
-              <Glyph name={IDENTITY_ICON[identityKind(user)]} className="mr-1 inline h-4 w-4" />
-              You are signed in as <strong className="break-all">{user}</strong>.
-            </p>
-          )}
-          {isRemote ? (
-            !user && <CodeSignIn onDone={() => setOpen(false)} />
+      {show && (
+        <Sheet title={arriving ? "Welcome" : user ? "Signed in" : "Sign in"} onClose={close}>
+          {arriving ? (
+            me ? (
+              <UsernameForm onDone={close} onLater={close} />
+            ) : (
+              <p className="text-sm text-muted">Opening your account…</p>
+            )
           ) : (
             <>
-              <p className="mb-3 text-sm text-muted">
-                {user ? "Switch to another person to try the scorer hand-over on one device:" : "Use your mobile number (or a username, in this prototype)."}
-              </p>
-              <IdentityForm
-                submitLabel={user ? "Switch" : "Sign in"}
-                autoFocus
-                onSubmit={(key) => {
-                  setUser(key);
-                  setOpen(false);
-                  return null;
-                }}
-              />
-              <p className="mt-3 text-xs text-muted">
-                Prototype mode: no verification code, and data stays in this browser. Connect the database to share live
-                scores between phones and sign in with a one-time code.
-              </p>
+              {user && me && (
+                <div className="mb-4 space-y-3">
+                  <div className="flex items-center gap-3">
+                    <p className="min-w-0 flex-1 truncate text-lg font-bold" data-testid="my-username">
+                      @{me.username}
+                    </p>
+                    {me.chosen && !renaming && (
+                      <button type="button" onClick={() => setRenaming(true)} className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold">
+                        Change
+                      </button>
+                    )}
+                  </div>
+                  {me.contact && (
+                    <p className="text-sm text-muted">
+                      <Glyph name={IDENTITY_ICON[identityKind(me.contact)]} className="mr-1.5 inline h-4 w-4" />
+                      You sign in with <span className="break-all">{me.contact}</span>. Only you can see it.
+                    </p>
+                  )}
+                  {(!me.chosen || renaming) && <UsernameForm onDone={() => setRenaming(false)} />}
+                </div>
+              )}
+              {isRemote ? (
+                !user && <CodeSignIn onDone={() => start(true)} />
+              ) : (
+                <>
+                  <p className="mb-3 text-sm text-muted">
+                    {user ? "Switch to another person to try the scorer hand-over on one device:" : "Use your mobile number (or a username, in this prototype)."}
+                  </p>
+                  <IdentityForm
+                    submitLabel={user ? "Switch" : "Sign in"}
+                    autoFocus={!user}
+                    onSubmit={(key) => {
+                      setUser(key);
+                      start(true);
+                      return null;
+                    }}
+                  />
+                  <p className="mt-3 text-xs text-muted">
+                    Prototype mode: no verification code, and data stays in this browser. Connect the database to share live
+                    scores between phones and sign in with a one-time code.
+                  </p>
+                </>
+              )}
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUser(null);
+                    close();
+                  }}
+                  className="mt-4 w-full rounded-xl border border-border py-2.5 text-sm font-medium"
+                >
+                  Sign out
+                </button>
+              )}
             </>
-          )}
-          {user && (
-            <button
-              type="button"
-              onClick={() => {
-                setUser(null);
-                setOpen(false);
-              }}
-              className="mt-4 w-full rounded-xl border border-border py-2.5 text-sm font-medium"
-            >
-              Sign out
-            </button>
           )}
         </Sheet>
       )}
@@ -96,10 +135,10 @@ function CodeSignIn({ onDone }: { onDone: () => void }) {
       <>
         <p className="mb-3 text-sm text-muted">
           {byEmail
-            ? "We’ll email you a one-time code."
+            ? "We’ll email you a one-time code. Other people see your username, never your email."
             : channel === "whatsapp"
-              ? "Your mobile number is your player ID. We’ll send a one-time code on WhatsApp."
-              : "Your mobile number is your player ID. We’ll text you a one-time code."}
+              ? "We’ll send a one-time code on WhatsApp. Other people see your username, never your number."
+              : "We’ll text you a one-time code. Other people see your username, never your number."}
         </p>
         {!byEmail && (
           <div className="mb-3 flex gap-2" data-testid="channel-picker">

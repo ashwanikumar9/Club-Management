@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
 import { TeamCard } from "@/components/TeamBits";
-import { identityKind } from "@/lib/identity";
+import { useMe } from "@/lib/directory";
 import { joinTeamByLink, usePlayerContacts, usePlayers, useTeam, useUser } from "@/lib/store";
 import type { Team } from "@/lib/teams/teams";
 
@@ -19,9 +19,10 @@ export function JoinTeam({ params }: { params: Promise<{ id: string; code: strin
 function Join({ team, code }: { team: Team; code: string }) {
   const router = useRouter();
   const user = useUser();
+  const contact = useMe()?.contact ?? null;
   const contacts = usePlayerContacts();
   const cards = usePlayers();
-  const myCard = user ? contacts.find((c) => c.contact === user)?.playerId : undefined;
+  const myCard = user ? contacts.find((c) => c.person === user)?.playerId : undefined;
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,15 +44,13 @@ function Join({ team, code }: { team: Team; code: string }) {
     <div className="space-y-4 py-4">
       <h1 className="text-xl font-bold">Join a team</h1>
       <TeamCard team={team} href={null} />
-      {code !== team.inviteCode ? (
-        <p className="rounded-2xl border border-border bg-surface p-4 text-sm">This invite link is no longer valid. Ask the captain for a new one.</p>
-      ) : !user || identityKind(user) === "username" ? (
+      {!user || !contact ? (
         <p className="rounded-2xl border border-border bg-surface p-4 text-sm">
-          Sign in (top right) with your mobile number first. It&rsquo;s your player ID: your results for {team.name} go to the player card linked to it.
+          Sign in (top right) with your mobile number first. Your results for {team.name} go to the player card linked to it. Nobody else sees the number.
         </p>
       ) : (
         <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
-          <p className="text-sm text-muted">Joining as {user}</p>
+          <p className="text-sm text-muted">Joining with {contact}. Only you can see it.</p>
           <input value={shownName} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" autoComplete="name" />
           {error && <p className="text-sm text-danger">{error}</p>}
           <button

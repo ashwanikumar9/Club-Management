@@ -124,7 +124,7 @@ export function requestTakeover<T extends Scorable>(m: T, by: string, at: Date =
   }
   if (isOrganiser(m, by)) {
     // The organiser never needs permission; this also overrides any pending request.
-    return audit({ ...voidTakeover(m, at), activeScorer: by }, by, `Organiser ${by} took over scoring from ${m.activeScorer}`);
+    return audit({ ...voidTakeover(m, at), activeScorer: by }, by, `${by} took over scoring from ${m.activeScorer} as organiser`);
   }
   const pending = pendingTakeover(m);
   if (pending) {

@@ -81,9 +81,9 @@ describe("team registration", () => {
   it("requires the form, then waits for the organiser or event admin", () => {
     const { meet: m, tournaments } = meet();
     const event = m.events[0];
-    const base = { eventId: event.id, captain: CAPTAIN, teamName: "", players: [{ name: "Riya Sharma" }], formDone: false };
+    const base = { eventId: event.id, captain: CAPTAIN, teamName: "", players: [{ name: "Riya Sharma" }], contact: "+919876543210", formDone: false };
     expect(() => createRegistration(m, base, [])).toThrow(/form first/);
-    expect(() => createRegistration(m, { ...base, captain: "@riya", formDone: true }, [])).toThrow(/Sign in with your mobile number/);
+    expect(() => createRegistration(m, { ...base, contact: " ", formDone: true }, [])).toThrow(/so the organiser can reach you/);
     const reg = createRegistration(m, { ...base, formDone: true }, []);
     expect(reg).toMatchObject({ status: "pending", teamName: "Riya Sharma" });
     expect(() => createRegistration(m, { ...base, formDone: true }, [reg])).toThrow(/already registered/);
@@ -103,7 +103,7 @@ describe("team registration", () => {
     const { meet: m, tournaments } = meet();
     const team = m.events[1];
     const t = tournaments.find((x) => x.id === team.tournamentId)!;
-    const input = { eventId: team.id, captain: CAPTAIN, teamName: "Sharks", teamId: "team1", players: [{ name: "A", cardId: "c1" }], formDone: true };
+    const input = { eventId: team.id, captain: CAPTAIN, contact: CAPTAIN, teamName: "Sharks", teamId: "team1", players: [{ name: "A", cardId: "c1" }], formDone: true };
     const reg = createRegistration(m, input, []);
     expect(reg.teamId).toBe("team1");
     const ok = approveRegistration(m, reg, t, ORG);
@@ -115,13 +115,13 @@ describe("team registration", () => {
   it("can be rejected with a reason, and closed registration refuses requests", () => {
     const { meet: m } = meet();
     const team = m.events[1];
-    const reg = createRegistration(m, { eventId: team.id, captain: CAPTAIN, teamName: "Sharks", players: [{ name: "A" }, { name: "B" }], formDone: true }, []);
+    const reg = createRegistration(m, { eventId: team.id, captain: CAPTAIN, contact: CAPTAIN, teamName: "Sharks", players: [{ name: "A" }, { name: "B" }], formDone: true }, []);
     const rejected = rejectRegistration(m, reg, ORG, "Fee not paid");
     expect(rejected).toMatchObject({ status: "rejected", reason: "Fee not paid" });
     // A rejected team may apply again.
     expect(() => createRegistration(m, { ...reg, captain: CAPTAIN, formDone: true }, [rejected as Registration])).not.toThrow();
     const closed = updateMeet(m, ORG, { registration: { open: false } });
-    expect(() => createRegistration(closed, { eventId: team.id, captain: CAPTAIN, teamName: "X", players: [{ name: "A" }], formDone: true }, [])).toThrow(/closed/);
+    expect(() => createRegistration(closed, { eventId: team.id, captain: CAPTAIN, contact: CAPTAIN, teamName: "X", players: [{ name: "A" }], formDone: true }, [])).toThrow(/closed/);
   });
 
   it("can't add teams once fixtures exist", () => {
@@ -129,7 +129,7 @@ describe("team registration", () => {
     let t = addEntry(tournaments[0], ORG, "A", [{ name: "A" }]);
     t = addEntry(t, ORG, "B", [{ name: "B" }]);
     t = generateFixtures({ ...t, structure: "knockout" }, ORG, { matches: {}, ties: {} }).tournament;
-    const reg = createRegistration(m, { eventId: m.events[0].id, captain: CAPTAIN, teamName: "C", players: [{ name: "C" }], formDone: true }, []);
+    const reg = createRegistration(m, { eventId: m.events[0].id, captain: CAPTAIN, contact: CAPTAIN, teamName: "C", players: [{ name: "C" }], formDone: true }, []);
     expect(() => approveRegistration(m, reg, t, ORG)).toThrow(/already generated/);
   });
 });

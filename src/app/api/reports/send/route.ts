@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   let email: Email;
   if (kind === "player") {
     const card = await doc<PlayerCard>("players");
-    const { data: own } = await mine.from("player_contacts").select("player_id").eq("player_id", id).eq("contact", who.identity);
+    const { data: own } = await mine.from("player_contacts").select("player_id").eq("player_id", id).eq("contact", who.contact);
     if (!card || !own?.length) return json({ error: "You can only get the report for your own player card." }, 403);
     const { data, tournaments } = await all();
     email = playerReport(card, data, tournaments, base);

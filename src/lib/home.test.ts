@@ -24,7 +24,7 @@ describe("home page lists", () => {
     const viewed = tournament("Viewed", "Delhi");
     const other = tournament("Other", "Delhi");
     const all = { ...inMeet, [own.id]: own, [played.id]: played, [viewed.id]: viewed, [other.id]: other };
-    const reg = createRegistration(meetR.meet, { eventId: meetR.meet.events[0].id, captain: ME, teamName: "", players: [{ name: "Me" }], formDone: true }, []);
+    const reg = createRegistration(meetR.meet, { eventId: meetR.meet.events[0].id, captain: ME, teamName: "", players: [{ name: "Me" }], contact: "+919876543210", formDone: true }, []);
     const names = yourEvents(ME, meets, all, [reg], ["card1"], [viewed.id]).map((i) => (i.kind === "meet" ? i.meet.name : i.t.name));
     expect(names.sort()).toEqual(["City Meet", "Mine", "Played", "Viewed"]);
   });

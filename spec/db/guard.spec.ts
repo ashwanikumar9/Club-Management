@@ -8,10 +8,15 @@ const ORGANISER = "+919876543210";
 const SCORER = "+919000000001";
 
 let t: TestDb;
-beforeAll(async () => { t = await freshDb(); }, 120_000);
+/** What records call each of them. The numbers above are only ever used to sign in. */
+const id: Record<string, string> = {};
+beforeAll(async () => {
+  t = await freshDb();
+  for (const who of [ORGANISER, SCORER]) id[who] = await t.person(who);
+}, 120_000);
 afterAll(async () => { await t?.close(); });
 
-const doc = (extra: object = {}) => ({ id: "m1", organiser: ORGANISER, scorers: [{ user: SCORER }], status: "live", points: [1], ...extra });
+const doc = (extra: object = {}) => ({ id: "m1", organiser: id[ORGANISER], scorers: [{ user: id[SCORER] }], status: "live", points: [1], ...extra });
 const write = (data: object, version: number) =>
   t.db.query("update public.documents set data = $1, version = $2 where id = 'm1' returning id", [JSON.stringify(data), version]);
 const upsert = (data: object, version: number) =>
@@ -32,11 +37,11 @@ beforeEach(async () => {
 describe("who a match belongs to", () => {
   it("cannot be changed by a scorer, who could then remove everybody else and delete it", async () => {
     await t.signIn(SCORER);
-    await expect(write(doc({ organiser: SCORER }), 6)).rejects.toThrow(/organiser/);
+    await expect(write(doc({ organiser: id[SCORER] }), 6)).rejects.toThrow(/organiser/);
   });
 
   it("cannot be changed by the organiser either", async () => {
-    await expect(write(doc({ organiser: SCORER }), 6)).rejects.toThrow(/organiser/);
+    await expect(write(doc({ organiser: id[SCORER] }), 6)).rejects.toThrow(/organiser/);
   });
 
   it("does not get in the way of ordinary scoring", async () => {

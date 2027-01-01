@@ -537,7 +537,7 @@ Regulations 3.7.5–3.7.7), FIVB Official Volleyball Rules 2025–2028, FIVB Eve
 - Later: email / push notifications for new requests, online fee payment, a medal tally across the meet
 
 ### Sign-in and email reports
-- **Sign in with a mobile number** (one-time SMS code). The mobile number is the player's ID everywhere.
+- **Sign in with a mobile number** (one-time SMS code). Other people see a **username**, never the number or email: records hold a random id for each person, and what it stands for is in a private table (`20270102000000_usernames.sql`).
   While SMS isn't set up for the database, a small "use email instead" link signs in with an email code
 - **Email is for reports, not sign-in**: a person adds an address on My card and confirms it with a code
   emailed to it. Players get a detailed performance report (record, by-sport table, form, medals, winning
@@ -562,7 +562,7 @@ Regulations 3.7.5–3.7.7), FIVB Official Volleyball Rules 2025–2028, FIVB Eve
   (attacking / defensive / all-round), best event; table tennis: hand, grip (shakehand / penhold), style;
   volleyball: hand, position. **The record is never editable**: played, won, titles, form, medals and points
   are always worked out from the scored matches
-- **Privacy**: the public card only shows masked hints ("+91 ••••• 43210", "r•••@gmail.com"); full contacts
+- **Privacy**: the public card shows nothing of a contact, nor the year of birth; full contacts
   are stored separately and readable only by whoever added them and by the player (database row-level security)
 - **Reuse**: every player field asks for name + mobile number, which links the player's card automatically; a
   "+ Card" picker also searches existing cards. Pasted lists take the number after each name

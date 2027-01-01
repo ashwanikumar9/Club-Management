@@ -11,6 +11,7 @@ import { computeState, rulesResolver } from "@/lib/rally/engine";
 import { deletePoint, describeOutcome, editPoint, insertPoint, isOrganiser, reopenMatch, setOutcome } from "@/lib/rally/mutations";
 import { SPORTS } from "@/lib/rally/sports";
 import type { Match, SideKey } from "@/lib/rally/types";
+import { useNames } from "@/lib/directory";
 import { updateMatch, useUser } from "@/lib/store";
 
 /** Organiser-only correction of a closed match: edit, insert or delete any point, or re-open. */
@@ -18,12 +19,13 @@ export function ClosedMatchEditor({ params }: { params: Promise<{ id: string }> 
   const { id } = use(params);
   const { match, state } = useMatchView(id);
   const user = useUser();
+  const name = useNames();
 
   return (
     <MatchGate match={match}>
       {(m) => {
         if (!user || !isOrganiser(m, user))
-          return <Notice match={m} text={`Only the organiser (${m.organiser}) can edit a closed match.`} />;
+          return <Notice match={m} text={`Only the organiser, ${name(m.organiser)}, can edit a closed match.`} />;
         if (m.status !== "closed")
           return <Notice match={m} text="This match is still open. Use Undo on the scorer screen to fix mistakes until the match is closed." />;
         return <Editor match={m} state={state!} by={user} />;
@@ -44,6 +46,7 @@ function Notice({ match, text }: { match: Match; text: string }) {
 }
 
 function Editor({ match, state, by }: { match: Match; state: MatchState; by: string }) {
+  const name = useNames();
   const [error, setError] = useState<string | null>(null);
   const sport = SPORTS[match.sport];
   const run = (mutation: (m: Match) => Match) => setError(updateMatch(match.id, mutation));
@@ -108,9 +111,9 @@ function Editor({ match, state, by }: { match: Match; state: MatchState; by: str
           {[...match.history].reverse().map((h) => (
             <li key={h.id} className="rounded-lg bg-surface px-3 py-2">
               <span className="text-xs text-muted">
-                {new Date(h.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · {h.by}
+                {new Date(h.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}{!h.summary.includes(h.by) && ` · ${name(h.by)}`}
               </span>
-              <p>{h.summary}</p>
+              <p>{name.inText(h.summary)}</p>
             </li>
           ))}
         </ol>

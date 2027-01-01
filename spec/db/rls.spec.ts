@@ -15,13 +15,18 @@ const SCORER = "+919000000001";
 const STRANGER = "+919000000099";
 
 let t: TestDb;
-beforeAll(async () => { t = await freshDb(); }, 120_000);
+/** What records call each of them. The numbers above are only ever used to sign in. */
+const ids: Record<string, string> = {};
+beforeAll(async () => {
+  t = await freshDb();
+  for (const who of [ORGANISER, SCORER, STRANGER]) ids[who] = await t.person(who);
+}, 120_000);
 afterAll(async () => { await t?.close(); });
 
 const doc = (id: string) => ({
   id,
-  organiser: ORGANISER,
-  scorers: [{ user: SCORER, addedBy: ORGANISER, addedAt: "2026-01-01T00:00:00.000Z" }],
+  organiser: ids[ORGANISER],
+  scorers: [{ user: ids[SCORER], addedBy: ids[ORGANISER], addedAt: "2026-01-01T00:00:00.000Z" }],
   status: "live",
   version: 0,
 });
@@ -73,7 +78,7 @@ describe("creating", () => {
 
   it("refuses a document that names someone else as organiser", async () => {
     await t.signIn(STRANGER);
-    const forged = { ...doc("m5"), organiser: ORGANISER };
+    const forged = { ...doc("m5"), organiser: ids[ORGANISER] };
     await expect(
       t.db.query("insert into public.documents (collection, id, data) values ('matches', 'm5', $1)", [
         JSON.stringify(forged),
@@ -139,7 +144,7 @@ describe("the read model is read-only to everyone", () => {
     await expect(
       t.db.query(
         "insert into public.fact_match (match_id, sport, format, status, organiser) values ('x','badminton','singles','closed',$1)",
-        [ORGANISER],
+        [ids[ORGANISER]],
       ),
     ).rejects.toThrow();
   });

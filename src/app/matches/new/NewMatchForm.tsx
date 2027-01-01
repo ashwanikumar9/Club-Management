@@ -5,12 +5,11 @@ import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { IdentityForm } from "@/components/IdentityForm";
+import { PeopleChips, PersonForm } from "@/components/People";
 import { cardPlayer, checkPlayers, emptyPlayer, PlayerInput, resolvePlayers, type PlayerDraft } from "@/components/PlayerInput";
 import { RulesFields } from "@/components/RulesFields";
 import { TeamPicker } from "@/components/TeamBits";
 import { ActionBar, StepHeader } from "@/components/Wizard";
-import { IDENTITY_ICON, identityKind } from "@/lib/identity";
 import { createMatch } from "@/lib/rally/mutations";
 import { validateRules } from "@/lib/rally/rules";
 import { sportFormats } from "@/lib/tournament/mutations";
@@ -301,32 +300,15 @@ export function NewMatchForm() {
             <section className="mt-4 space-y-3">
               <h2 className="font-semibold">Scorers</h2>
               <p className="text-xs text-muted">
-                You ({user}) can always score as organiser. Add people who may score this match; one scores at a time and any of them can
+                You can always score as organiser. Add people who may score this match; one scores at a time and any of them can
                 take over, e.g. if a phone dies. Scorers can add more people later.
               </p>
-              {scorers.length > 0 && (
-                <ul className="flex flex-wrap gap-2">
-                  {scorers.map((s) => (
-                    <li key={s} className="flex items-center gap-1.5 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-sm">
-                      <Glyph name={IDENTITY_ICON[identityKind(s)]} className="h-4 w-4" /> {s}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${s}`}
-                        onClick={() => setScorers(scorers.filter((x) => x !== s))}
-                        className="rounded-full px-2 text-muted"
-                      >
-                        <Glyph name="close" className="h-4 w-4" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <IdentityForm
-                submitLabel="Add"
-                onSubmit={(key) => {
-                  if (key === user) return "You're the organiser, so you can already score.";
-                  if (scorers.includes(key)) return `${key} is already added.`;
-                  setScorers([...scorers, key]);
+              <PeopleChips people={scorers} onRemove={(id) => setScorers(scorers.filter((x) => x !== id))} />
+              <PersonForm
+                onPerson={(id) => {
+                  if (id === user) return "You're the organiser, so you can already score.";
+                  if (scorers.includes(id)) return "Already added.";
+                  setScorers([...scorers, id]);
                   return null;
                 }}
               />

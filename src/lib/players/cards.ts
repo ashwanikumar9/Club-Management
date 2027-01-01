@@ -17,12 +17,8 @@ export interface PlayerCard {
   club?: string;
   /** Playing hand (older cards; new cards keep it per sport in `profiles`). */
   hand?: "right" | "left";
-  /** Year of birth; the card shows the age worked out from it (age groups go by year of birth too). */
-  birthYear?: number;
   /** How the player plays each sport, e.g. { badminton: { hand: "Left-handed", style: "Attacking" } }. */
   profiles?: Partial<Record<AnySport, SportProfile>>;
-  /** Masked contacts, e.g. "+91 ••••• 43210", so organisers can tell two "Riya"s apart. */
-  contactHints: string[];
   /** Left out of search and the player directory (the profile link still works). */
   hidden?: boolean;
   createdAt: string;
@@ -104,9 +100,9 @@ export const PROFILE_FIELDS: Record<AnySport, { key: string; label: string; opti
   ],
 };
 
-/** Age this year, from the year of birth. */
-export function ageOf(card: Pick<PlayerCard, "birthYear">, now = new Date()): number | null {
-  return card.birthYear ? now.getFullYear() - card.birthYear : null;
+/** Age this year, from the year of birth. The year is private (see useBirthYears): cards are public. */
+export function ageOf(birthYear: number | null | undefined, now = new Date()): number | null {
+  return birthYear ? now.getFullYear() - birthYear : null;
 }
 
 /** "Left-handed · Attacking · Doubles" for one sport (falls back to the older card-wide hand). */
@@ -132,7 +128,8 @@ function cleanProfiles(profiles: Partial<Record<SportKey, SportProfile>>): Parti
   return Object.keys(out).length ? out : undefined;
 }
 
-function cleanBirthYear(year: number, now = new Date()): number {
+/** Checks a year of birth before it is saved. */
+export function cleanBirthYear(year: number, now = new Date()): number {
   if (!Number.isInteger(year) || year < now.getFullYear() - 100 || year > now.getFullYear() - 3) {
     throw new MutationError(`Enter a year of birth between ${now.getFullYear() - 100} and ${now.getFullYear() - 3}.`);
   }
@@ -144,6 +141,8 @@ export interface ContactRow {
   playerId: string;
   contact: string;
   addedBy: string;
+  /** The person who signs in with this contact, where this phone knows: set by the store for the viewer's own. */
+  person?: string;
 }
 
 export interface NewCardInput {
@@ -189,7 +188,6 @@ export function createCard(input: NewCardInput): { card: PlayerCard; contacts: C
     sports: [...new Set(input.sports ?? [])],
     club: input.club?.trim() || undefined,
     hand: input.hand,
-    contactHints: contacts.map(maskContact),
     createdAt: new Date().toISOString(),
     version: 0,
   };
@@ -198,7 +196,7 @@ export function createCard(input: NewCardInput): { card: PlayerCard; contacts: C
 
 /** Whether `user` owns the card: they signed in with one of its contacts. */
 export function ownsCard(card: PlayerCard, contacts: ContactRow[], user: string | null): boolean {
-  return !!user && contacts.some((c) => c.playerId === card.id && c.contact === user);
+  return !!user && contacts.some((c) => c.playerId === card.id && c.person === user);
 }
 
 export function canEditCard(card: PlayerCard, contacts: ContactRow[], user: string | null): boolean {
@@ -210,8 +208,6 @@ export interface CardChanges {
   sports?: AnySport[];
   club?: string;
   hand?: "right" | "left" | null;
-  /** null clears it. */
-  birthYear?: number | null;
   profiles?: Partial<Record<AnySport, SportProfile>>;
   hidden?: boolean;
 }
@@ -226,29 +222,28 @@ export function updateCard(card: PlayerCard, contacts: ContactRow[], by: string,
     sports: changes.sports ? [...new Set(changes.sports)] : card.sports,
     club: changes.club === undefined ? card.club : changes.club.trim() || undefined,
     hand: changes.hand === undefined ? card.hand : (changes.hand ?? undefined),
-    birthYear: changes.birthYear === undefined ? card.birthYear : changes.birthYear === null ? undefined : cleanBirthYear(changes.birthYear),
     profiles: changes.profiles === undefined ? card.profiles : cleanProfiles(changes.profiles),
     hidden: changes.hidden ?? card.hidden,
   };
 }
 
 /** Adds a mobile number or email to a card (e.g. the player's second number). */
-export function addContact(card: PlayerCard, contacts: ContactRow[], by: string, contact: string): { card: PlayerCard; row: ContactRow } {
+export function addContact(card: PlayerCard, contacts: ContactRow[], by: string, contact: string): ContactRow {
   if (!canEditCard(card, contacts, by)) throw new MutationError("Only the player or whoever created this card can change it.");
   const [clean] = cleanContacts([contact]);
   if (contacts.some((c) => c.playerId === card.id && c.contact === clean)) throw new MutationError("That contact is already on this card.");
-  return {
-    card: { ...card, contactHints: [...card.contactHints, maskContact(clean)] },
-    row: { playerId: card.id, contact: clean, addedBy: by },
-  };
+  return { playerId: card.id, contact: clean, addedBy: by };
 }
 
-/** Cards whose name, club or contact hint matches the search (hidden cards only for their owner / creator). */
+/** "+91 ••••• 43210", to tell two Riyas apart. Only from contacts the viewer added or that are their own. */
+export const contactHints = (cardId: string, contacts: ContactRow[]): string[] => contacts.filter((c) => c.playerId === cardId).map((c) => maskContact(c.contact));
+
+/** Cards whose name or club matches the search, or a contact the viewer may see (hidden cards only for their owner / creator). */
 export function searchCards(cards: PlayerCard[], query: string, user: string | null, contacts: ContactRow[]): PlayerCard[] {
   const q = query.trim().toLowerCase();
   return cards
     .filter((c) => !c.hidden || canEditCard(c, contacts, user))
-    .filter((c) => !q || c.name.toLowerCase().includes(q) || (c.club ?? "").toLowerCase().includes(q) || c.contactHints.some((h) => h.includes(q)))
+    .filter((c) => !q || c.name.toLowerCase().includes(q) || (c.club ?? "").toLowerCase().includes(q) || contactHints(c.id, contacts).some((h) => h.includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

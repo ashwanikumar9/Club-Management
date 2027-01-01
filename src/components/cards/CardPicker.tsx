@@ -2,10 +2,10 @@
 
 import { Glyph } from "@/components/Glyph";
 import { useState } from "react";
-import type { AnySport } from "@/lib/sports";
+import { SPORT_LABEL, type AnySport } from "@/lib/sports";
 import { IdentityForm } from "@/components/IdentityForm";
 import { Sheet } from "@/components/Sheet";
-import { createCard, maskContact, searchCards } from "@/lib/players/cards";
+import { contactHints, createCard, searchCards } from "@/lib/players/cards";
 import { MutationError } from "@/lib/rally/mutations";
 
 import { savePlayerCard, usePlayerContacts, usePlayers, useUser } from "@/lib/store";
@@ -114,7 +114,7 @@ function PickerSheet({
               <li key={c.id}>
                 <button type="button" onClick={() => onPick({ name: c.name, cardId: c.id })} className="block w-full px-3 py-2 text-left">
                   <span className="font-medium">{c.name}</span>
-                  <span className="block text-xs text-muted">{[c.club, ...c.contactHints].filter(Boolean).join(" · ")}</span>
+                  <span className="block text-xs text-muted">{[c.club || c.sports.map((s) => SPORT_LABEL[s]).join(", "), ...contactHints(c.id, contacts)].filter(Boolean).join(" · ")}</span>
                 </button>
               </li>
             ))}
@@ -153,8 +153,7 @@ function PickerSheet({
               </ul>
             )}
             <p className="mt-2 text-xs text-muted">
-              Only you and the player can see it; others see {newContacts[0] ? maskContact(newContacts[0]) : "a masked version"}. When the player
-              signs in with it, the card becomes theirs.
+              Only you and the player can see it. When the player signs in with it, the card becomes theirs.
             </p>
           </div>
           {error && <p className="text-sm text-danger">{error}</p>}

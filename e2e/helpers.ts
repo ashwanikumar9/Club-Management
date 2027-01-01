@@ -26,7 +26,22 @@ export async function signIn(page: Page, identity = "+919876543210") {
   await page.getByRole("button", { name: /^sign in$/i }).first().click();
   await page.getByPlaceholder(/mobile number, email or username/i).fill(identity);
   await page.getByRole("button", { name: /^sign in$/i }).last().click();
-  await page.waitForTimeout(600);
+  await expect(page.getByRole("button", { name: /^signed in as @/i })).toBeVisible();
+  // Somebody who came in by number has a made-up username, and is offered the chance to choose one.
+  if (!identity.startsWith("@")) await page.getByRole("button", { name: /^later$/i }).click();
+  await page.waitForTimeout(300);
+}
+
+/**
+ * Nothing on the page gives away a number, an email, or the meaningless id records use for a person.
+ *
+ * `mine` is the number or email of whoever is looking: they may see their own.
+ */
+export async function nothingPrivate(page: Page, mine = "") {
+  const text = (await page.locator("body").innerText()).replaceAll(mine || "\u0000", "");
+  expect(text, page.url()).not.toMatch(/\+\d{8,15}|\+\d{1,3} \d{5} ?\d{5}/);
+  expect(text, page.url()).not.toMatch(/[^\s@•(]+@[^\s@]+\.[a-z]{2,}/i);
+  expect(text, page.url()).not.toMatch(/\bu_[a-z0-9]{6,}/);
 }
 
 /** Creates a badminton singles match and returns its id. Player mobiles are required by the form. */

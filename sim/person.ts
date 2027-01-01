@@ -119,6 +119,16 @@ export class Person {
     await this.page.getByPlaceholder(/mobile number, email or username/i).fill(identity);
     await this.page.getByRole("button", { name: /^sign in$/i }).last().click();
     await expect(this.page.getByRole("button", { name: /signed in/i }).first()).toBeVisible();
+    await this.chooseUsername("coach.rao");
+  }
+
+  /** Everybody is asked for a username the first time they come in. */
+  async chooseUsername(name: string) {
+    const field = this.page.getByRole("textbox", { name: /choose a username/i });
+    if (!(await field.isVisible().catch(() => false))) return;
+    await field.fill(name);
+    await this.tid("username-form").getByRole("button", { name: /^save$/i }).click();
+    await expect(this.page.getByRole("button", { name: `Signed in as @${name}` })).toBeVisible();
   }
 
   /** Somebody else picks up a phone: same storage, another identity. */

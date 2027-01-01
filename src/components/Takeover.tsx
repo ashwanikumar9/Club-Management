@@ -11,6 +11,7 @@ import {
   settleTakeover,
   type Scorable,
 } from "@/lib/match/access";
+import { useNames } from "@/lib/directory";
 import type { TakeoverRequest } from "@/lib/rally/types";
 import type { Change } from "./ScorersPanel";
 import { Sheet } from "./Sheet";
@@ -52,6 +53,7 @@ export function useTakeoverSettler(match: Scorable, change: Change) {
 export function TakeoverPrompt({ match, user, change }: { match: Scorable; user: string; change: Change }) {
   const pending = pendingTakeover(match);
   const now = useNow(!!pending);
+  const name = useNames();
   const [error, setError] = useState<string | null>(null);
   if (!pending || pending.to !== user || match.activeScorer !== user) return null;
   const left = secondsLeft(pending, now);
@@ -61,14 +63,14 @@ export function TakeoverPrompt({ match, user, change }: { match: Scorable; user:
     // Tapping outside does nothing: not answering means scoring passes on when the time is up.
     <Sheet title="Take-over request" onClose={() => {}}>
       <p className="text-sm">
-        <strong>{pending.from}</strong> wants to take over scoring this match.
+        <strong>{name(pending.from)}</strong> wants to take over scoring this match.
       </p>
       <div className="my-4 flex items-center gap-3">
         <span className="tabular flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-live text-2xl font-black text-live">
           {left}
         </span>
         <p className="text-sm text-muted">
-          If you don&rsquo;t decline within {left} second{left === 1 ? "" : "s"}, scoring passes to {pending.from} automatically.
+          If you don&rsquo;t decline within {left} second{left === 1 ? "" : "s"}, scoring passes to {name(pending.from)} automatically.
         </p>
       </div>
       {error && <p className="mb-3 text-sm text-danger">{error}</p>}
@@ -89,6 +91,7 @@ export function TakeoverCard({ match, user, change }: { match: Scorable; user: s
   const request = match.takeoverRequest;
   const pending = pendingTakeover(match);
   const now = useNow(!!pending);
+  const name = useNames();
   const [error, setError] = useState<string | null>(null);
   const run: Change = (mutation) => {
     const message = change(mutation);
@@ -102,11 +105,11 @@ export function TakeoverCard({ match, user, change }: { match: Scorable; user: s
     return (
       <div className="rounded-2xl border-2 border-border bg-surface p-4" data-testid="takeover-card">
         <p className="font-semibold">
-          {match.activeScorer ? `${match.activeScorer} is scoring this match` : "Nobody is scoring right now"}
+          {match.activeScorer ? `${name(match.activeScorer)} is scoring this match` : "Nobody is scoring right now"}
         </p>
         <p className="mt-1 text-sm text-muted">
           {pending
-            ? `${pending.from} has asked to take over. `
+            ? `${name(pending.from)} has asked to take over. `
             : ""}
           As organiser you can take over immediately; the current scorer is not asked. You can also remove a scorer
           or add another one below.
@@ -126,7 +129,7 @@ export function TakeoverCard({ match, user, change }: { match: Scorable; user: s
   return (
     <div className="rounded-2xl border-2 border-border bg-surface p-4" data-testid="takeover-card">
       <p className="font-semibold">
-        {match.activeScorer ? `${match.activeScorer} is scoring this match` : "Nobody is scoring right now"}
+        {match.activeScorer ? `${name(match.activeScorer)} is scoring this match` : "Nobody is scoring right now"}
       </p>
 
       {myPending ? (
@@ -136,7 +139,7 @@ export function TakeoverCard({ match, user, change }: { match: Scorable; user: s
               {secondsLeft(pending!, now)}
             </span>
             <p className="text-sm text-muted">
-              Asked {pending!.to} to hand over. Scoring passes to you in {secondsLeft(pending!, now)}s unless they decline.
+              Asked {name(pending!.to)} to hand over. Scoring passes to you in {secondsLeft(pending!, now)}s unless they decline.
             </p>
           </div>
           <button
@@ -148,15 +151,15 @@ export function TakeoverCard({ match, user, change }: { match: Scorable; user: s
           </button>
         </>
       ) : pending ? (
-        <p className="mt-1 text-sm text-muted">{pending.from} has asked to take over. Wait for that request to finish.</p>
+        <p className="mt-1 text-sm text-muted">{name(pending.from)} has asked to take over. Wait for that request to finish.</p>
       ) : (
         <>
           {declined ? (
-            <p className="mt-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{request!.to} declined your request to take over.</p>
+            <p className="mt-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{name(request!.to)} declined your request to take over.</p>
           ) : (
             <p className="mt-1 text-sm text-muted">
               {match.activeScorer
-                ? `Only one person scores at a time. ${match.activeScorer} gets ${TAKEOVER_SECONDS} seconds to decline; if they don't answer (e.g. their phone has died) scoring passes to you and you carry on from the current score.`
+                ? `Only one person scores at a time. ${name(match.activeScorer)} gets ${TAKEOVER_SECONDS} seconds to decline; if they don't answer (e.g. their phone has died) scoring passes to you and you carry on from the current score.`
                 : "Take over to continue scoring from the current score."}
             </p>
           )}

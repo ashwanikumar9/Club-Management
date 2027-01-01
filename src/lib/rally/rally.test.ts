@@ -330,7 +330,7 @@ describe("scoring access and control", () => {
     expect(m.activeScorer).toBe(ORG);
     expect(m.takeoverRequest?.status).toBe("cancelled");
     expect(settleTakeover(m, after(30)).activeScorer).toBe(ORG);
-    expect(m.history.at(-1)?.summary).toBe("Organiser @org took over scoring from +919876543210");
+    expect(m.history.at(-1)?.summary).toBe("@org took over scoring from +919876543210 as organiser");
   });
 
   it("lets the organiser replace a scorer who keeps declining", () => {
