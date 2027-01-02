@@ -1,3 +1,4 @@
+import { settledRow } from "../match/autoclose";
 import type { CricketMatch } from "@/lib/cricket/types";
 import type { FootballMatch } from "@/lib/football/types";
 import type { KabaddiMatch } from "@/lib/kabaddi/types";
@@ -52,9 +53,9 @@ export async function caller(request: Request): Promise<{ identity: string; cont
 export async function loadDocs<T>(client: SupabaseClient, collection: string): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await client.from("documents").select("data").eq("collection", collection).range(from, from + 999);
+    const { data, error } = await client.from("documents").select("data,updated_at").eq("collection", collection).range(from, from + 999);
     if (error) throw error;
-    out.push(...data.map((r) => r.data as T));
+    out.push(...data.map((r) => settledRow(collection, r as { data: T; updated_at: string })));
     if (data.length < 1000) return out;
   }
 }

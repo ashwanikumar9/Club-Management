@@ -10,6 +10,7 @@ import { KHO_KHO_RULES, turnsInMatch } from "./rules";
 import type { KhoKhoEvent, KhoKhoMatch, KhoKhoRules, KhoKhoSide, KhoKhoTeam, OutKind } from "./types";
 
 import { MutationError } from "../errors/mutation";
+import { mayReopen } from "../match/access";
 
 /** Refusals the scorer is shown: KhoKhoError is a MutationError so the store surfaces it rather than throwing. */
 export class KhoKhoError extends MutationError {}
@@ -290,10 +291,10 @@ export function closeKhoKhoMatch(match: KhoKhoMatch, by: string, outcome?: KhoKh
 }
 
 export function reopenKhoKhoMatch(match: KhoKhoMatch, by: string): KhoKhoMatch {
-  if (!isKhoKhoOrganiser(match, by)) throw new KhoKhoError("Only the organiser can re-open a closed match.");
+  if (!mayReopen(match, by)) throw new KhoKhoError("Only the organiser can re-open a closed match.");
   if (match.status !== "closed") throw new KhoKhoError("This match is not closed.");
   return audit(
-    { ...match, status: "live", closedAt: undefined, closedBy: undefined, outcome: undefined, activeScorer: by },
+    { ...match, status: "live", autoClosed: undefined, closedAt: undefined, closedBy: undefined, outcome: undefined, activeScorer: by },
     "reopen",
     by,
     "Match re-opened",

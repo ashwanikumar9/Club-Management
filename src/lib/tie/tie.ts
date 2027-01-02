@@ -14,6 +14,8 @@ export interface SlotView {
   status: SlotStatus;
   match?: Match;
   winner?: SideKey;
+  /** Play is over and nobody has closed it yet. */
+  finished?: boolean;
 }
 
 export interface TieState {
@@ -56,8 +58,8 @@ export function tieState(tie: Tie, matches: Matches): TieState {
     games.B += state.setsWon.B;
     if (match.status === "scheduled") return { slot, status: "scheduled", match };
     if (match.status === "live") {
-      live = true;
-      return { slot, status: "live", match };
+      if (!state.winner) live = true;
+      return { slot, status: "live", match, finished: !!state.winner };
     }
     if (!state.winner) return { slot, status: "no_result", match };
     score[state.winner] += 1;

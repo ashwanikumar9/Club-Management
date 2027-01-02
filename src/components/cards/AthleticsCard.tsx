@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { athleticsState } from "@/lib/athletics/engine";
 import type { AthleticsEvent } from "@/lib/athletics/types";
+import { isFinished } from "@/lib/match/autoclose";
 
 /**
  * An athletics event on a list.
@@ -13,20 +14,22 @@ import type { AthleticsEvent } from "@/lib/athletics/types";
 export function AthleticsCard({ event }: { event: AthleticsEvent }) {
   const state = athleticsState(event);
   const podium = state.overall.filter((p) => p.place !== null && p.place <= 3);
-  const statusLabel = event.status === "live" ? "Live" : event.status === "closed" ? "Result" : "Upcoming";
+  const finished = isFinished("athletics", event, 0);
+  const live = event.status === "live" && !finished;
+  const statusLabel = live ? "Live" : finished ? "Finished" : event.status === "closed" ? "Result" : "Upcoming";
 
   return (
     <Link
       href={`/athletics/${event.id}`}
       data-testid={`athletics-card-${event.id}`}
       className={`sport-athletics card card-spine block py-3 pl-4 pr-3 ${
-        event.status === "live" ? "card-live" : ""
+        live ? "card-live" : ""
       }`}
     >
       <div className="flex items-baseline gap-2">
         <span className="min-w-0 flex-1 truncate font-semibold">{event.name}</span>
-        <span className={`pill shrink-0 ${event.status === "live" ? "pill-live" : ""}`}>
-          {event.status === "live" && <span className="live-dot" aria-hidden="true" />}
+        <span className={`pill shrink-0 ${live ? "pill-live" : ""}`}>
+          {live && <span className="live-dot" aria-hidden="true" />}
           {statusLabel}
         </span>
       </div>

@@ -177,6 +177,10 @@ export function khoKhoAwards(match: KhoKhoMatch): { label: string; value: string
 /** The one-line result. */
 export function khoKhoResultText(match: KhoKhoMatch, state: KhoKhoState): string {
   const score = `${state.score.A}–${state.score.B}`;
+  if (match.outcome?.type === "no_result") return "No result.";
+  if (match.outcome?.type === "forfeit" && match.outcome.winner) {
+    return `${match.sides[match.outcome.winner].name} win by walkover.`;
+  }
   if (!state.winner) return `Match tied ${score}.`;
   return `${match.sides[state.winner].name} win ${score} — by ${state.margin} point${state.margin === 1 ? "" : "s"}.`;
 }

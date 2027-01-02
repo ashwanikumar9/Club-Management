@@ -1,6 +1,6 @@
 "use client";
 
-import { KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
+import { ClosedItself, KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
 import { withTieBreak } from "@/lib/match/tiebreak";
 import { ErrorNote, StatusPill } from "@/components/Bits";
 import { use, useEffect, useState } from "react";
@@ -43,6 +43,8 @@ import { updateFootballMatch, useFootballMatch, useUser } from "@/lib/store";
 import { Takeover } from "@/components/Takeover";
 import { ScorersPanel, type Change } from "@/components/ScorersPanel";
 import { ScreenTop } from "@/components/scorer/ScreenTop";
+import { useFinished } from "@/components/useNow";
+import { mayReopen } from "@/lib/match/access";
 
 /**
  * Scoring a football match.
@@ -144,6 +146,7 @@ function Scorer({ match, viewing }: { match: FootballMatch; viewing: boolean }) 
   };
 
   const allowed = user && hasFootballAccess(match, user);
+  const finished = useFinished("football", match);
   // One person scores at a time. Everybody else with access is offered the chance to take over, rather than
   // a full set of buttons that each answer "somebody else is scoring".
   const inControl = match.status !== "live" || match.activeScorer === user;
@@ -190,7 +193,7 @@ function Scorer({ match, viewing }: { match: FootballMatch; viewing: boolean }) 
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center justify-between text-xs text-muted">
           <span data-testid="football-period">{match.status === "closed" ? "Full time" : periodLabel(match.rules, match.period)}</span>
-          <StatusPill status={match.status} testid="football-status" />
+          <StatusPill status={match.status} finished={finished} testid="football-status" />
         </div>
         {(["A", "B"] as FootballSide[]).map((s) => (
           <div key={s} className="mt-2 flex items-center gap-2">
@@ -227,6 +230,7 @@ function Scorer({ match, viewing }: { match: FootballMatch; viewing: boolean }) 
           </p>
         )}
         <TieBreakLine names={names} tieBreak={levelNow && !state.shootoutWinner ? match.tieBreak : undefined} />
+        <ClosedItself doc={match} />
 
         {match.status !== "closed" && periodHasClock(match.rules, match.period) && (
           <MatchClock
@@ -616,7 +620,7 @@ function Scorer({ match, viewing }: { match: FootballMatch; viewing: boolean }) 
               hint={
                 undecided
                   ? "The scores are level and this is a knockout, so you will be asked who goes through."
-                  : `Writes the result as it stands (${result.score}) into every player's record.`
+                  : `Writes the result as it stands (${result.score}) into every player's record. Left alone, it closes by itself after an hour.`
               }
               confirm={undecided ? undefined : "close the match"}
               onClick={() => (undecided ? setAsking(true) : run((m) => closeFootballMatch(m, user!)))}
@@ -660,7 +664,7 @@ function Scorer({ match, viewing }: { match: FootballMatch; viewing: boolean }) 
       {canScore && match.status !== "closed" && (
         <NotPlayedOut names={names} started={match.events.length > 0} onEnd={(o) => void run((m) => closeFootballMatch(m, user!, o))} />
       )}
-      {canScore && user === match.organiser && match.status === "closed" && <ReopenMatch onReopen={() => void run((m) => reopenFootballMatch(m, user!))} />}
+      {canScore && match.status === "closed" && mayReopen(match, user) && <ReopenMatch itself={match.autoClosed} onReopen={() => void run((m) => reopenFootballMatch(m, user!))} />}
 
       {allowed && !viewing && user && (
         <details className="rounded-2xl border border-border bg-surface p-4" data-testid="who-can-score">

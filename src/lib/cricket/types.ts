@@ -198,6 +198,8 @@ export interface CricketMatch {
   venue: string;
   livestreamUrl: string;
   status: "scheduled" | "live" | "closed";
+  /** Nobody closed it: nothing changed for an hour. See match/autoclose.ts. */
+  autoClosed?: true;
   createdAt: string;
   updatedAt: string;
   organiser: string;

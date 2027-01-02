@@ -17,6 +17,7 @@ import type { KabaddiMatch } from "./kabaddi/types";
 import { khoKhoState } from "./khokho/engine";
 import { khoKhoResultText } from "./khokho/summary";
 import type { KhoKhoMatch } from "./khokho/types";
+import { isFinished } from "./match/autoclose";
 import type { AnySport } from "./sports";
 
 export interface TeamCardMatch {
@@ -25,6 +26,8 @@ export interface TeamCardMatch {
   href: string;
   label?: string;
   status: "scheduled" | "live" | "closed";
+  /** Play is over and nobody has closed it yet. */
+  finished?: boolean;
   /**
    * `score` is the number the card compares and colours by. `detail` is for a sport whose score is
    * not a number — cricket's "164/6 (18.2)" — where the bare runs would hide how long it took.
@@ -41,64 +44,70 @@ export interface TeamCardMatch {
   inEvent: boolean;
 }
 
-export function kabaddiCards(matches: KabaddiMatch[]): TeamCardMatch[] {
+export function kabaddiCards(matches: KabaddiMatch[], now: number): TeamCardMatch[] {
   return matches.map((m) => {
     const state = kabaddiState(m);
+    const finished = isFinished("kabaddi", m, now);
     return {
       id: m.id,
       sport: "kabaddi" as const,
       href: `/kabaddi/${m.id}`,
       label: m.tournament?.label,
       status: m.status,
+      finished,
       sides: {
         A: { name: m.sides.A.name, score: state.score.A },
         B: { name: m.sides.B.name, score: state.score.B },
       },
       winner: state.winner,
-      note: m.status === "closed" ? kabaddiResultText(m, state) : undefined,
+      note: m.status === "closed" || finished ? kabaddiResultText(m, state) : undefined,
       createdAt: m.createdAt,
       inEvent: !!m.tournament,
     };
   });
 }
 
-export function khoKhoCards(matches: KhoKhoMatch[]): TeamCardMatch[] {
+export function khoKhoCards(matches: KhoKhoMatch[], now: number): TeamCardMatch[] {
   return matches.map((m) => {
     const state = khoKhoState(m);
+    const finished = isFinished("khokho", m, now);
     return {
       id: m.id,
       sport: "kho_kho" as const,
       href: `/khokho/${m.id}`,
       label: m.tournament?.label,
       status: m.status,
+      finished,
       sides: {
         A: { name: m.sides.A.name, score: state.score.A },
         B: { name: m.sides.B.name, score: state.score.B },
       },
       winner: state.winner,
-      note: m.status === "closed" ? khoKhoResultText(m, state) : undefined,
+      note: m.status === "closed" || finished ? khoKhoResultText(m, state) : undefined,
       createdAt: m.createdAt,
       inEvent: !!m.tournament,
     };
   });
 }
 
-export function footballCards(matches: FootballMatch[]): TeamCardMatch[] {
+export function footballCards(matches: FootballMatch[], now: number): TeamCardMatch[] {
   return matches.map((m) => {
     const state = footballState(m);
+    const finished = isFinished("football", m, now);
     return {
       id: m.id,
       sport: "football" as const,
       href: `/football/${m.id}`,
       label: m.tournament?.label,
       status: m.status,
+      finished,
       sides: {
         A: { name: m.sides.A.name, score: state.score.A },
         B: { name: m.sides.B.name, score: state.score.B },
       },
       // A shootout win is still a draw on the scoreline, which is why the note carries the brackets.
       winner: state.winner,
-      note: m.status === "closed" ? footballHeadline(m, state) : undefined,
+      note: m.status === "closed" || finished ? footballHeadline(m, state) : undefined,
       createdAt: m.createdAt,
       inEvent: !!m.tournament,
     };
@@ -112,7 +121,7 @@ export function footballCards(matches: FootballMatch[]): TeamCardMatch[] {
  * the card carries the innings line as text and leaves the numeric score as the runs, which is what
  * the list sorts and colours by.
  */
-export function cricketCards(matches: CricketMatch[]): TeamCardMatch[] {
+export function cricketCards(matches: CricketMatch[], now: number): TeamCardMatch[] {
   return matches.map((m) => {
     const state = cricketState(m);
     const line = (side: "A" | "B") => {
@@ -128,6 +137,7 @@ export function cricketCards(matches: CricketMatch[]): TeamCardMatch[] {
       href: `/cricket/${m.id}`,
       label: m.tournament?.label,
       status: m.status,
+      finished: isFinished("cricket", m, now),
       sides: {
         A: { name: m.sides.A.name, score: runs("A"), detail: line("A") },
         B: { name: m.sides.B.name, score: runs("B"), detail: line("B") },
@@ -141,16 +151,17 @@ export function cricketCards(matches: CricketMatch[]): TeamCardMatch[] {
 }
 
 /** Every team-sport match, newest first, ready for the home list. */
+/** `now` decides whether the last clock has run out. */
 export function allTeamCards(input: {
   kabaddi?: Record<string, KabaddiMatch> | null;
   khokho?: Record<string, KhoKhoMatch> | null;
   football?: Record<string, FootballMatch> | null;
   cricket?: Record<string, CricketMatch> | null;
-}): TeamCardMatch[] {
+}, now: number): TeamCardMatch[] {
   return [
-    ...kabaddiCards(Object.values(input.kabaddi ?? {})),
-    ...khoKhoCards(Object.values(input.khokho ?? {})),
-    ...footballCards(Object.values(input.football ?? {})),
-    ...cricketCards(Object.values(input.cricket ?? {})),
+    ...kabaddiCards(Object.values(input.kabaddi ?? {}), now),
+    ...khoKhoCards(Object.values(input.khokho ?? {}), now),
+    ...footballCards(Object.values(input.football ?? {}), now),
+    ...cricketCards(Object.values(input.cricket ?? {}), now),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

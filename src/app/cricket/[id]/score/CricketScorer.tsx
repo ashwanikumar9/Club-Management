@@ -15,7 +15,7 @@ import {
   cricketState,
   currentOver,
 } from "@/lib/cricket/engine";
-import { KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
+import { ClosedItself, KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
 import { withTieBreak } from "@/lib/match/tiebreak";
 import {
   addCricketPlayer,
@@ -52,6 +52,8 @@ import {
 import { updateCricketMatch, useCricketMatch, useUser } from "@/lib/store";
 import { ScorersPanel, type Change } from "@/components/ScorersPanel";
 import { ScreenTop } from "@/components/scorer/ScreenTop";
+import { useFinished } from "@/components/useNow";
+import { mayReopen } from "@/lib/match/access";
 
 /**
  * Scoring a cricket match.
@@ -101,6 +103,7 @@ function Scorer({ match, viewing }: { match: CricketMatch; viewing: boolean }) {
   const state = cricketState(match);
   const innings = state.current;
   const allowed = !!user && hasCricketAccess(match, user);
+  const finished = useFinished("cricket", match);
   const canScore = allowed && !viewing;
   const change: Change = (mutation) => updateCricketMatch(match.id, mutation);
   const knockout = useKnockoutMatch(match.tournament);
@@ -211,7 +214,7 @@ function Scorer({ match, viewing }: { match: CricketMatch; viewing: boolean }) {
                 ? `${match.sides[innings.battingSide].name} batting${match.innings > 1 ? " · 2nd innings" : ""}`
                 : "Not started"}
           </span>
-          <StatusPill status={match.status} testid="cricket-status" />
+          <StatusPill status={match.status} finished={finished} testid="cricket-status" />
         </div>
 
         {/* Once there is a second innings, the first one's total is half the story. When it is all over
@@ -258,6 +261,7 @@ function Scorer({ match, viewing }: { match: CricketMatch; viewing: boolean }) {
           </p>
         )}
         <TieBreakLine names={names} tieBreak={state.tied ? match.tieBreak : undefined} />
+        <ClosedItself doc={match} />
 
         {innings && !innings.closed && (innings.strikerId || innings.nonStrikerId) && (
           <div className="mt-3 space-y-1 border-t border-border pt-3 text-sm">
@@ -904,7 +908,7 @@ function Scorer({ match, viewing }: { match: CricketMatch; viewing: boolean }) {
               <ControlButton
                 testid="close-match"
                 label="Close the match"
-                hint={undecided ? "Say who goes through first, just above." : "Writes the result into every player\u2019s record."}
+                hint={undecided ? "Say who goes through first, just above." : "Writes the result into every player\u2019s record. Left alone, it closes by itself after an hour."}
                 tone="primary"
                 disabled={undecided}
                 confirm="close"
@@ -922,8 +926,8 @@ function Scorer({ match, viewing }: { match: CricketMatch; viewing: boolean }) {
           onEnd={(o) => run((m) => setCricketOutcome(m, user!, o))}
         />
       )}
-      {canScore && user === match.organiser && match.status === "closed" && (
-        <ReopenMatch onReopen={() => run((m) => reopenCricketMatch(m, user!))} />
+      {canScore && match.status === "closed" && mayReopen(match, user) && (
+        <ReopenMatch itself={match.autoClosed} onReopen={() => run((m) => reopenCricketMatch(m, user!))} />
       )}
 
       {allowed && !viewing && user && (

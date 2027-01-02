@@ -193,6 +193,8 @@ export interface Match {
   /** Set when the match is closed without being played to a finish (retirement, walkover, no result). */
   outcome?: MatchOutcome;
   status: MatchStatus;
+  /** Nobody closed it: nothing changed for an hour. See match/autoclose.ts. */
+  autoClosed?: true;
   createdAt: string;
   startedAt?: string;
   closedAt?: string;

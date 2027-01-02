@@ -36,7 +36,7 @@ export {
   respondToTakeover,
   settleTakeover,
 } from "../match/access";
-import { hasScoringAccess, isOrganiser, voidTakeover } from "../match/access";
+import { hasScoringAccess, isOrganiser, mayReopen, voidTakeover } from "../match/access";
 import { MutationError } from "../errors/mutation";
 
 export function newId(): string {
@@ -282,10 +282,12 @@ export function setOutcome(match: Match, by: string, outcome: MatchOutcome): Mat
 }
 
 export function reopenMatch(match: Match, by: string): Match {
-  requireOrganiserOnClosed(match, by);
+  // Whoever was scoring may carry on with a match that only closed because nothing happened for an hour.
+  if (match.status !== "closed" || !mayReopen(match, by)) requireOrganiserOnClosed(match, by);
   const reopened = {
     ...match,
     status: "live" as const,
+    autoClosed: undefined,
     closedAt: undefined,
     closedBy: undefined,
     activeScorer: by,

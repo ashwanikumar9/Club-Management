@@ -201,6 +201,8 @@ export interface KhoKhoMatch {
   /** Somebody waiting to take over from `activeScorer`. */
   takeoverRequest?: TakeoverRequest;
   status: "scheduled" | "live" | "closed";
+  /** Nobody closed it: nothing changed for an hour. See match/autoclose.ts. */
+  autoClosed?: true;
   /** Turn in play, 1-based across the match. Turn 1 and 2 are innings 1, turns 3 and 4 innings 2. */
   turn: number;
   /** Turns the chasing captain ended early. Kept so the engine knows a short turn was deliberate. */

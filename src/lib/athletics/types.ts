@@ -208,6 +208,8 @@ export interface AthleticsEvent {
   name: string;
   venue: string;
   status: "scheduled" | "live" | "closed";
+  /** Nobody closed it: nothing changed for an hour. See match/autoclose.ts. */
+  autoClosed?: true;
   createdAt: string;
   updatedAt: string;
   organiser: string;

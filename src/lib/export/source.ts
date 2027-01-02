@@ -14,6 +14,7 @@ import { projectFootballMatch } from "../ledger/football-projection";
 import type { FootballMatch } from "../football/types";
 import { projectCricketMatch } from "../ledger/cricket-projection";
 import type { CricketMatch } from "../cricket/types";
+import { settledRow, type PlayedCollection } from "../match/autoclose";
 import { projectMatch, type LedgerRows } from "../ledger/projection";
 import type { Match } from "../rally/types";
 
@@ -33,10 +34,11 @@ export interface LoadOptions {
 }
 
 /** Closed matches only: a live match's rows would be wrong by the time anyone read the file. */
-async function load<T>(collection: string, limit: number): Promise<T[]> {
-  const { data, error } = await client().from("documents").select("id,data").eq("collection", collection).limit(limit);
+async function load<T>(collection: PlayedCollection, limit: number): Promise<T[]> {
+  const { data, error } = await client().from("documents").select("id,data,updated_at").eq("collection", collection).limit(limit);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as { id: string; data: T }[]).map((r) => r.data);
+  // One that should have closed by itself is closed here too, though nobody has opened the app to write it down.
+  return ((data ?? []) as { id: string; data: T; updated_at: string }[]).map((r) => settledRow(collection, r));
 }
 
 export async function loadClosedMatchRows(options: LoadOptions = {}): Promise<LedgerRows[]> {

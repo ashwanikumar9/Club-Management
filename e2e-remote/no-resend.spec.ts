@@ -31,11 +31,12 @@ test("a saved match is not re-uploaded on later visits", async ({ browser }) => 
   await waitForRow(page, "kabaddi", id, (d) => (d.events as unknown[]).length === 1);
   await page.waitForTimeout(2500); // let the queue drain fully
 
-  // From here on, nothing is owed. Watch every write the browser makes.
+  // From here on, nothing is owed. Watch for this match being sent again. Other requests are fine: the app
+  // asks who is signed in and what people are called, and closes old matches nobody has touched.
   const writes: string[] = [];
   page.on("request", (r) => {
     const method = r.method();
-    if (r.url().includes("/rest/v1/") && (method === "POST" || method === "PATCH")) {
+    if (r.url().includes("/rest/v1/documents") && (method === "POST" || method === "PATCH") && (r.url().includes(id) || r.postData()?.includes(id))) {
       writes.push(`${method} ${r.url().split("/rest/v1/")[1].split("?")[0]}`);
     }
   });

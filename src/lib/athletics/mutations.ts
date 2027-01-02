@@ -1,5 +1,6 @@
 import { cleanOfficials, type Officials } from "../officials";
 import { MutationError } from "../errors/mutation";
+import { mayReopen } from "../match/access";
 import { ATTEMPTS_BEFORE_CUT, activeMarks, afterTheCut, athleticsState, qualifiers } from "./engine";
 import { combinedEventsOf, validateAthleticsRules } from "./rules";
 import type {
@@ -392,9 +393,9 @@ export function removeAthlete(event: AthleticsEvent, by: string, athleteId: stri
 }
 
 export function reopenAthleticsEvent(event: AthleticsEvent, by: string): AthleticsEvent {
-  if (event.organiser !== by) throw new AthleticsError("Only the organiser can open a closed event again.");
+  if (!mayReopen(event, by)) throw new AthleticsError("Only the organiser can open a closed event again.");
   if (event.status !== "closed") throw new AthleticsError("This event is not closed.");
-  return { ...event, status: "live", updatedAt: new Date().toISOString() };
+  return { ...event, status: "live", autoClosed: undefined, updatedAt: new Date().toISOString() };
 }
 
 /** A withdrawal or a disqualification, recorded without a performance. */

@@ -12,7 +12,8 @@ import { SPORT_LABEL } from "@/lib/sports";
 import type { TeamCardMatch } from "@/lib/team-matches";
 
 export function TeamScoreCard({ match }: { match: TeamCardMatch }) {
-  const statusLabel = match.status === "live" ? "Live" : match.status === "closed" ? "Result" : "Upcoming";
+  const live = match.status === "live" && !match.finished;
+  const statusLabel = live ? "Live" : match.finished ? "Finished" : match.status === "closed" ? "Result" : "Upcoming";
 
   return (
     <Link
@@ -20,7 +21,7 @@ export function TeamScoreCard({ match }: { match: TeamCardMatch }) {
       // The sport is a spine down the edge rather than a gradient chip: still identifiable at a
       // glance, but it frames the score instead of competing with it.
       className={`sport-${match.sport} card card-spine block py-3 pl-4 pr-3 ${
-        match.status === "live" ? "card-live" : ""
+        live ? "card-live" : ""
       }`}
       data-testid={`card-${match.id}`}
     >
@@ -29,8 +30,8 @@ export function TeamScoreCard({ match }: { match: TeamCardMatch }) {
           <span className={`sport-${match.sport} sport-dot shrink-0`} aria-hidden />
           <span className="truncate">{[SPORT_LABEL[match.sport], match.label].filter(Boolean).join(" · ")}</span>
         </span>
-        <span className={`pill shrink-0 ${match.status === "live" ? "pill-live" : ""}`}>
-          {match.status === "live" && <span className="live-dot" aria-hidden="true" />}
+        <span className={`pill shrink-0 ${live ? "pill-live" : ""}`}>
+          {live && <span className="live-dot" aria-hidden="true" />}
           {statusLabel}
         </span>
       </div>

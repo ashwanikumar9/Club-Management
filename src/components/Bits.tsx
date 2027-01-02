@@ -3,18 +3,21 @@
  */
 import { Glyph } from "@/components/Glyph";
 
-/** Live, Final or Not started: one badge for every sport. */
+/** Live, Finished, Final or Not started: one badge for every sport. */
 export function StatusPill({
   status,
   testid,
   over = "Final",
+  finished = false,
 }: {
   status: "scheduled" | "live" | "closed";
+  /** Play is over and nobody has closed it yet. It is not live, and the result can still be corrected. */
+  finished?: boolean;
   testid?: string;
   /** What to call it when it is over. Athletics has rounds named "Final", so there it says "Finished". */
   over?: string;
 }) {
-  if (status === "live") {
+  if (status === "live" && !finished) {
     return (
       <span data-testid={testid} className="pill pill-live">
         <span className="live-dot" aria-hidden="true" />
@@ -24,7 +27,7 @@ export function StatusPill({
   }
   return (
     <span data-testid={testid} className="pill">
-      {status === "closed" ? over : "Not started"}
+      {status === "closed" ? over : finished ? "Finished" : "Not started"}
     </span>
   );
 }

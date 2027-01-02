@@ -42,6 +42,8 @@ export interface Row<T> {
   id: string;
   data: T;
   version: number;
+  /** When the database last saw it change, by its own clock. */
+  updated_at?: string;
 }
 
 export async function loadCollection<T>(collection: CollectionName): Promise<Row<T>[]> {
@@ -50,7 +52,7 @@ export async function loadCollection<T>(collection: CollectionName): Promise<Row
   for (let from = 0; ; from += page) {
     const { data, error } = await supabase()
       .from("documents")
-      .select("collection,id,data,version")
+      .select("collection,id,data,version,updated_at")
       .eq("collection", collection)
       .range(from, from + page - 1);
     if (error) throw asError(error);
@@ -62,7 +64,7 @@ export async function loadCollection<T>(collection: CollectionName): Promise<Row
 export async function fetchRow<T>(collection: CollectionName, id: string): Promise<Row<T> | null> {
   const { data, error } = await supabase()
     .from("documents")
-    .select("collection,id,data,version")
+    .select("collection,id,data,version,updated_at")
     .eq("collection", collection)
     .eq("id", id)
     .maybeSingle();
@@ -172,7 +174,6 @@ export async function joinTeamRemote(teamId: string, inviteCode: string, cardId:
   return data as number;
 }
 
-/** Live changes to every document, from any device. */
 /** The code in a match's scoring link. Only readable by somebody who may already score it. */
 export async function loadScorerCode(collection: CollectionName, id: string): Promise<string | null> {
   const { data, error } = await supabase().from("scorer_links").select("code").eq("collection", collection).eq("doc_id", id).maybeSingle();

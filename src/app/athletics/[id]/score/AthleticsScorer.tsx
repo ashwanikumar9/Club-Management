@@ -10,7 +10,7 @@ import { InfoTab } from "@/components/match/InfoTab";
 import { OfficialsEditor } from "@/components/match/OfficialsEditor";
 import { ControlButton, NextStep } from "@/components/scorer/Controls";
 import { athleticsState, ATTEMPTS_BEFORE_CUT, barStatus, nextAttempt, qualifiers } from "@/lib/athletics/engine";
-import { ReopenMatch } from "@/components/scorer/Settle";
+import { ClosedItself, ReopenMatch } from "@/components/scorer/Settle";
 import { CombinedPanel } from "@/components/athletics/CombinedPanel";
 import { AthleteEntry, HouseInput } from "@/components/athletics/Entry";
 import {
@@ -42,6 +42,8 @@ import type { AthleticsEvent, MarkStatus } from "@/lib/athletics/types";
 import { updateAthleticsEvent, useAthleticsEvent, useUser } from "@/lib/store";
 import { ScorersPanel, type Change } from "@/components/ScorersPanel";
 import { ScreenTop } from "@/components/scorer/ScreenTop";
+import { useFinished } from "@/components/useNow";
+import { mayReopen } from "@/lib/match/access";
 
 /**
  * Scoring an athletics event.
@@ -73,6 +75,7 @@ function Scorer({ event, viewing }: { event: AthleticsEvent; viewing: boolean })
   const state = athleticsState(event);
   const { discipline } = event.rules;
   const allowed = !!user && hasAthleticsAccess(event, user);
+  const finished = useFinished("athletics", event);
   const canScore = allowed && !viewing;
   const change: Change = (mutation) => updateAthleticsEvent(event.id, mutation);
   // The next race by default; a scorer whose second heat ran first can pick it.
@@ -146,7 +149,7 @@ function Scorer({ event, viewing }: { event: AthleticsEvent; viewing: boolean })
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center justify-between text-xs text-muted">
           <span data-testid="athletics-round">{round?.round.name ?? "No round"}</span>
-          <StatusPill status={event.status} testid="athletics-status" over="Finished" />
+          <StatusPill status={event.status} finished={finished} testid="athletics-status" over="Finished" />
         </div>
         <h2 className="mt-1 text-xl font-bold tracking-tight" data-testid="athletics-name">
           {event.name}
@@ -154,6 +157,7 @@ function Scorer({ event, viewing }: { event: AthleticsEvent; viewing: boolean })
         <p className="mt-1 text-sm font-semibold" data-testid="athletics-state">
           {state.status}
         </p>
+        <ClosedItself doc={event} />
         <p className="mt-1 text-xs text-muted">{describeEvent(event.rules)}</p>
 
         {event.rules.windLegal && round && canScore && event.status === "live" && (
@@ -611,7 +615,7 @@ function Scorer({ event, viewing }: { event: AthleticsEvent; viewing: boolean })
         </details>
       )}
 
-      {canScore && user === event.organiser && event.status === "closed" && <ReopenMatch onReopen={() => run((e) => reopenAthleticsEvent(e, user!))} />}
+      {canScore && event.status === "closed" && mayReopen(event, user) && <ReopenMatch itself={event.autoClosed} onReopen={() => run((e) => reopenAthleticsEvent(e, user!))} />}
 
       {canScore && event.status === "live" && (
         <div className="space-y-2">
@@ -626,6 +630,7 @@ function Scorer({ event, viewing }: { event: AthleticsEvent; viewing: boolean })
           <ControlButton
             testid="close-event"
             label="Close the event"
+            hint="Publishes the result. Once it is complete and left alone, it closes by itself after an hour."
             confirm="close"
             onClick={() => run((e) => closeAthleticsEvent(e, user!))}
           />

@@ -80,3 +80,35 @@ describe("the guard itself", () => {
     await expect(t.db.query("select public.guard_document()")).rejects.toThrow();
   });
 });
+
+describe("a match closing by itself", () => {
+  const closed = () => doc({ status: "closed", autoClosed: true });
+  const lastTouched = (ago: string) =>
+    t.asOwner(async () => {
+      await t.db.exec("alter table public.documents disable trigger guard_document");
+      await t.db.query("update public.documents set updated_at = now() - $1::interval", [ago]);
+      await t.db.exec("alter table public.documents enable trigger guard_document");
+    });
+
+  it("is refused while somebody is still scoring, whatever the phone that asks thinks the time is", async () => {
+    await expect(write(closed(), 6)).rejects.toThrow(/less than an hour ago/);
+    await lastTouched("45 minutes");
+    await t.signIn(ORGANISER);
+    await expect(write(closed(), 6)).rejects.toThrow(/less than an hour ago/);
+  });
+
+  it("is accepted once it has been quiet for an hour, from anybody who may score it", async () => {
+    await lastTouched("1 hour");
+    await t.signIn(SCORER);
+    expect((await write(closed(), 6)).rows).toHaveLength(1);
+  });
+
+  it("does not stop a person closing one, or opening and correcting it afterwards", async () => {
+    expect((await write(doc({ status: "closed" }), 6)).rows).toHaveLength(1);
+    await lastTouched("2 hours");
+    await t.signIn(ORGANISER);
+    await write(closed(), 7);
+    expect((await write(doc({ status: "closed", autoClosed: true, points: [1, 2] }), 8)).rows).toHaveLength(1);
+    expect((await write(doc(), 9)).rows).toHaveLength(1);
+  });
+});

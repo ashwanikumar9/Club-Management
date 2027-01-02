@@ -12,6 +12,7 @@ import { deletePoint, describeOutcome, editPoint, insertPoint, isOrganiser, reop
 import { SPORTS } from "@/lib/rally/sports";
 import type { Match, SideKey } from "@/lib/rally/types";
 import { useNames } from "@/lib/directory";
+import { AUTO } from "@/lib/match/autoclose";
 import { updateMatch, useUser } from "@/lib/store";
 
 /** Organiser-only correction of a closed match: edit, insert or delete any point, or re-open. */
@@ -111,7 +112,7 @@ function Editor({ match, state, by }: { match: Match; state: MatchState; by: str
           {[...match.history].reverse().map((h) => (
             <li key={h.id} className="rounded-lg bg-surface px-3 py-2">
               <span className="text-xs text-muted">
-                {new Date(h.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}{!h.summary.includes(h.by) && ` · ${name(h.by)}`}
+                {new Date(h.at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}{h.by !== AUTO && !h.summary.includes(h.by) && ` · ${name(h.by)}`}
               </span>
               <p>{name.inText(h.summary)}</p>
             </li>

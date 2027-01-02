@@ -132,6 +132,8 @@ export interface KabaddiMatch {
   /** Somebody waiting to take over from `activeScorer`. */
   takeoverRequest?: TakeoverRequest;
   status: "scheduled" | "live" | "closed";
+  /** Nobody closed it: nothing changed for an hour. See match/autoclose.ts. */
+  autoClosed?: true;
   /** Half in play, 1-based. */
   half: number;
   events: KabaddiEvent[];

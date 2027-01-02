@@ -52,6 +52,14 @@ export function hasScoringAccess(m: Pick<Scorable, "organiser" | "scorers">, use
   return !!user && (isOrganiser(m, user) || m.scorers.some((s) => userOf(s) === user));
 }
 
+/**
+ * Who may open a closed match again: the organiser always, and anybody who was scoring it if it closed by
+ * itself. Rain can hold up a game for longer than an hour, and the organiser may be at another ground.
+ */
+export function mayReopen(m: Pick<Scorable, "organiser" | "scorers"> & { autoClosed?: boolean }, user: string | null): boolean {
+  return isOrganiser(m, user) || (!!m.autoClosed && hasScoringAccess(m, user));
+}
+
 function requireAccess(m: Scorable, by: string) {
   if (!hasScoringAccess(m, by)) {
     throw new MutationError("You don't have scoring access to this match. Ask the organiser or a scorer to add you.");

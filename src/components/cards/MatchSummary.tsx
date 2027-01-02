@@ -1,5 +1,6 @@
 "use client";
 
+import { ClosedItself } from "@/components/scorer/Settle";
 import { Glyph } from "@/components/Glyph";
 import Link from "next/link";
 import { ScoreCard } from "@/components/cards/ScoreCard";
@@ -47,6 +48,7 @@ export function MatchSummary({ match, state }: { match: Match; state: MatchState
           <p className="text-sm text-muted">The match ended without a winner.</p>
         </div>
       )}
+      <ClosedItself doc={match} />
       <ScoreCard match={match} />
       <div className="flex gap-2">
         {match.tournament ? (

@@ -135,14 +135,24 @@ export function NotPlayedOut({
   );
 }
 
-/** For the organiser, on a closed match: the way back from closing it too soon. */
-export function ReopenMatch({ onReopen }: { onReopen: () => void }) {
+/** Said under the result of a match that nobody closed, to everybody who looks at it. */
+export function ClosedItself({ doc }: { doc: { autoClosed?: boolean; outcome?: unknown } }) {
+  if (!doc.autoClosed) return null;
+  return (
+    <p className="mt-1 text-xs text-muted" data-testid="closed-itself">
+      Closed automatically, as nothing changed for an hour.{doc.outcome ? " It wasn\u2019t finished, so there is no result." : ""}
+    </p>
+  );
+}
+
+/** On a closed match: the way back from closing it too soon, or from it closing by itself. See mayReopen. */
+export function ReopenMatch({ itself = false, onReopen }: { itself?: boolean; onReopen: () => void }) {
   return (
     <ControlButton
       testid="reopen-match"
-      label="Open the match again"
-      hint="Use this if it was closed by mistake. Scoring carries on from where it stopped."
-      confirm="open it again"
+      label={itself ? "Carry on scoring" : "Open the match again"}
+      hint={itself ? "Opens the match again from where it stopped." : "Use this if it was closed by mistake. Scoring carries on from where it stopped."}
+      confirm={itself ? "carry on" : "open it again"}
       onClick={onReopen}
     />
   );

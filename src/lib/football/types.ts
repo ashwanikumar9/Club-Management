@@ -280,6 +280,8 @@ export interface FootballMatch {
   /** Somebody waiting to take over from `activeScorer`. */
   takeoverRequest?: TakeoverRequest;
   status: "scheduled" | "live" | "closed";
+  /** Nobody closed it: nothing changed for an hour. See match/autoclose.ts. */
+  autoClosed?: true;
   /** Period in play, 1-based. */
   period: number;
   events: FootballEvent[];

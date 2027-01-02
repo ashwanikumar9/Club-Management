@@ -151,7 +151,7 @@ export function FixtureCard({
   const outcome = fixtureOutcome(fixture, data);
   const bye = isByeFixture(fixture);
   const state = match ? matchState(match) : null;
-  const live = outcome.status === "live";
+  const live = outcome.status === "live" && !outcome.finished;
   // Level on the field and settled another way: penalties, a golden raid, a super over.
   const through = outcome.status === "closed" && !outcome.winner && outcome.advances ? outcome.advances : null;
   const score = shownScore(outcome);
@@ -193,7 +193,7 @@ export function FixtureCard({
             {label}
             {tie && !compact ? ` · team tie, best of ${tie.matchCount}` : ""}
           </span>
-          {!compact && <span className={live ? "pill pill-live ml-2" : "ml-2 shrink-0"}>{bye ? "Advances" : STATUS_TEXT[outcome.status]}</span>}
+          {!compact && <span className={live ? "pill pill-live ml-2" : "ml-2 shrink-0"}>{bye ? "Advances" : outcome.finished ? "Finished" : STATUS_TEXT[outcome.status]}</span>}
         </div>
       )}
       {row("a", "A")}

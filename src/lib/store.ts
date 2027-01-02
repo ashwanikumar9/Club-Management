@@ -6,6 +6,7 @@ import { inviteCode, joinedByLink, type Scorable } from "./match/access";
 import { currentMe, findPerson, localPerson, namesInText, personFor, rememberedMe, setMe } from "./directory";
 import { worthRetrying } from "./errors/network";
 import { contactsIn, withoutContacts } from "./people";
+import { closeIdle, closesAt, isPlayed, type Played, type PlayedCollection } from "./match/autoclose";
 import { MutationError } from "./rally/mutations";
 import type { Match } from "./rally/types";
 import {
@@ -128,6 +129,11 @@ export function sameDocument(a: unknown, b: unknown): boolean {
 type Collection<T> = Record<string, T>;
 type Versioned = { id: string; version: number };
 
+/** How many quiet matches of each sport to write down at a time. */
+const IDLE_BATCH = 5;
+/** Closed because nobody touched it, rather than by a person. */
+const closedItself = (doc: unknown): boolean => !!(doc as { autoClosed?: boolean }).autoClosed;
+
 function collection<T extends Versioned>(name: CollectionName, localKey: string) {
   let cache: Collection<T> | null = null;
   let loading: Promise<void> | null = null;
@@ -136,6 +142,9 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
   // loaded" it would never fetch anything. A device that had not scored the match itself would then
   // show an empty app, with no error, for as long as the page stayed open.
   let loaded = false;
+  // Whether that reading worked. Without it this phone may be looking at an old copy of a match somebody else
+  // is scoring, so it must not go closing anything.
+  let fresh = false;
 
   /**
    * The version we last saw the database holding, per document, kept in storage.
@@ -174,6 +183,58 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     const now = read();
     const known = synced();
     return Object.values(now).filter((item) => item.version > (known[item.id] ?? -1));
+  };
+
+  // --- Matches nobody has touched for an hour (see match/autoclose.ts) ---
+  const played: PlayedCollection | null = isPlayed(name) ? name : null;
+  /** When the database, or this phone, last saw each document change. Better than the times inside it. */
+  const seen = new Map<string, number>();
+  /** Closings the database would not have, by when they fell due: a match that has moved on since is asked about again. */
+  const refused = new Map<string, number>();
+  const due = (item: T) => (played ? closesAt(played, item as unknown as Played[typeof played], seen.get(item.id)) : null);
+  const closeNow = (item: T, at: number): T => closeIdle(played!, item as unknown as Played[NonNullable<typeof played>], at) as unknown as T;
+  /** The one somebody is looking at, which is the one a change they make is a change to. */
+  const asShown = (item: T): T => {
+    const at = due(item);
+    return at !== null && at <= Date.now() ? closeNow(item, at) : item;
+  };
+  let view: { from: Collection<T>; until: number; docs: Collection<T> } | null = null;
+
+  /**
+   * What every screen is given: the same documents, with any match that should have closed by now closed.
+   *
+   * Somebody who is only watching cannot write that down, and whoever can may not open the app until tomorrow.
+   * Working it out here means nobody is told a match from this morning is live in the meantime.
+   */
+  const shown = (docs: Collection<T>): Collection<T> => {
+    if (!played) return docs;
+    const now = Date.now();
+    if (view && view.from === docs && now < view.until) return view.docs;
+    let out = docs;
+    let until = Infinity;
+    for (const item of Object.values(docs)) {
+      const at = due(item);
+      if (at === null) continue;
+      if (at > now) until = Math.min(until, at);
+      else {
+        if (out === docs) out = { ...docs };
+        out[item.id] = closeNow(item, at);
+      }
+    }
+    view = { from: docs, until, docs: out };
+    return out;
+  };
+
+  /**
+   * This phone's unsent copy, when the only thing the database has that it does not is the match closing by
+   * itself. That happens to a match scored out of signal: nothing reached the database for an hour. What
+   * somebody did always beats what nobody did, so theirs carries on from there.
+   */
+  const outranks = (mine: T | undefined, server: { version: number; data: unknown }): T | null => {
+    if (!mine || !closedItself(server.data) || closedItself(mine)) return null;
+    const base = synced()[mine.id];
+    if (base === undefined || mine.version <= base || server.version !== base + 1) return null;
+    return { ...mine, version: Math.max(mine.version, server.version + 1) };
   };
 
   const readLocal = (): Collection<T> => {
@@ -215,12 +276,20 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
         for (const row of rows) {
           const server = { ...row.data, version: row.version } as T;
           const mine = local[row.id];
+          if (row.updated_at) seen.set(row.id, Date.parse(row.updated_at));
+          const kept = outranks(mine, { version: row.version, data: row.data });
+          if (kept) {
+            merged[row.id] = kept;
+            markSynced(row.id, row.version);
+            continue;
+          }
           // The server wins ties. Local only wins when it holds a strictly newer version, which means
           // it was scored on this device and has not been pushed yet.
           if (!mine || row.version >= mine.version) merged[row.id] = server;
           markSynced(row.id, row.version);
         }
         loaded = true;
+        fresh = true;
         setCache(merged);
       })
       .catch((e: Error) => {
@@ -244,7 +313,14 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       return;
     }
     const mine = cache[row.id];
+    if (!mine || row.version > mine.version) seen.set(row.id, Date.now());
+    const kept = outranks(mine, { version: row.version, data: row.data });
     markSynced(row.id, row.version);
+    if (kept) {
+      setOne(kept);
+      enqueue(kept.id, () => sendUnsent(kept.id));
+      return;
+    }
     if (!mine || row.version >= mine.version) setOne({ ...(row.data as T), version: row.version });
   }
 
@@ -280,6 +356,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
   ): Promise<void> {
     try {
       if (await updateRow(name, id, expected, item, item.version)) {
+        seen.set(id, Date.now());
         markSynced(id, item.version);
         after?.();
         return;
@@ -299,6 +376,13 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
         return;
       }
       const server = { ...latest.data, version: latest.version };
+      if (latest.version === expected + 1 && closedItself(latest.data) && !closedItself(item) && attempt < 4) {
+        // The match closed by itself while this was on its way. Somebody is still scoring it, so it had not ended.
+        const carriedOn = { ...item, version: latest.version + 1 };
+        setOne(carriedOn);
+        await push(id, latest.version, carriedOn, mutate, after, attempt + 1, netAttempt);
+        return;
+      }
       if (latest.version === item.version && sameDocument(latest.data, item)) {
         // It was saved; only the reply was lost on the way back. Treating this as somebody else's
         // change applied it a second time, so one raid on a bad signal went on the board twice.
@@ -314,7 +398,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       // Someone else saved first: apply the same change to their version.
       let next: T;
       try {
-        next = mutate(server);
+        next = mutate(asShown(server));
       } catch (e) {
         setOne(server);
         reportSyncError(e instanceof Error ? e.message : String(e));
@@ -419,7 +503,19 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
     // The database is where we left it, so our changes simply continue from there.
     if (latest.version === (base ?? latest.version)) {
       if (await updateRow(name, id, latest.version, local, local.version)) {
+        seen.set(id, Date.now());
         markSynced(id, local.version);
+        emit();
+      }
+      return;
+    }
+
+    // It closed by itself because nothing got through for an hour. What happened here carries on from there.
+    const kept = outranks(local, latest);
+    if (kept) {
+      setOne(kept);
+      if (await updateRow(name, id, latest.version, kept, kept.version)) {
+        markSynced(id, kept.version);
         emit();
       }
       return;
@@ -451,7 +547,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       if (!mine || item.version >= mine.version) setOne(item);
     },
     get: (): Collection<T> | null => {
-      if (!remoteEnabled) return (cache ??= readLocal());
+      if (!remoteEnabled) return shown((cache ??= readLocal()));
       void load();
       // A1: the persisted copy is shown while the first load is in flight, so a cold start offline
       // renders the last known state rather than nothing.
@@ -461,7 +557,54 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       // had just opened a shared link was told the match or meet did not exist, and anyone who
       // believed it would close the tab. Report "not known yet" until the database has answered.
       if (!loaded && Object.keys(local).length === 0) return null;
-      return local;
+      return shown(local);
+    },
+    /** Whether something on screen has reached its hour since it was last worked out. */
+    overdue: () => !!view && Date.now() >= view.until,
+    /**
+     * Writes down every match that has closed by itself and that this person may write to. Quietly: nobody asked
+     * for it, so there is nobody to tell if it does not work, and somebody else's phone may have done it already.
+     */
+    closeIdle: (may: (item: T) => boolean, after: (item: T) => void) => {
+      if (!played) return;
+      // A few at a time. Somebody opening the app after a season of never closing anything should not have
+      // their phone send a hundred records before it shows them one; every screen has them closed already.
+      // Today's first: a bracket may be waiting for that result, and nobody is waiting for last month's.
+      const now = Date.now();
+      const overdue: { item: T; at: number; waiting: boolean }[] = [];
+      for (const item of Object.values(read())) {
+        const at = due(item);
+        if (at === null || at > now || refused.get(item.id) === at || !may(item)) continue;
+        const waiting = item.version > (synced()[item.id] ?? -1);
+        // Either this is the database's own copy, or it was scored here and has yet to be sent.
+        if (remoteEnabled && !waiting && !fresh) continue;
+        overdue.push({ item, at, waiting });
+      }
+      for (const { item, at, waiting } of overdue.sort((a, b) => b.at - a.at).slice(0, IDLE_BATCH)) {
+        const closed = { ...closeNow(item, at), version: item.version + 1 };
+        setOne(closed);
+        if (!remoteEnabled) after(closed);
+        // With more than this still to send, the outbox takes it all together.
+        else if (!waiting) {
+          enqueue(item.id, async () => {
+            try {
+              if (await updateRow(name, item.id, item.version, closed, closed.version)) {
+                markSynced(item.id, closed.version);
+                after(closed);
+                return;
+              }
+            } catch (e) {
+              if (worthRetrying(e)) return; // It is in the outbox now.
+              refused.set(item.id, at); // Asking again would only keep the others waiting.
+            }
+            const latest = await fetchRow<T>(name, item.id).catch(() => null);
+            if (!latest) return;
+            if (latest.updated_at) seen.set(item.id, Date.parse(latest.updated_at));
+            markSynced(item.id, latest.version);
+            setOne({ ...latest.data, version: latest.version });
+          });
+        }
+      }
     },
     /** Creates or replaces records. Resolves once they are stored in the database (at once in prototype mode). */
     saveMany: async (items: T[]): Promise<void> => {
@@ -530,7 +673,7 @@ function collection<T extends Versioned>(name: CollectionName, localKey: string)
       if (!current) return "Not found.";
       let next: T;
       try {
-        next = mutate(current);
+        next = mutate(asShown(current));
       } catch (error) {
         if (error instanceof MutationError) return namesInText(error.message);
         throw error;
@@ -596,7 +739,12 @@ function startRemote() {
     .then(({ data }) => arrive(identityOf(data.session?.user)))
     .catch(() => undefined);
   void signedIn.then(() => flushPending());
-  void signedIn.then(() => Promise.all(all.map((c) => c.load()))).then(catchUp);
+  void signedIn
+    .then(() => Promise.all(all.map((c) => c.load())))
+    .then(() => {
+      closeIdleMatches();
+      catchUp();
+    });
 
   auth.onAuthStateChange((_event, session) => {
     // Signing in is the moment work that was refused can finally be accepted. Not before the next turn of
@@ -631,9 +779,44 @@ function startFlushing() {
   setInterval(flushPending, FLUSH_INTERVAL_MS);
 }
 
+/** How often to look for matches that have been quiet for an hour. */
+const IDLE_CHECK_MS = 30 * 1000;
+let watchingIdle = false;
+
+/** Closes what nobody closed, here and, for whoever may, in the database. */
+function closeIdleMatches() {
+  const user = remoteEnabled ? (userCache ?? null) : (currentMe()?.id ?? null);
+  const afterwards = (doc: { tournament?: { id: string }; tie?: { id: string } }) => {
+    const id = doc.tournament?.id ?? (doc.tie ? ties.read()[doc.tie.id]?.tournament?.id : undefined);
+    if (id) syncTournamentById(id);
+  };
+  const may = (doc: { organiser: string; scorers?: (string | { user: string })[] }) => mayWrite(doc, user);
+  if (user) {
+    matches.closeIdle(may, afterwards);
+    kabaddi.closeIdle(may, afterwards);
+    khokho.closeIdle(may, afterwards);
+    football.closeIdle(may, afterwards);
+    cricket.closeIdle(may, afterwards);
+    athletics.closeIdle(may, () => {});
+  }
+  if (all.some((c) => c.overdue())) emit();
+}
+
+function watchIdle() {
+  if (watchingIdle) return;
+  watchingIdle = true;
+  setInterval(closeIdleMatches, IDLE_CHECK_MS);
+  setTimeout(closeIdleMatches, 1000);
+  // A phone that has been in a pocket since lunch, looked at again.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") closeIdleMatches();
+  });
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   startRemote();
+  watchIdle();
   const onStorage = (e: StorageEvent) => {
     for (const c of all) if (e.key === c.localKey) c.refreshLocal();
     if (e.key === CONTACTS_KEY) contacts.refreshLocal();

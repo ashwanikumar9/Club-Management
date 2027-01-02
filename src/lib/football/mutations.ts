@@ -10,6 +10,7 @@ import { FOOTBALL_RULES, lastPlayingPeriod, periodKind, periodsInMatch } from ".
 import type { ActionKind, FootballEvent, FootballMatch, FootballRules, FootballSide, FootballTeam, GoalKind } from "./types";
 
 import { MutationError } from "../errors/mutation";
+import { mayReopen } from "../match/access";
 
 /** Refusals the scorer is shown: FootballError is a MutationError so the store surfaces it rather than throwing. */
 export class FootballError extends MutationError {}
@@ -466,10 +467,10 @@ export function closeFootballMatch(match: FootballMatch, by: string, outcome?: F
 }
 
 export function reopenFootballMatch(match: FootballMatch, by: string): FootballMatch {
-  if (!isFootballOrganiser(match, by)) throw new FootballError("Only the organiser can re-open a closed match.");
+  if (!mayReopen(match, by)) throw new FootballError("Only the organiser can re-open a closed match.");
   if (match.status !== "closed") throw new FootballError("This match is not closed.");
   return audit(
-    { ...match, status: "live", closedAt: undefined, closedBy: undefined, outcome: undefined, activeScorer: by },
+    { ...match, status: "live", autoClosed: undefined, closedAt: undefined, closedBy: undefined, outcome: undefined, activeScorer: by },
     "reopen",
     by,
     "Match re-opened",

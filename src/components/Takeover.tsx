@@ -15,17 +15,7 @@ import { useNames } from "@/lib/directory";
 import type { TakeoverRequest } from "@/lib/rally/types";
 import type { Change } from "./ScorersPanel";
 import { Sheet } from "./Sheet";
-
-/** Current time, ticking while `active`. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
-}
+import { useNow } from "./useNow";
 
 function secondsLeft(request: TakeoverRequest, now: number): number {
   const left = Math.ceil((new Date(request.expiresAt).getTime() - now) / 1000);

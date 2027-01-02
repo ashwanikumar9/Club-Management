@@ -1,5 +1,6 @@
 import { cleanOfficials, type Officials } from "../officials";
 import { MutationError } from "../errors/mutation";
+import { mayReopen } from "../match/access";
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 import { activeEvents, battingSideOf, cricketState, isLegal } from "./engine";
 import { ballsInInnings, validateCricketRules } from "./rules";
@@ -317,9 +318,9 @@ export function stepBackCricket(match: CricketMatch, by: string): CricketMatch {
 
 /** Opens a closed match again, for the mistake somebody notices on the way home. */
 export function reopenCricketMatch(match: CricketMatch, by: string): CricketMatch {
-  if (match.organiser !== by) throw new CricketError("Only the organiser can re-open a closed match.");
+  if (!mayReopen(match, by)) throw new CricketError("Only the organiser can re-open a closed match.");
   if (match.status !== "closed") throw new CricketError("This match is not closed.");
-  return { ...match, status: "live", outcome: undefined, updatedAt: new Date().toISOString() };
+  return { ...match, status: "live", autoClosed: undefined, outcome: undefined, updatedAt: new Date().toISOString() };
 }
 
 /** A batter walks off: retired hurt, who may return, or retired out, who may not. */

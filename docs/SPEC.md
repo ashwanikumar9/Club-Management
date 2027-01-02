@@ -160,6 +160,15 @@ This design means commentary and future statistics need **no rewrite**: the data
 ### Closing a match
 - A scorer or organiser/admin presses **Close match** after a confirmation showing the final result
 - Closing locks scoring, finalises the result and updates standings / brackets / medal table
+- A match whose play is over is shown as **Finished** straight away, never as Live, even before anybody closes it
+- **A match closes by itself one hour after the last change.** A running clock counts as play, so there the hour
+  starts when the clock runs out. Athletics waits twelve hours between its heats and its final
+  - Played to the end (or into the last half, turn or period): the score stands as the result
+  - Left before that: **no result** — it is never given to whoever was ahead
+  - Everybody sees it as closed at once; it is written down when somebody who may score it opens the app
+  - Anyone who was scoring it can press **Carry on scoring**. Scoring still waiting to be sent from a phone without
+    signal is kept, and opens the match again
+  - The database refuses this for a match that changed within the hour, whatever the time on the phone asking
 
 ### After the match is closed
 - **Only the organiser and admins** can change it

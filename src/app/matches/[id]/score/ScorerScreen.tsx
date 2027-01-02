@@ -18,6 +18,7 @@ import { MatchSummary } from "@/components/cards/MatchSummary";
 import { TossPanel } from "@/components/TossPanel";
 import { RulesFields } from "@/components/RulesFields";
 import { ScorersPanel, type Change } from "@/components/ScorersPanel";
+import { ReopenMatch } from "@/components/scorer/Settle";
 import { TakeoverCard, TakeoverPrompt, useTakeoverSettler } from "@/components/Takeover";
 import {
   addPoint,
@@ -32,11 +33,13 @@ import {
   updateSettings,
   setMatchOfficials,
   setPlayerJersey,
+  reopenMatch,
 } from "@/lib/rally/mutations";
 import { describeRules } from "@/lib/rally/rules";
 import { SPORTS } from "@/lib/rally/sports";
 import type { ActionCredit, Match, RallyRules, SideKey } from "@/lib/rally/types";
 import { useMe } from "@/lib/directory";
+import { mayReopen } from "@/lib/match/access";
 import { updateMatch, useUser } from "@/lib/store";
 
 type Pending = { eventId: string; side: SideKey; step: "how" | "who"; credit: ActionCredit };
@@ -199,7 +202,9 @@ function Scorer({
           {organiser ? (
             <p className="mt-1 text-muted">As organiser you can correct points or re-open the match.</p>
           ) : (
-            <p className="mt-1 text-muted">Scores can no longer be changed by scorers. Ask the organiser for corrections.</p>
+            <p className="mt-1 text-muted">
+              {match.autoClosed ? "If play has started again, you can carry on." : "Scores can no longer be changed by scorers. Ask the organiser for corrections."}
+            </p>
           )}
           {organiser && (
             <Link href={`/matches/${match.id}/edit`} className="btn-grad mt-3 inline-block rounded-lg px-4 py-2 font-semibold">
@@ -207,6 +212,7 @@ function Scorer({
             </Link>
           )}
         </div>
+        {match.autoClosed && mayReopen(match, user) && <ReopenMatch itself onReopen={() => run((m) => reopenMatch(m, by))} />}
         <CommentaryFeed match={match} lines={commentary} />
       </div>
     );
@@ -272,7 +278,7 @@ function Scorer({
       ) : state.winner ? (
         <div className="rounded-2xl border-2 border-accent bg-accent/10 p-4 text-center">
           <p className="font-bold">{match.sides[state.winner].name} wins the match</p>
-          <p className="text-sm text-muted">Undo if the last point was a mistake, otherwise close the match to confirm the result.</p>
+          <p className="text-sm text-muted">Undo if the last point was a mistake, otherwise close the match to confirm the result. Left alone, it closes by itself after an hour.</p>
           <button type="button" onClick={() => setConfirmClose(true)} className="mt-3 w-full rounded-xl bg-accent-fill py-3 font-bold text-white">
             Close match
           </button>

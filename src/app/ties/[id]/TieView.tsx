@@ -201,7 +201,7 @@ function SlotCard({
           Match {slot.index + 1}
           {slot.label ? ` · ${slot.label}` : slot.format ? ` · ${slot.format === "singles" ? "Singles" : "Doubles"}` : ""}
         </span>
-        <span className={status === "live" ? "font-semibold text-live" : ""}>{STATUS[status]}</span>
+        <span className={status === "live" && !view.finished ? "font-semibold text-live" : ""}>{view.finished ? "Finished" : STATUS[status]}</span>
       </div>
       {(["A", "B"] as const).map((side) => (
         <div key={side} className={`flex items-center gap-2 ${view.winner === side ? "font-bold" : ""}`}>

@@ -30,7 +30,7 @@ export function ScoreCard({ match, highlight, href }: { match: Match; highlight?
     <Link
       href={href ?? `/matches/${match.id}`}
       className={`sport-${match.sport} card card-spine block py-3 pl-4 pr-3 ${
-        match.status === "live" ? "card-live" : ""
+        live ? "card-live" : ""
       }`}
     >
       <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">

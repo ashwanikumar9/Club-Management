@@ -38,13 +38,7 @@ export function MatchGate({
 }
 
 export function StatusBadge({ match, state }: { match: Match; state: MatchState }) {
-  if (match.status === "live" && state.winner)
-    return (
-      <span className="pill pill-live">
-        <span className="live-dot" aria-hidden="true" /> Awaiting close
-      </span>
-    );
-  return <StatusPill status={match.status} />;
+  return <StatusPill status={match.status} finished={!!state.winner} />;
 }
 
 export function matchSubtitle(match: Match) {

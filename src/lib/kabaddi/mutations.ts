@@ -10,6 +10,7 @@ import { KABADDI_RULES } from "./rules";
 import type { KabaddiEvent, KabaddiMatch, KabaddiRules, KabaddiSide, KabaddiTeam } from "./types";
 
 import { MutationError } from "../errors/mutation";
+import { mayReopen } from "../match/access";
 
 /** Refusals the scorer is shown: KabaddiError is a MutationError so the store surfaces it rather than throwing. */
 export class KabaddiError extends MutationError {}
@@ -217,10 +218,10 @@ export function closeKabaddiMatch(match: KabaddiMatch, by: string, outcome?: Kab
 }
 
 export function reopenKabaddiMatch(match: KabaddiMatch, by: string): KabaddiMatch {
-  if (!isKabaddiOrganiser(match, by)) throw new KabaddiError("Only the organiser can re-open a closed match.");
+  if (!mayReopen(match, by)) throw new KabaddiError("Only the organiser can re-open a closed match.");
   if (match.status !== "closed") throw new KabaddiError("This match is not closed.");
   return audit(
-    { ...match, status: "live", closedAt: undefined, closedBy: undefined, outcome: undefined, activeScorer: by },
+    { ...match, status: "live", autoClosed: undefined, closedAt: undefined, closedBy: undefined, outcome: undefined, activeScorer: by },
     "reopen",
     by,
     "Match re-opened",

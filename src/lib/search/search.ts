@@ -24,6 +24,7 @@ import { inningsScoreText } from "../cricket/summary";
 import type { CricketMatch } from "../cricket/types";
 import { athleticsState } from "../athletics/engine";
 import type { AthleticsEvent } from "../athletics/types";
+import { isFinished } from "../match/autoclose";
 import { matchState } from "../rally/engine";
 import type { Meet } from "../meet/types";
 import type { PlayerCard } from "../players/cards";
@@ -83,11 +84,13 @@ function matchCandidates(matches: Match[]): Candidate[] {
     const a = match.sides.A.name;
     const b = match.sides.B.name;
     const state = matchState(match);
-    const live = match.status === "live";
+    const open = match.status === "live";
+    const live = open && !isFinished("matches", match, Date.now());
+    const word = live ? "Live" : "Finished";
     const current = state.sets[state.currentSet];
     const score = current ? `${current.A}–${current.B}` : "";
-    const subtitle = live
-      ? `Live · ${score}`
+    const subtitle = open
+      ? `${word} · ${score}`
       : match.status === "closed"
         ? `Result · ${state.sets.map((s) => `${s.A}–${s.B}`).join(", ") || "no score"}`
         : "Upcoming";
@@ -116,9 +119,11 @@ function matchCandidates(matches: Match[]): Candidate[] {
 function kabaddiCandidates(matches: KabaddiMatch[]): Candidate[] {
   return candidatesFrom(matches, (match) => {
     const state = kabaddiState(match);
-    const live = match.status === "live";
-    const subtitle = live
-      ? `Live · ${state.score.A}–${state.score.B}`
+    const open = match.status === "live";
+    const live = open && !isFinished("kabaddi", match, Date.now());
+    const word = live ? "Live" : "Finished";
+    const subtitle = open
+      ? `${word} · ${state.score.A}–${state.score.B}`
       : match.status === "closed"
         ? `Result · ${state.score.A}–${state.score.B}`
         : "Upcoming";
@@ -146,9 +151,11 @@ function kabaddiCandidates(matches: KabaddiMatch[]): Candidate[] {
 function khoKhoCandidates(matches: KhoKhoMatch[]): Candidate[] {
   return candidatesFrom(matches, (match) => {
     const state = khoKhoState(match);
-    const live = match.status === "live";
-    const subtitle = live
-      ? `Live · ${state.score.A}–${state.score.B}`
+    const open = match.status === "live";
+    const live = open && !isFinished("khokho", match, Date.now());
+    const word = live ? "Live" : "Finished";
+    const subtitle = open
+      ? `${word} · ${state.score.A}–${state.score.B}`
       : match.status === "closed"
         ? `Result · ${state.score.A}–${state.score.B}`
         : "Upcoming";
@@ -182,10 +189,12 @@ function khoKhoCandidates(matches: KhoKhoMatch[]): Candidate[] {
 function athleticsCandidates(events: AthleticsEvent[]): Candidate[] {
   return candidatesFrom(events, (event) => {
     const state = athleticsState(event);
-    const live = event.status === "live";
+    const open = event.status === "live";
+    const live = open && !isFinished("athletics", event, Date.now());
+    const word = live ? "Live" : "Finished";
     const winner = state.overall.find((p) => p.place === 1);
-    const subtitle = live
-      ? "Live"
+    const subtitle = open
+      ? word
       : event.status === "closed"
         ? winner
           ? `Result · ${winner.name} ${winner.mark}`
@@ -208,12 +217,14 @@ function athleticsCandidates(events: AthleticsEvent[]): Candidate[] {
 function cricketCandidates(matches: CricketMatch[]): Candidate[] {
   return candidatesFrom(matches, (match) => {
     const state = cricketState(match);
-    const live = match.status === "live";
+    const open = match.status === "live";
+    const live = open && !isFinished("cricket", match, Date.now());
+    const word = live ? "Live" : "Finished";
     // A cricket score is not a number, so the subtitle carries the innings line: "128/4 (14.2)"
     // tells a searcher where the match is in a way that "128" on its own does not.
     const current = state.current;
-    const subtitle = live
-      ? `Live · ${current ? inningsScoreText(current) : "not started"}`
+    const subtitle = open
+      ? `${word} · ${current ? inningsScoreText(current) : "not started"}`
       : match.status === "closed"
         ? `Result · ${state.status}`
         : "Upcoming";
@@ -241,11 +252,13 @@ function cricketCandidates(matches: CricketMatch[]): Candidate[] {
 function footballCandidates(matches: FootballMatch[]): Candidate[] {
   return candidatesFrom(matches, (match) => {
     const state = footballState(match);
-    const live = match.status === "live";
+    const open = match.status === "live";
+    const live = open && !isFinished("football", match, Date.now());
+    const word = live ? "Live" : "Finished";
     // A closed football match shows its full result, penalties and all: "2–2 (Patna won 4–3 on
     // penalties)" is the thing a searcher is looking for, and "2–2" alone would read as unfinished.
-    const subtitle = live
-      ? `Live · ${state.score.A}–${state.score.B}`
+    const subtitle = open
+      ? `${word} · ${state.score.A}–${state.score.B}`
       : match.status === "closed"
         ? `Result · ${footballResult(match, state).text}`
         : "Upcoming";

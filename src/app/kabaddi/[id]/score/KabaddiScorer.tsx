@@ -2,7 +2,7 @@
 
 import { kabaddiResultText } from "@/lib/kabaddi/summary";
 import { withTieBreak } from "@/lib/match/tiebreak";
-import { KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
+import { ClosedItself, KnockoutDecider, NotPlayedOut, ReopenMatch, TieBreakLine, useKnockoutMatch } from "@/components/scorer/Settle";
 import { ErrorNote, StatusPill } from "@/components/Bits";
 import { use, useEffect, useState } from "react";
 import { formatClock, matchClock } from "@/lib/kabaddi/clock";
@@ -37,6 +37,8 @@ import { updateKabaddiMatch, useKabaddiMatch, useUser } from "@/lib/store";
 import { Takeover } from "@/components/Takeover";
 import { ScorersPanel, type Change } from "@/components/ScorersPanel";
 import { ScreenTop } from "@/components/scorer/ScreenTop";
+import { useFinished } from "@/components/useNow";
+import { mayReopen } from "@/lib/match/access";
 
 /**
  * Scoring a kabaddi match.
@@ -89,6 +91,7 @@ function Scorer({ match, viewing }: { match: KabaddiMatch; viewing: boolean }) {
   };
 
   const allowed = user && hasKabaddiAccess(match, user);
+  const finished = useFinished("kabaddi", match);
   // One person scores at a time. Everybody else with access is offered the chance to take over, rather than
   // a full set of buttons that each answer "somebody else is scoring".
   const inControl = match.status !== "live" || match.activeScorer === user;
@@ -114,7 +117,7 @@ function Scorer({ match, viewing }: { match: KabaddiMatch; viewing: boolean }) {
           <span>
             {match.status === "closed" ? "Full time" : `Half ${match.half} of ${match.rules.halves}`}
           </span>
-          <StatusPill status={match.status} testid="kabaddi-status" />
+          <StatusPill status={match.status} finished={finished} testid="kabaddi-status" />
         </div>
         {(["A", "B"] as KabaddiSide[]).map((side) => (
           <div key={side} className="mt-2 flex items-center gap-2">
@@ -139,6 +142,7 @@ function Scorer({ match, viewing }: { match: KabaddiMatch; viewing: boolean }) {
           </p>
         )}
         <TieBreakLine names={names} tieBreak={level ? match.tieBreak : undefined} />
+        <ClosedItself doc={match} />
         {match.status !== "closed" && (
           <MatchClock match={match} canScore={!!canScore} onToggle={() => run((m) => toggleKabaddiClock(m, user!))} />
         )}
@@ -381,7 +385,7 @@ function Scorer({ match, viewing }: { match: KabaddiMatch; viewing: boolean }) {
               hint={
                 undecided
                   ? "The scores are level and this is a knockout, so you will be asked who goes through."
-                  : "Writes the result as it stands into every player's record."
+                  : "Writes the result as it stands into every player's record. Left alone, it closes by itself after an hour."
               }
               confirm={undecided ? undefined : "close the match"}
               onClick={() => (undecided ? setAsking(true) : run((m) => closeKabaddiMatch(m, user!)))}
@@ -403,7 +407,7 @@ function Scorer({ match, viewing }: { match: KabaddiMatch; viewing: boolean }) {
       {canScore && match.status !== "closed" && (
         <NotPlayedOut names={names} started={match.events.length > 0} onEnd={(o) => run((m) => closeKabaddiMatch(m, user!, o))} />
       )}
-      {canScore && user === match.organiser && match.status === "closed" && <ReopenMatch onReopen={() => run((m) => reopenKabaddiMatch(m, user!))} />}
+      {canScore && match.status === "closed" && mayReopen(match, user) && <ReopenMatch itself={match.autoClosed} onReopen={() => run((m) => reopenKabaddiMatch(m, user!))} />}
 
       {allowed && !viewing && user && (
         <details className="rounded-2xl border border-border bg-surface p-4" data-testid="who-can-score">

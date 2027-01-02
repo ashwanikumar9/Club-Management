@@ -178,6 +178,8 @@ export interface FixtureOutcome {
   /** Entry on each side, as recorded on the match or tie. */
   entries: { A?: string; B?: string };
   status: "none" | "scheduled" | "live" | "closed";
+  /** Play is over, by the rules, and nobody has closed the match yet. */
+  finished?: boolean;
   winner: "A" | "B" | null;
   /**
    * Who goes on to the next round when that is not simply the winner: a football match level on goals
@@ -336,6 +338,7 @@ function cricketOutcome(match: CricketMatch): FixtureOutcome {
   return {
     entries: { A: match.entryIds?.A, B: match.entryIds?.B },
     status: match.status,
+    finished: match.status === "live" && state.complete,
     winner,
     advances: closed ? match.tieBreak?.winner : null,
     score: { A: win("A"), B: win("B") },
@@ -398,6 +401,7 @@ export function fixtureOutcome(fixture: Fixture, data: Data): FixtureOutcome {
   return {
     entries: { A: match.sides.A.entryId, B: match.sides.B.entryId },
     status: match.status,
+    finished: match.status === "live" && !!matchState(match).winner,
     winner: result.winner,
     score: result.sets,
     games: result.sets,

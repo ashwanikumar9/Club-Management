@@ -10,10 +10,12 @@ import { demoMatches } from "@/lib/demo";
 import { localPerson } from "@/lib/directory";
 import { eventStatus, knownCities, nearYou, yourEvents, type EventItem, type EventStatus } from "@/lib/home";
 import { myCards } from "@/lib/players/cards";
+import { isFinished } from "@/lib/match/autoclose";
 import { hasScoringAccess } from "@/lib/rally/mutations";
 import { FORMAT_LABELS, SPORTS } from "@/lib/rally/sports";
 import { SPORT_LABEL } from "@/lib/sports";
 import { AthleticsCard } from "@/components/cards/AthleticsCard";
+import { useNow } from "@/components/useNow";
 import { allTeamCards } from "@/lib/team-matches";
 import type { Match } from "@/lib/rally/types";
 import { readCity, readRecent, saveCity } from "@/lib/recent";
@@ -207,27 +209,30 @@ export function MatchList() {
   const user = useUser();
   const [city, setCity] = useCity();
   const recent = useSyncExternalStore(noop, recentIds, () => NO_IDS);
+  const now = useNow(true, 30_000);
   if (matches === null || tournaments === null || ties === null || meets === null || data === null) return <p className="py-10 text-center text-muted">Loading…</p>;
 
   const myCardIds = cards ? myCards(Object.values(cards), contacts, user).map((c) => c.id) : [];
   const mine = yourEvents(user, meets, tournaments, regs, myCardIds, recent);
   const near = nearYou(city, meets, tournaments).filter((i) => !mine.some((m) => m.id === i.id));
-  const team = allTeamCards({ kabaddi, khokho, football, cricket }).filter((m) => !m.inEvent);
+  const team = allTeamCards({ kabaddi, khokho, football, cricket }, now).filter((m) => !m.inEvent);
   // Athletics is not a two-sided match, so it is listed beside the matches rather than among them.
   const track = Object.values(athletics ?? {}).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const liveTrack = track.filter((e) => e.status === "live");
+  // Over, but not closed yet: with the results, where somebody would look for it.
+  const over = { event: (e: (typeof track)[number]) => isFinished("athletics", e, now), match: (m: Match) => isFinished("matches", m, now) };
+  const liveTrack = track.filter((e) => e.status === "live" && !over.event(e));
   const upcomingTrack = track.filter((e) => e.status === "scheduled");
-  const resultsTrack = track.filter((e) => e.status === "closed");
-  const liveTeam = team.filter((m) => m.status === "live");
+  const resultsTrack = track.filter((e) => e.status === "closed" || over.event(e));
+  const liveTeam = team.filter((m) => m.status === "live" && !m.finished);
   const upcomingTeam = team.filter((m) => m.status === "scheduled");
-  const resultsTeam = team.filter((m) => m.status === "closed");
-  const live = Object.values(matches).filter((m) => m.status === "live");
+  const resultsTeam = team.filter((m) => m.status === "closed" || m.finished);
+  const live = Object.values(matches).filter((m) => m.status === "live" && !over.match(m));
   // Matches inside ties and tournaments are reached through them; the lists below are the single matches.
   const singles = Object.values(matches).filter((m) => !m.tie && !m.tournament);
   const upcoming = singles
     .filter((m) => m.status === "scheduled")
     .sort((a, b) => scheduleKey(a.schedule).localeCompare(scheduleKey(b.schedule)) || b.createdAt.localeCompare(a.createdAt));
-  const results = singles.filter((m) => m.status === "closed").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const results = singles.filter((m) => m.status === "closed" || over.match(m)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const tieList = Object.values(ties)
     .filter((x) => !x.tournament)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
